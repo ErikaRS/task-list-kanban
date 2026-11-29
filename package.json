@@ -41,6 +41,7 @@
 	},
 	"overrides": {
 		"flatted": ">=3.4.2",
+		"minimatch@>=7.0.0 <11.0.1": "^11.0.1",
 		"moment": "^2.31.0"
 	},
 	"dependencies": {
