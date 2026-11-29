@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phases 1–3 implemented, awaiting manual checks; Phase 4 partly done)
+Status: IN_PROGRESS (Phases 1–4 implemented, awaiting manual checks; Phase 5 next)
 
 # SPEC 0057: Embedded Boards (Read-Only)
 
@@ -224,8 +224,9 @@ So the embed renders the board's components directly:
 - **Header:** the grid's own summary band, carrying the board's count label,
   with the board name (opens the board) and the embed-only filter/view chip
   in its `summary-action` slot.
-- **List (Phase 4):** `BoardList` and `ListSectionHeader` get the same
-  read-only mode, rather than a second section renderer.
+- **List:** `board_list.svelte` → `ListSectionHeader`, `ColumnHeader`,
+  `BoardCell`, in the same read-only mode, rather than a second section
+  renderer.
 - **Host styles:** inside a note, `.markdown-rendered` heading styles can
   reach the headers' `h2`s; the embed resets the properties the board
   components don't set, and header heading selectors are scoped under their
@@ -327,10 +328,10 @@ is about 150 lines; the host and controller are about 400. About 250–350 lines
    static card, *every* card display change is a double implementation, and
    SPEC 0056-style changes to how Markdown blocks render would need redoing
    in the embed.
-3. **New settings that affect display need an embed classification:**
-   respected, ignored, or replaced by a block parameter. Leaving one out shows
-   wrong data with no error. An exhaustive map typed against
-   `keyof SettingValues` makes it a type error.
+3. **New settings that affect display must reach both renderers.** Settings
+   used by `presentBoard` do automatically. Settings passed to the Table/List
+   components as props must go through the shared `boardDisplayProps`
+   (Phase 5), or embeds silently ignore them.
 4. **Presentation logic must stay in `board_presentation.ts`.** A new rule
    added inline in `main.svelte` (a new visibility option, a new ordering
    mode) silently differs in embeds.
@@ -343,10 +344,9 @@ is about 150 lines; the host and controller are about 400. About 250–350 lines
    `.task-list-kanban-view` that the embed reuses (cards, status styling) must
    not assume a full-height leaf. Theme and status-styling changes (SPEC 0009)
    need checking in both.
-7. **The test surface grows:** (board, embed) × (Table, List) × flow
-   direction, and for embeds also × (Reading view, Live Preview). Shared pure
-   layers are tested once. Each renderer needs its own wiring and
-   rendering tests.
+7. **The test surface grows, modestly:** the shared components are tested
+   once; embeds add one wiring test per layout for the read-only mode, plus
+   manual Reading view and Live Preview passes.
 8. **Support and docs:** "doesn't look the same in the embed" becomes a class
    of bug report, and docs need to say which board features embeds show.
 9. **Contributor and agent load:** a display change that looks complete on the
@@ -465,19 +465,24 @@ as Table until Phase 4.
 
 **Implemented by:** [268bf66](https://github.com/ErikaRS/task-list-kanban/commit/268bf66)
 
-### Phase 4: List layout, view and filter parameters
+### Phase 4: List layout, view and filter parameters 🚧 IN PROGRESS (implemented; manual checks pending)
 **Goal:** Embeds honor the board's Table/List layout, work on mobile and in
 narrow panes, and honor `view` and `filter`.
 
-1. Add the List body by giving `BoardList` and `ListSectionHeader` the same
+1. ✅ Add the List body by giving `BoardList` and `ListSectionHeader` the same
    read-only mode (dense cards, saved `collapsedCells`), and the `layout`
-   parameter with container-width `auto`.
+   parameter with container-width `auto`. The choice is
+   `shouldEmbedUseListRenderer` in `list_layout.ts`, next to the board's
+   `shouldUseListRenderer`. Like the board, List gets the full matrix and
+   Table the matrix without lanes hidden by folded columns.
 2. ✅ Wire `view` and `filter` into `board_presentation` inputs, with inline
    errors for unknown views and bad filters. Done early, in Phase 3
    (`resolveEmbedInputs`). A view applies its sort, group, flow, layout,
    width, and archive settings, and its query if it has one.
 3. ✅ Test: `view`/`filter` resolution in the parser and presentation layer.
-4. Manual: phone and tablet, sidebar-width pane, and a note with several
+4. Test: the renderer choice (`list_layout.tests.ts`) and one List embed
+   wiring test (read-only, saved cell fold, opens the board). ✅
+5. Manual: phone and tablet, sidebar-width pane, and a note with several
    embeds (lazy mount).
 
 **Deliverable:** The feature is complete on desktop and mobile.
@@ -485,43 +490,53 @@ narrow panes, and honor `view` and `filter`.
 **Implemented by:**
 
 ### Phase 5: Two-renderer breadcrumbs
-**Goal:** Future changes, by people or agents, account for both renderers by
-default. **This phase is required for the spec to be complete.** It is not
-optional cleanup.
+**Goal:** Future changes, by people or agents, account for embeds by default.
+**This phase is required for the spec to be complete.** It is not optional
+cleanup.
 
-1. **`AGENTS.md`:** add a "Two board renderers" section. Any change to board
-   display (Table grid, List sections, axis headers, card display in either
-   density, display settings, presentation rules, board CSS) must be
-   implemented in, or explicitly ruled out for, both the full board and the
-   embed, with the embed parity matrix updated in the
-   same change. Point to `TaskCardBody` and `board_presentation.ts` as where
-   shared display and layout logic belongs.
-2. **`README.architecture.md`:** add a "Board renderers" section with the
-   diagram above, the snapshot/presentation/card-body split, and the **embed
-   parity matrix**: one row per board display feature, with Shown / Omitted
-   (reason) / N/A.
-3. **Source breadcrumbs:** header comments in `main.svelte`,
-   `DesktopMatrixGrid.svelte`, `DesktopAxisHeader.svelte`, `BoardCell.svelte`,
-   `board_list.svelte`, `ListSectionHeader.svelte`, `task.svelte`,
-   `TaskSourceRow.svelte`, `TaskCardBody.svelte`, `embedded_board.svelte`,
-   `embedded_board_child.ts`, `board_presentation.ts`, and `board_snapshot.ts`
-   naming the other renderer and pointing to the parity matrix.
-4. **Enforced parity checks**, so the breadcrumbs don't depend on someone
-   reading them:
-   - `EMBED_SETTING_SUPPORT`, an exhaustive map that
-     `satisfies Record<keyof SettingValues, "respected" | "ignored" | "blockParam">`,
-     so adding a setting without classifying it fails the type check;
-   - one shared fixture rendered through `board_presentation` for both
-     renderers' inputs, asserting the same cell assignment, so presentation
-     logic added inline in one renderer shows up as a test difference.
-5. **`README.planning.md`:** require an "Embedded board impact" subsection in
-   every new spec that touches board display, display settings, or the
-   parsing pipeline.
-6. **`.claude/skills/manual-test.md`:** add embed setup (a note with a block in
-   Reading view and Live Preview) and an embed pass for board display changes.
+*Simplified after Phase 4.* The original plan guarded against two
+independently drawn renderers drifting apart: a parity matrix row per
+display feature, breadcrumbs in thirteen files, an exhaustive settings map,
+and a shared-fixture test comparing both renderers' cell assignment. Embeds
+now render the board's own Table and List components and call the same
+`presentBoard`, so cell assignment and visuals can't diverge. What remains
+are the two real risks: a new interactive control that doesn't hide in
+read-only mode, and a new display setting passed to the renderers from
+`main.svelte` but not from the embed.
 
-**Deliverable:** The guidance and checks are in place. Adding a setting without
-classifying it for embeds fails the build.
+1. **One display-props helper.** Move `cardProps` out of
+   `embedded_board.svelte` into `board_presentation.ts` as
+   `boardDisplayProps(settings)` (card settings, column names, column
+   width), and pass it from both `main.svelte` and the embed. A new display
+   setting added there reaches both renderers; this replaces the
+   `EMBED_SETTING_SUPPORT` map and the shared-fixture test.
+2. **`AGENTS.md`:** a short "Embedded boards" section: embeds render the
+   board's own components with no `taskActions`; anything interactive added
+   to `board_matrix_desktop`, `DesktopAxisHeader`, `ColumnHeader`,
+   `BoardCell`, `board_list`, `ListSectionHeader`, or `TaskSourceRow` must be
+   hidden when `taskActions` is absent; display rules go in
+   `board_presentation.ts`, card display in `TaskCardBody`, renderer props in
+   `boardDisplayProps`.
+3. **`README.architecture.md`:** a "Board renderers" section with the
+   diagram above, the snapshot / presentation / card-body / read-only-mode
+   split, and a short list of what embeds omit (archive column, toolbar,
+   filter bar, rail, dashboard, and every interaction except opening the
+   board and following links).
+4. **Source breadcrumbs:** the header comments already added in
+   `board_matrix_desktop.svelte`, `board_list.svelte`, `TaskCardBody.svelte`,
+   `TaskSourceRow.svelte`, `embedded_board.svelte`,
+   `embedded_board_child.ts`, `board_presentation.ts`, and
+   `board_snapshot.ts`, plus one line in `main.svelte` pointing at
+   `boardDisplayProps`.
+5. **`README.planning.md`:** require an "Embedded board impact" line in every
+   new spec that adds board controls, display settings, or parsing inputs.
+6. **`.claude/skills/manual-test.md`:** add an embed pass (the
+   `Embedded Boards.md` sample note, Reading view and Live Preview) for board
+   display changes.
+7. **User docs:** a README section on the block syntax and what embeds show.
+
+**Deliverable:** The guidance is in place, and both renderers take their
+display props from one helper.
 
 **Implemented by:**
 

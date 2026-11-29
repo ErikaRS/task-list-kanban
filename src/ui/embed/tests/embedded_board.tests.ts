@@ -76,6 +76,7 @@ function mountEmbed(source: string) {
 		collapsedColumns: ["column-doing"],
 		groupSource: { kind: "file" },
 		doneVisibility: "never",
+		collapsedCells: [JSON.stringify(["file:boards/beta.md", "column-todo"])],
 	};
 	const writes: string[] = [];
 	const refuse = (name: string) => () => { writes.push(name); throw new Error(`embed wrote via ${name}`); };
@@ -155,5 +156,22 @@ it("renders the board's Table components read-only and opens the board from a ca
 	el.querySelector<HTMLElement>(".readonly-card .content-preview")!
 		.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", "tab");
+	expect(writes).toEqual([]);
+});
+
+it("renders the board's List read-only with its saved cell folds", async () => {
+	const { el, openBoard, writes } = mountEmbed("board: Work\nlayout: list");
+	await settle();
+
+	expect(el.querySelector(".mobile-board-list")).not.toBeNull();
+	expect(el.querySelector(".matrix-desktop")).toBeNull();
+	// The beta/Todo cell is folded on the board, so "Review" stays hidden;
+	// the folded Doing column hides its card too.
+	const cards = Array.from(el.querySelectorAll(".readonly-card")).map((card) => card.querySelector(".content-preview")?.textContent);
+	expect(cards).toEqual(["Write spec", "Read Notes"]);
+	expect(Array.from(el.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual(["Work"]);
+
+	el.querySelector<HTMLElement>(".readonly-card")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", false);
 	expect(writes).toEqual([]);
 });

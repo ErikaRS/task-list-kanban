@@ -20,6 +20,7 @@
 	/** Overrides the toggle's accessible name, e.g. for a single List cell. */
 	export let toggleLabel: string | undefined = undefined;
 	export let app: App | undefined = undefined;
+	/** Omitted, the header is read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
 	export let excludedTags: string[] = [];
 	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
@@ -31,7 +32,8 @@
 		const file = app.vault.getAbstractFileByPath(bucket.meta.value);
 		return file instanceof TFile ? file : null;
 	})();
-	$: draggingData = $isDraggingStore;
+	$: readonly = taskActions === undefined;
+	$: draggingData = readonly ? null : $isDraggingStore;
 	$: groupDropPlan = collapsible && isCollapsed && draggingData
 		? deriveCollapsedGroupDropPlan({
 			dragging: draggingData,
@@ -43,7 +45,7 @@
 		: null;
 
 	function handleDragOver(e: DragEvent) {
-		if (!isCollapsed) return;
+		if (!isCollapsed || readonly) return;
 		e.preventDefault();
 		if (e.dataTransfer) e.dataTransfer.dropEffect = groupDropPlan ? "move" : "none";
 	}
@@ -80,7 +82,9 @@
 	on:dragover={handleDragOver}
 	on:drop={handleDrop}
 >
-	{#if collapsible}
+	{#if collapsible && readonly}
+		<span class="mobile-group-toggle is-static" aria-hidden="true">{isCollapsed ? "▶" : "▼"}</span>
+	{:else if collapsible}
 		<button type="button" class="mobile-group-toggle" on:click={onToggleCollapse}
 			aria-expanded={!isCollapsed}
 			aria-label={toggleLabel ?? `${isCollapsed ? "Expand" : "Collapse"} ${bucket.label} swimlane`}>
@@ -88,7 +92,9 @@
 		</button>
 	{/if}
 	<GroupLabel {bucket} /> <span class="mobile-section-count">{isCollapsed ? count : formatListTaskCount(count)}</span>
-	<RescheduleOverdueButton {bucket} count={overdueRescheduleCount} onReschedule={onRescheduleOverdue} />
+	{#if !readonly}
+		<RescheduleOverdueButton {bucket} count={overdueRescheduleCount} onReschedule={onRescheduleOverdue} />
+	{/if}
 </svelte:element>
 
 <style>
@@ -99,6 +105,7 @@
 		color: var(--text-muted);
 		cursor: pointer;
 	}
+	.mobile-group-toggle.is-static { cursor: inherit; }
 	.mobile-group-toggle:focus-visible { outline: 2px solid var(--interactive-accent); }
 	.drop-target { outline: 2px dashed var(--interactive-accent); outline-offset: -2px; }
 </style>

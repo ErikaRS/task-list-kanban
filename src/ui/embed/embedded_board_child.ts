@@ -72,7 +72,7 @@ export class EmbeddedBoardChild extends MarkdownRenderChild {
 			setTimeout: (callback, delay) => window.setTimeout(callback, delay),
 			clearTimeout: (id) => window.clearTimeout(id),
 		};
-		const stateStore = writable<EmbedState | { kind: "idle" }>({ kind: "idle" });
+		const stateStore = writable<EmbedState>({ kind: "loading" });
 		this.component = mount(EmbeddedBoard, {
 			target: this.containerEl,
 			props: {
@@ -92,7 +92,7 @@ export class EmbeddedBoardChild extends MarkdownRenderChild {
 
 		this.registerEvent(this.app.metadataCache.on("changed", (file) => controller.notifyFileChanged(file.path)));
 		const onFileSetChange = (file: unknown) => {
-			if (file instanceof TFile && file.extension === "md") controller.notifyFilesChanged();
+			if (file instanceof TFile && file.extension === "md") controller.notifyChanged();
 		};
 		this.registerEvent(this.app.vault.on("create", onFileSetChange));
 		this.registerEvent(this.app.vault.on("delete", onFileSetChange));
@@ -100,7 +100,7 @@ export class EmbeddedBoardChild extends MarkdownRenderChild {
 		let initial = true;
 		const unsubscribe = this.deps.globalSettingsStore.subscribe(() => {
 			if (initial) return;
-			controller.notifySettingsChanged();
+			controller.notifyChanged();
 		});
 		initial = false;
 		this.register(unsubscribe);

@@ -25,6 +25,20 @@ board: Kanban-Whee
 view: Extra wide
 ```
 
+## Forced List layout
+
+Should match the board's List layout, including folded cells.
+
+```task-list-kanban
+board: Kanban-Whee
+layout: list
+```
+
+## Automatic layout
+
+Drag this note into a narrow pane or the sidebar: below 560px wide, embeds
+with `layout: auto` (the default) switch to List.
+
 ## Text-matching board
 
 ```task-list-kanban

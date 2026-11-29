@@ -48,6 +48,7 @@ export type EmbedState =
 			overrideLabel?: string;
 			warnings: string[];
 			height: number;
+			layout: EmbedBlockParams["layout"];
 		};
 
 export interface EmbedInputs {
@@ -101,10 +102,8 @@ export interface EmbeddedBoardController {
 	stop(): void;
 	/** A file's contents or metadata changed; refreshes only if it is in scope. */
 	notifyFileChanged(path: string): void;
-	/** Files were created, deleted, or renamed; scope may have changed. */
-	notifyFilesChanged(): void;
-	/** Something outside the vault changed (global settings). */
-	notifySettingsChanged(): void;
+	/** Files were created, deleted, or renamed, or global settings changed. */
+	notifyChanged(): void;
 	/** The resolved board path, once known (for opening it). */
 	readonly boardPath: string | undefined;
 }
@@ -222,6 +221,7 @@ export function createEmbeddedBoardController(options: {
 			...(inputs.overrideLabel ? { overrideLabel: inputs.overrideLabel } : {}),
 			warnings,
 			height: params.height,
+			layout: params.layout,
 		});
 	}
 
@@ -262,7 +262,6 @@ export function createEmbeddedBoardController(options: {
 				return;
 			}
 			params = parsed.params;
-			onState({ kind: "loading" });
 			void refresh();
 			scheduleMidnight();
 		},
@@ -278,10 +277,7 @@ export function createEmbeddedBoardController(options: {
 				scheduleRefresh();
 			}
 		},
-		notifyFilesChanged() {
-			scheduleRefresh();
-		},
-		notifySettingsChanged() {
+		notifyChanged() {
 			scheduleRefresh();
 		},
 	};

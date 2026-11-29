@@ -1,3 +1,8 @@
+<!--
+	The board's List layout (SPEC 0055). Shared by the full board and the
+	read-only embedded board (SPEC 0057): without `taskActions` every header
+	and cell renders read-only, and `onOpenCard` is the cards' only action.
+-->
 <script lang="ts">
 	import type { App } from "obsidian";
 	import type { NewTaskTarget } from "../tasks/actions";
@@ -33,7 +38,9 @@
 	export let matrix: BoardMatrix;
 	export let overdueRescheduleCount = 0;
 	export let onRescheduleOverdue: (() => void) | undefined = undefined;
-	export let taskActions: TaskActions;
+	export let taskActions: TaskActions | undefined = undefined;
+	/** Read-only boards only: a card click (outside links) opens the board. */
+	export let onOpenCard: ((e: MouseEvent | KeyboardEvent) => void) | undefined = undefined;
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let columnColourTableStore: Readable<ColumnColourTable>;
 	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
@@ -45,8 +52,8 @@
 	export let excludedTags: string[] = [];
 	export let targetTaskFile: NewTaskTarget | null = null;
 	export let targetFileIsDefault = false;
-	export let onToggleCollapse: (columnId: PrimaryBucketId) => void;
-	export let onToggleGroupCollapse: (groupId: string) => void;
+	export let onToggleCollapse: (columnId: PrimaryBucketId) => void = () => {};
+	export let onToggleGroupCollapse: (groupId: string) => void = () => {};
 	export let uncategorizedColumnName: string | undefined = undefined;
 	export let doneColumnName: string | undefined = undefined;
 	export let cardActionMode: CardActionMode = "done";
@@ -174,6 +181,7 @@
 							{reorderEnabled}
 							isCompactEmpty={true}
 								{mobileCreation}
+								{onOpenCard}
 							/>
 						{/if}
 					</div>
@@ -253,6 +261,7 @@
 								{reorderEnabled}
 								isCompactEmpty={true}
 								{mobileCreation}
+								{onOpenCard}
 							/>
 						{/if}
 					</div>
