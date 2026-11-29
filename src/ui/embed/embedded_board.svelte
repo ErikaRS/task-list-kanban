@@ -6,8 +6,7 @@
 	puts every one of those components in read-only mode. Don't restyle the
 	board here: a visual difference from the board belongs in those shared
 	components (read-only branch) or nowhere. Which cards go where comes from
-	board_presentation.ts. See the embed parity matrix in
-	README.architecture.md.
+	board_presentation.ts.
 -->
 <script lang="ts">
 	import { Platform, type App } from "obsidian";

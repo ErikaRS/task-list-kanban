@@ -2,8 +2,8 @@
 // a TextFileView, tasks store, or task actions (SPEC 0057).
 //
 // Two consumers share this so they cannot disagree on what a board contains:
-// the dashboard's per-board counts (`board_stats.ts`) and, from SPEC 0057
-// Phase 3, the read-only embedded board. The live board parses through the
+// the dashboard's per-board counts (`board_stats.ts`) and the read-only
+// embedded board (`createBoardSnapshotCache`). The live board parses through the
 // tasks store (`tasks/store.ts`) with the same `updateMapsFromFile`; any new
 // input to that parser must be passed from both places.
 import type { TFile } from "obsidian";
@@ -179,24 +179,6 @@ export async function parseBoardTasks(
 	}
 
 	return [...tasksByTaskId.values()];
-}
-
-/** Resolves scope and parses tasks in one step. */
-export async function loadBoardSnapshot(
-	host: BoardSnapshotHost,
-	boardPath: string,
-	now: Date,
-): Promise<BoardSnapshot | undefined> {
-	const scope = resolveBoardScope(host, boardPath, now);
-	if (!scope) {
-		return undefined;
-	}
-	const tasks = await parseBoardTasks(host, scope.settings, scope.inScopeFiles);
-	return {
-		...scope,
-		tasks,
-		cacheKey: boardParseKey(scope.settings, scope.inScopeFiles),
-	};
 }
 
 export interface BoardSnapshotCache {

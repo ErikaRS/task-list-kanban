@@ -5,10 +5,9 @@
 // (column grouping, uncategorized/done visibility, ordering with RTL/BTT
 // reversal, swimlanes, collapse), the count label, and the flow axis.
 //
-// Renderers must not re-derive any of this inline. The full board
-// (`main.svelte`) calls it now; the read-only embedded board calls it from
-// SPEC 0057 Phase 3. A presentation rule added in one renderer only makes the
-// two silently disagree.
+// Renderers must not re-derive any of this inline: the full board
+// (`main.svelte`) and the read-only embedded board both call it, and a rule
+// added in one renderer only makes the two silently disagree.
 import type { Task } from "../tasks/task";
 import {
 	FlowDirection,
@@ -60,7 +59,7 @@ export function resolveBoardFilter(
 }
 
 /** A filter that fails to parse shows nothing rather than everything. */
-export function filterBoardTasks(
+function filterBoardTasks(
 	tasks: Task[],
 	filter: BoardFilter,
 	today: Date,
@@ -83,7 +82,7 @@ export function boardTaskCountLabel(
 	return label + (showArchivedColumn ? " (active)" : "");
 }
 
-export function isVerticalFlowDirection(flowDirection: FlowDirection | undefined): boolean {
+function isVerticalFlowDirection(flowDirection: FlowDirection | undefined): boolean {
 	return flowDirection === FlowDirection.TopToBottom ||
 		flowDirection === FlowDirection.BottomToTop;
 }

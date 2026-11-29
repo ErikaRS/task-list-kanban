@@ -139,7 +139,7 @@ it("renders the board's Table components read-only and opens the board from a ca
 	expect(lanes).toEqual(["boards/alpha.md", "boards/beta.md"]);
 	// The folded column's cells are empty stubs; its card does not render.
 	expect(el.querySelectorAll(".cell-wrapper.collapsed")).toHaveLength(2);
-	const cards = Array.from(el.querySelectorAll(".readonly-card")).map((card) => card.querySelector(".content-preview")?.textContent);
+	const cards = Array.from(el.querySelectorAll(".task.is-readonly")).map((card) => card.querySelector(".content-preview")?.textContent);
 	expect(cards).toEqual(["Write spec", "Read Notes", "Review"]);
 	expect(el.querySelector(".matrix-summary")?.textContent).toContain("Total: 4 tasks");
 
@@ -148,12 +148,12 @@ it("renders the board's Table components read-only and opens the board from a ca
 	expect(Array.from(el.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual(["Work"]);
 	expect(el.querySelector("[draggable='true']")).toBeNull();
 
-	const link = el.querySelector<HTMLAnchorElement>(".readonly-card a.internal-link")!;
+	const link = el.querySelector<HTMLAnchorElement>(".task.is-readonly a.internal-link")!;
 	link.click();
 	expect(openLinkText).toHaveBeenCalledWith("Notes", "boards/alpha.md", false);
 	expect(openBoard).not.toHaveBeenCalled();
 
-	el.querySelector<HTMLElement>(".readonly-card .content-preview")!
+	el.querySelector<HTMLElement>(".task.is-readonly .content-preview")!
 		.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", "tab");
 	expect(writes).toEqual([]);
@@ -167,11 +167,11 @@ it("renders the board's List read-only with its saved cell folds", async () => {
 	expect(el.querySelector(".matrix-desktop")).toBeNull();
 	// The beta/Todo cell is folded on the board, so "Review" stays hidden;
 	// the folded Doing column hides its card too.
-	const cards = Array.from(el.querySelectorAll(".readonly-card")).map((card) => card.querySelector(".content-preview")?.textContent);
+	const cards = Array.from(el.querySelectorAll(".task.is-readonly")).map((card) => card.querySelector(".content-preview")?.textContent);
 	expect(cards).toEqual(["Write spec", "Read Notes"]);
 	expect(Array.from(el.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual(["Work"]);
 
-	el.querySelector<HTMLElement>(".readonly-card")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	el.querySelector<HTMLElement>(".task.is-readonly")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", false);
 	expect(writes).toEqual([]);
 });

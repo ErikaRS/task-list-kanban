@@ -1,8 +1,6 @@
-// Obsidian host for `task-list-kanban` code blocks (SPEC 0057): the
-// embedded board, renderer #2 next to the full board (text_view.ts →
-// main.svelte). This file only wires Obsidian to the controller: lazy
-// mounting, vault and metadata events, and opening the board. See the embed
-// parity matrix in README.architecture.md before changing what embeds show.
+// Obsidian host for `task-list-kanban` code blocks (SPEC 0057). This file
+// only wires Obsidian to the controller: lazy mounting, vault and metadata
+// events, and opening the board.
 import { Keymap, MarkdownRenderChild, TFile, type App, type Plugin } from "obsidian";
 import { mount, unmount } from "svelte";
 import { writable, type Readable } from "svelte/store";

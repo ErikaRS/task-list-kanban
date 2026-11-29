@@ -20,26 +20,24 @@ describe("parseEmbedBlock", () => {
 				height: 600,
 				layout: "list",
 			},
-			issues: [],
+			errors: [],
+			warnings: [],
 		});
 	});
 
 	it("reports errors per line and renders nothing", () => {
 		const result = parseEmbedBlock("board: A.md\nheight: tall\nlayout: grid\nnot a pair\nboard: B.md");
 		expect(result.params).toBeUndefined();
-		expect(result.issues.map((issue) => [issue.line, issue.severity])).toEqual([
-			[4, "error"], [5, "error"], [2, "error"], [3, "error"],
+		expect(result.errors.map((message) => message.split(":")[0])).toEqual([
+			"Line 4", "Line 5", "Line 2", "Line 3",
 		]);
-		expect(parseEmbedBlock("").issues).toEqual([
-			{ line: 0, severity: "error", message: 'Add a "board:" line naming the board file.' },
-		]);
+		expect(parseEmbedBlock("").errors).toEqual(['Add a "board:" line naming the board file.']);
 	});
 
 	it("warns, but still renders, for unknown keys and out-of-range heights", () => {
 		const result = parseEmbedBlock("board: A.md\ntheme: dark\nheight: 5000");
 		expect(result.params?.height).toBe(1200);
-		expect(result.issues.map((issue) => [issue.line, issue.severity])).toEqual([
-			[2, "warning"], [3, "warning"],
-		]);
+		expect(result.errors).toEqual([]);
+		expect(result.warnings.map((message) => message.split(":")[0])).toEqual(["Line 2", "Line 3"]);
 	});
 });

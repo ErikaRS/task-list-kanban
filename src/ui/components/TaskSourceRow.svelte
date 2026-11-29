@@ -1,12 +1,8 @@
-<!--
-	One rendered Markdown item or block under a card. Shared by board cards
-	and embedded-board cards (SPEC 0057): without `taskActions` the row is
-	read-only (static marker; no editor, drag, or delete). How a block
-	renders must stay in this one component for both.
--->
+<!-- Without `taskActions` the row is read-only (embedded boards, SPEC 0057):
+     a static marker, and no editor, drag, or delete. -->
 <script lang="ts">
 	import { onDestroy } from "svelte";
-	import { Modal, Notice, Platform, type App, type Component } from "obsidian";
+	import { Modal, Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
 	import type { TaskActions } from "../tasks/actions";
 	import {
 		getSourceNodePreview,
@@ -20,7 +16,6 @@
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceStatusButton from "./TaskSourceStatusButton.svelte";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
-	import { PRIMARY_CHECKBOX_SELECTOR, renderCardMarkdown } from "./card_markdown";
 	import Icon from "./icon.svelte";
 	import { subtaskDraggingStore } from "../dnd/store";
 
@@ -123,26 +118,84 @@
 
 	async function renderMarkdown() {
 		if (!previewContainerEl) return;
-		await renderCardMarkdown({
+
+		if (markdownComponent) {
+			markdownComponent.unload();
+		}
+
+		previewContainerEl.empty();
+		markdownComponent = new Component();
+
+		await MarkdownRenderer.render(
 			app,
-			container: previewContainerEl,
-			markdown: previewText,
-			sourcePath: task.path,
-			previous: markdownComponent,
-			onComponent: (component) => (markdownComponent = component),
-			postProcess: postProcessRenderedContent,
+			previewText,
+			previewContainerEl,
+			task.path,
+			markdownComponent
+		);
+
+		setupLinkHandlers();
+		postProcessRenderedContent();
+	}
+
+	function setupLinkHandlers() {
+		if (!previewContainerEl) return;
+
+		const internalLinks = previewContainerEl.querySelectorAll("a.internal-link");
+
+		internalLinks.forEach((link) => {
+			const anchorEl = link as HTMLAnchorElement;
+
+			anchorEl.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				const linkTarget = anchorEl.getAttribute("data-href");
+				if (linkTarget && app) {
+					app.workspace.openLinkText(
+						linkTarget,
+						task.path,
+						Keymap.isModEvent(e),
+					);
+				}
+			});
+
+			anchorEl.addEventListener("mouseover", (e) => {
+				const linkTarget = anchorEl.getAttribute("data-href");
+				if (linkTarget && app && previewContainerEl) {
+					app.workspace.trigger("hover-link", {
+						event: e,
+						source: "kanban-view",
+						hoverParent: previewContainerEl,
+						targetEl: anchorEl,
+						linktext: linkTarget,
+						sourcePath: task.path,
+					});
+				}
+			});
 		});
 	}
 
 	function postProcessRenderedContent() {
 		if (!previewContainerEl) return;
 
+		function stopPropagation(e: Event) {
+			e.stopPropagation();
+		}
+
+		previewContainerEl.querySelectorAll('a:not(.internal-link)').forEach((a) => {
+			const anchor = a as HTMLAnchorElement;
+			anchor.target = '_blank';
+			anchor.rel = 'noopener noreferrer';
+			anchor.addEventListener('click', stopPropagation);
+			anchor.addEventListener('keypress', stopPropagation);
+		});
+
 		previewContainerEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => {
 			input.disabled = true;
 			input.tabIndex = -1;
 		});
 		if (node.kind === "task") {
-			previewContainerEl.querySelector(PRIMARY_CHECKBOX_SELECTOR)?.remove();
+			previewContainerEl.querySelector(":scope > ul > li.task-list-item > input.task-list-item-checkbox, :scope > ul > li.task-list-item > p > input.task-list-item-checkbox")?.remove();
 		}
 		// The row owns its marker. Unwrap only this item's generated list container
 		// so host list/LI indentation cannot add a second gap before its text.
@@ -154,6 +207,11 @@
 				list.replaceWith(...Array.from(item.childNodes));
 			}
 		}
+
+		// Remove heavy/interactive embeds that don't work well in small cards
+		previewContainerEl.querySelectorAll('iframe, audio, video').forEach((el) => {
+			el.remove();
+		});
 	}
 
 	let lastRenderedMarkdownKey = "";
@@ -250,7 +308,7 @@
 	}
 
 	function handleDragOver(e: DragEvent) {
-		if (!$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
+		if (readonly || !$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
 		if ($subtaskDraggingStore.draggedRowIndex === node.rowIndex) return;
 
 		e.preventDefault();

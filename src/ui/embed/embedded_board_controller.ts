@@ -51,7 +51,7 @@ export type EmbedState =
 			layout: EmbedBlockParams["layout"];
 		};
 
-export interface EmbedInputs {
+interface EmbedInputs {
 	settings: SettingValues;
 	queryText: string;
 	overrideLabel?: string;
@@ -62,7 +62,7 @@ export interface EmbedInputs {
  * filter, with a block `view` applied on top, then a block `filter`
  * replacing the query. Nothing here is ever written back.
  */
-export function resolveEmbedInputs(
+function resolveEmbedInputs(
 	settings: SettingValues,
 	params: Pick<EmbedBlockParams, "view" | "filter">,
 	globalViews: SavedView[],
@@ -252,13 +252,9 @@ export function createEmbeddedBoardController(options: {
 			if (started || stopped) return;
 			started = true;
 			const parsed = parseEmbedBlock(options.source);
-			warnings = parsed.issues
-				.filter((issue) => issue.severity === "warning")
-				.map((issue) => (issue.line > 0 ? `Line ${issue.line}: ${issue.message}` : issue.message));
+			warnings = parsed.warnings;
 			if (!parsed.params) {
-				error("This task-list-kanban block has errors.", parsed.issues
-					.filter((issue) => issue.severity === "error")
-					.map((issue) => (issue.line > 0 ? `Line ${issue.line}: ${issue.message}` : issue.message)));
+				error("This task-list-kanban block has errors.", parsed.errors);
 				return;
 			}
 			params = parsed.params;

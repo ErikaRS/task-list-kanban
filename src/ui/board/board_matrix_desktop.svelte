@@ -2,8 +2,6 @@
 	The board's Table layout. Shared by the full board (main.svelte) and the
 	read-only embedded board (SPEC 0057): without `taskActions` every header
 	and cell renders read-only, and `onOpenCard` is the cards' only action.
-	A visual change here shows in both; see the embed parity matrix in
-	README.architecture.md.
 -->
 <script lang="ts">
 	import type { App } from "obsidian";

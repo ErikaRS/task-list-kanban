@@ -61,7 +61,6 @@
 
 	function toggleGroup(e: MouseEvent) {
 		e.stopPropagation();
-		if (readonly) return;
 		if (isCollapsibleGroup) onToggleGroupCollapse(bucket.id as SecondaryBucketId);
 	}
 

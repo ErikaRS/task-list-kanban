@@ -8,7 +8,6 @@
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
-	import TaskCardBody from "../components/TaskCardBody.svelte";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore } from "../dnd/store";
 	import type { CardActionMode } from "../selection/card_action_mode";
@@ -33,11 +32,10 @@
 	export let primaryAxisLabel: string;
 	/**
 	 * Omitted, the cell is read-only (embedded boards, SPEC 0057): no
-	 * creation controls, drag, or drop, and cards render through
-	 * TaskCardBody with `onOpenCard` as their only action.
+	 * creation controls, drag, or drop, and a card click calls `onOpenCard`.
 	 */
 	export let taskActions: TaskActions | undefined = undefined;
-	export let onOpenCard: ((e: MouseEvent | KeyboardEvent) => void) | undefined = undefined;
+	export let onOpenCard: (e: MouseEvent | KeyboardEvent) => void = () => {};
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let showFilepath: boolean;
 	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
@@ -264,11 +262,11 @@
 				on:drop={(e) => handleReorderDrop(e, task.id)}
 				on:dragleave={handleReorderDragLeave}
 			>
-				{#if taskActions}
 				<TaskComponent
 					{app}
 						{task}
 						{taskActions}
+						{onOpenCard}
 						{columnTagTableStore}
 						{showFilepath}
 						{propertyDisplay}
@@ -290,40 +288,9 @@
 					{isManualOrder}
 					isPinned={pinnedIds.has(task.id)}
 					showDragHandle={reorderEnabled}
-					onUnpin={() => taskActions.unpinTask(cell.secondaryId, column, task.id)}
+					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}
 					dense={isCompactEmpty}
-				/>				{:else}
-					<!-- Read-only card: display only; a click opens the board. -->
-					<div
-						class="readonly-card"
-						role="link"
-						tabindex="0"
-						on:click={(e) => {
-							if (e.target instanceof Element && e.target.closest("a")) return;
-							onOpenCard?.(e);
-						}}
-						on:keydown={(e) => {
-							if (e.key === "Enter") {
-								e.preventDefault();
-								onOpenCard?.(e);
-							}
-						}}
-					>
-						<TaskCardBody
-							{app}
-							{task}
-							interactive={false}
-							{showFilepath}
-							{propertyDisplay}
-							{propertySchemaOption}
-							{consolidateTags}
-							{excludedTags}
-							{treatNestedTasksAsSubtasks}
-							{accentColor}
-						/>
-					</div>
-				{/if}
-
+				/>
 			</div>
 		{/each}
 	</div>
@@ -394,15 +361,6 @@
 			flex-direction: column;
 			gap: var(--size-4-2);
 			padding-top: var(--size-4-2);
-		}
-
-		.readonly-card {
-			border-radius: var(--radius-s);
-
-			&:focus-visible {
-				outline: 2px solid var(--background-modifier-border-focus);
-				outline-offset: 2px;
-			}
 		}
 
 		.task-slot {
