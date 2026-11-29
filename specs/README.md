@@ -1,12 +1,12 @@
 # Specification index
 
-Reviewed: 2026-11-23
+Reviewed: 2026-11-29
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-- [0057 — Embedded Boards (Read-Only)](SPEC_0057__IN_PROGRESS__EMBEDDED_BOARDS.md) — Phases 1, 3 and 4 implemented (Table and List embeds; Phase 2 superseded); manual checks and Phase 5 (two-renderer breadcrumbs) next. Refs [#207](https://github.com/ErikaRS/task-list-kanban/issues/207).
+None.
 
 ## Completed and historical specs
 
@@ -69,6 +69,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 - [0053 — Text matching for columns and swimlanes](complete/SPEC_0053__COMPLETE__TEXT_MATCHING_COLUMNS_AND_SWIMLANES.md) — Owner confirmed testing complete on 2026-11-01; Refs [#177](https://github.com/ErikaRS/task-list-kanban/issues/177).
 - [0054 — Today's daily note as a new task destination](complete/SPEC_0054__COMPLETE__TODAYS_DAILY_NOTE_DESTINATION.md) — Owner confirmed all remaining manual checks, including Templater, midnight rollover, and mobile/Add card, complete on 2026-11-01; Refs [#208](https://github.com/ErikaRS/task-list-kanban/issues/208).
+- [0057 — Embedded Boards (Read-Only)](complete/SPEC_0057__COMPLETE__EMBEDDED_BOARDS.md) — Owner confirmed all manual acceptance checks on 2026-11-29; Phase 2 superseded. Refs [#207](https://github.com/ErikaRS/task-list-kanban/issues/207).
 
 ## Numbering and maintenance
 
