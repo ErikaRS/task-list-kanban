@@ -120,14 +120,18 @@
 							{#if bucket.kind === "column"}
 								<div class="tlk-embed-accent" aria-hidden="true"></div>
 							{/if}
-							<span class="tlk-embed-axis-label">
-								{#if bucket.kind === "group"}
-									<GroupLabel {bucket} />
-								{:else}
-									{bucket.label}
-								{/if}
-							</span>
-							<span class="tlk-embed-axis-count">{countLabel(bucket)}</span>
+							<!-- A folded column shows only its count, like the board's
+							     folded header; the name is in the tooltip. -->
+							{#if !bucket.collapsed}
+								<span class="tlk-embed-axis-label">
+									{#if bucket.kind === "group"}
+										<GroupLabel {bucket} />
+									{:else}
+										{bucket.label}
+									{/if}
+								</span>
+							{/if}
+							<span class="tlk-embed-axis-count" aria-label={bucket.collapsed ? `${bucket.label}: ${countLabel(bucket)}` : undefined}>{countLabel(bucket)}</span>
 						</div>
 					{/each}
 				{/if}
@@ -276,12 +280,8 @@
 		font-size: var(--font-ui-small);
 	}
 	.tlk-embed-column-header.collapsed {
-		flex-direction: column;
-		align-items: center;
+		justify-content: center;
 		padding: 10px 0 6px;
-	}
-	.tlk-embed-column-header.collapsed .tlk-embed-axis-label {
-		writing-mode: vertical-rl;
 	}
 	.tlk-embed-accent {
 		position: absolute;

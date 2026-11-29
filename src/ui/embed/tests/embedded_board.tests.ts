@@ -125,7 +125,8 @@ it("renders columns, lanes, and the folded column read-only, and opens the board
 	await settle();
 
 	const headers = Array.from(el.querySelectorAll(".tlk-embed-column-header")).map((h) => h.textContent?.replace(/\s+/g, " ").trim());
-	expect(headers).toEqual(["Todo 3 tasks", "Doing 1"]);
+	// A folded column shows only its count, so it can't stretch the header row.
+	expect(headers).toEqual(["Todo 3 tasks", "1"]);
 	const lanes = Array.from(el.querySelectorAll(".tlk-embed-row-header .tlk-embed-axis-label")).map((h) => h.textContent?.trim());
 	expect(lanes).toEqual(["boards/alpha.md", "boards/beta.md"]);
 	// The folded column's cells are empty stubs; its card does not render.

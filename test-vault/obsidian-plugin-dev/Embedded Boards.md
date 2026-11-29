@@ -14,7 +14,7 @@ board: Kanban-Whee
 
 ```task-list-kanban
 board: periodic/Kanban-Tasks.md
-filter: -#done
+filter: #soonish
 height: 260
 ```
 
