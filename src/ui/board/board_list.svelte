@@ -152,6 +152,8 @@
 								{taskActions}
 								{excludedTags}
 								{propertySchemaOption}
+								{overdueRescheduleCount}
+								{onRescheduleOverdue}
 							/>
 						{/if}
 						{#if !isCellFolded(pBucket, sBucket)}
