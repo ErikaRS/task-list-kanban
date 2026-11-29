@@ -11,7 +11,11 @@
 ## Build & Development Commands
 
 Use Node.js 22 (22.13 or newer) and `npm ci` to install the locked dependency tree.
-The release workflow uses Node.js 22 and the same lockfile.
+The release workflow uses Node.js 22 and the same lockfile. The Lockfile
+workflow runs `npm ci` on Node.js 22 for pull requests and pushes to `main`
+that change `package.json` or `package-lock.json`. After `npm install` changes
+the lockfile, confirm `npm ci` succeeds under Node.js 22; a lockfile written by
+another npm version can drop entries npm 10 requires.
 
 **Development**
 ```bash
