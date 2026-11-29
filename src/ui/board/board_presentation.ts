@@ -11,6 +11,7 @@
 import type { Task } from "../tasks/task";
 import {
 	FlowDirection,
+	PropertyDisplayMode,
 	type SettingValues,
 } from "../settings/settings_store";
 import {
@@ -85,6 +86,24 @@ export function boardTaskCountLabel(
 function isVerticalFlowDirection(flowDirection: FlowDirection | undefined): boolean {
 	return flowDirection === FlowDirection.TopToBottom ||
 		flowDirection === FlowDirection.BottomToTop;
+}
+
+/**
+ * The display settings both renderers pass to the Table and List components
+ * (and through them to cards). A new display setting goes here, so the full
+ * board and embedded boards can't disagree on it.
+ */
+export function boardDisplayProps(settings: SettingValues) {
+	return {
+		showFilepath: settings.showFilepath ?? true,
+		consolidateTags: settings.consolidateTags ?? false,
+		excludedTags: settings.excludedTags ?? [],
+		propertyDisplay: settings.propertyDisplay ?? PropertyDisplayMode.None,
+		propertySchemaOption: settings.propertySchema ?? PropertySchemaOption.None,
+		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
+		uncategorizedColumnName: settings.uncategorizedColumnName,
+		doneColumnName: settings.doneColumnName,
+	};
 }
 
 export interface BoardPresentationInput {

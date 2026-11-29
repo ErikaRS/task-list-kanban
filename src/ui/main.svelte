@@ -22,7 +22,7 @@
 	import { listCellKey, shouldUseListRenderer, shouldUseMobileBoardLayout } from "./board/list_layout";
 	import { mobileKeyboardBoardLayout } from "./mobile_editor_layout";
 	import { mobileVisibleBottom } from "./mobile_visible_area";
-	import { presentBoard, resolveBoardFilter } from "./board/board_presentation";
+	import { boardDisplayProps, presentBoard, resolveBoardFilter } from "./board/board_presentation";
 	import ViewEditor from "./view_editor.svelte";
 	import {
 		createGroupAssigner,
@@ -34,7 +34,7 @@
 	import Icon from "./components/icon.svelte";
 	import { readable, writable, type Writable, type Readable } from "svelte/store";
 	import type { TaskActions } from "./tasks/actions";
-	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, FlowDirection, PropertyDisplayMode } from "./settings/settings_store";
+	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, FlowDirection } from "./settings/settings_store";
 	import { getSchemaImpl } from "../parsing/properties/index";
 	import { PropertySchemaOption } from "../parsing/properties/property_schema";
 	import { ColumnOrderMode } from "../parsing/properties/comparators";
@@ -1085,15 +1085,12 @@
 		: selectedSourceFilePaths.length;
 
 	$: ({
-		showFilepath = true,
-		consolidateTags = false,
 		columnWidth = 300,
 		flowDirection = FlowDirection.LeftToRight,
-		uncategorizedColumnName,
-		doneColumnName,
-		propertyDisplay = PropertyDisplayMode.None,
-		treatNestedTasksAsSubtasks = false,
 	} = $settingsStore);
+	// Display settings for the Table and List renderers, shared with embedded
+	// boards. Add new ones in boardDisplayProps, not as props here.
+	$: displayProps = boardDisplayProps($settingsStore);
 	$: responsiveColumnWidth = isMobileViewport && columnsClientWidth > 0
 		? `${Math.max(200, Math.min(columnWidth, columnsClientWidth - 2))}px`
 		: `${columnWidth}px`;
@@ -1622,23 +1619,16 @@
 							{columnColourTableStore}
 							{columnMatchTagTableStore}
 							{columnSubtitleTableStore}
-							{showFilepath}
-							{consolidateTags}
-							excludedTags={$settingsStore.excludedTags ?? []}
+							{...displayProps}
 							{targetTaskFile}
 							{targetFileIsDefault}
 							onToggleCollapse={toggleColumnCollapse}
 							onToggleGroupCollapse={toggleGroupCollapse}
-							{uncategorizedColumnName}
-							{doneColumnName}
 							{cardActionMode}
 							workflowColumns={columns}
-							{propertyDisplay}
-							{propertySchemaOption}
 							{isManualOrder}
 							{manualOrder}
 							{reorderEnabled}
-							{treatNestedTasksAsSubtasks}
 							taskCountLabel={boardTaskCountLabel}
 							{isVerticalFlow}
 							mobileCreation={isMobileBoardLayout}
@@ -1659,27 +1649,20 @@
 							{columnColourTableStore}
 							{columnMatchTagTableStore}
 							{columnSubtitleTableStore}
-							{showFilepath}
-							{consolidateTags}
-							excludedTags={$settingsStore.excludedTags ?? []}
+							{...displayProps}
 							{targetTaskFile}
 							{targetFileIsDefault}
 							onToggleCollapse={toggleColumnCollapse}
 							onToggleGroupCollapse={toggleGroupCollapse}
-							{uncategorizedColumnName}
-							{doneColumnName}
 							{cardActionMode}
 							workflowColumns={columns}
 							columnWidth={responsiveColumnWidth}
 							viewportWidth={columnsClientWidth}
 							fillViewport={!$settingsStore.showArchivedColumn}
 							bind:summaryHeight={boardSummaryHeight}
-							{propertyDisplay}
-							{propertySchemaOption}
 							{isManualOrder}
 							{manualOrder}
 							{reorderEnabled}
-							{treatNestedTasksAsSubtasks}
 							taskCountLabel={boardTaskCountLabel}
 							{isVerticalFlow}
 						>

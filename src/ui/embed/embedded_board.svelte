@@ -14,9 +14,8 @@
 	import BoardMatrixDesktop from "../board/board_matrix_desktop.svelte";
 	import BoardList from "../board/board_list.svelte";
 	import { shouldEmbedUseListRenderer } from "../board/list_layout";
+	import { boardDisplayProps } from "../board/board_presentation";
 	import { createColumnData } from "../columns/columns";
-	import { PropertyDisplayMode, type SettingValues } from "../settings/settings_store";
-	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import type { EmbedState } from "./embedded_board_controller";
 
 	export let app: App;
@@ -37,19 +36,6 @@
 	$: listRenderer = !!ready && shouldEmbedUseListRenderer(
 		Platform.isMobile, settings?.layout, ready.layout, containerWidth,
 	);
-	// Both renderers take the same card settings as on the board.
-	function cardProps(settings: SettingValues) {
-		return {
-			showFilepath: settings.showFilepath ?? true,
-			propertyDisplay: settings.propertyDisplay ?? PropertyDisplayMode.None,
-			propertySchemaOption: settings.propertySchema ?? PropertySchemaOption.None,
-			consolidateTags: settings.consolidateTags ?? false,
-			excludedTags: settings.excludedTags ?? [],
-			treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
-			uncategorizedColumnName: settings.uncategorizedColumnName,
-			doneColumnName: settings.doneColumnName,
-		};
-	}
 
 	// Live Preview: keep the editor from moving its cursor into the block.
 	function stopEditorFocus(e: Event) {
@@ -103,7 +89,7 @@
 					{columnColourTableStore}
 					{columnMatchTagTableStore}
 					{columnSubtitleTableStore}
-					{...cardProps(settings)}
+					{...boardDisplayProps(settings)}
 					onOpenCard={onOpenBoard}
 				>
 					<svelte:fragment slot="summary-action">{@render title()}</svelte:fragment>
@@ -118,7 +104,7 @@
 					{columnColourTableStore}
 					{columnMatchTagTableStore}
 					{columnSubtitleTableStore}
-					{...cardProps(settings)}
+					{...boardDisplayProps(settings)}
 					columnWidth={`${settings.columnWidth ?? 300}px`}
 					{viewportWidth}
 					onOpenCard={onOpenBoard}

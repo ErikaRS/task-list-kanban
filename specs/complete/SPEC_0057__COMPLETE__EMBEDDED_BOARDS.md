@@ -1,4 +1,6 @@
-Status: IN_PROGRESS (Phases 1, 3, 4 implemented, awaiting manual checks; Phase 2 superseded; Phase 5 next)
+Status: COMPLETE (Phase 2 superseded)
+
+Implemented: 2026-11
 
 # SPEC 0057: Embedded Boards (Read-Only)
 
@@ -35,7 +37,7 @@ display changes landing in both renderers. See
 2. The embed shows the board's tasks using the board's resolved settings:
    built-in defaults, then global board defaults, then the board's frontmatter
    overrides, plus Selected-paths scope. It uses the same columns, swimlanes,
-   sort, flow direction, Table/List layout ([SPEC 0055](complete/SPEC_0055__COMPLETE__DESKTOP_LIST_LAYOUT.md)),
+   sort, flow direction, Table/List layout ([SPEC 0055](SPEC_0055__COMPLETE__DESKTOP_LIST_LAYOUT.md)),
    column visibility, property display, and saved collapse and per-cell fold
    state as the board.
 3. The embed applies the board's persisted filter by default. Optional block
@@ -45,7 +47,7 @@ display changes landing in both renderers. See
    Card content includes:
    - status marker;
    - rendered Markdown content (including nested items and later blocks, per
-     [SPEC 0056](complete/SPEC_0056__COMPLETE__PLAIN_MARKDOWN_TASK_CONTENT.md)),
+     [SPEC 0056](SPEC_0056__COMPLETE__PLAIN_MARKDOWN_TASK_CONTENT.md)),
      with excluded tags stripped;
    - displayed properties and dates;
    - overdue styling;
@@ -377,7 +379,7 @@ then reverted after Phase 4 in favor of a read-only mode in `task.svelte`
 (see [Cards](#architecture)). What remains from it is the read-only mode of
 `TaskSourceRow` and its test.
 
-### Phase 3: Embed, desktop Table 🚧 IN PROGRESS (implemented; manual checks pending)
+### Phase 3: Embed, desktop Table ✅ COMPLETE
 **Goal:** A user adds a `task-list-kanban` block and sees a live, read-only
 board on desktop that opens the board on click. Boards set to List render
 as Table until Phase 4.
@@ -404,14 +406,15 @@ as Table until Phase 4.
    change.
 7. ✅ Test: the embed makes no vault writes (vault double with `modify`/`process`
    that fails the test if called).
-8. Manual (use `test-vault/obsidian-plugin-dev/Embedded Boards.md`): Reading view and Live Preview. All flow directions, swimlanes,
-   collapsed columns, and the persisted filter.
+8. ✅ Manual (use `test-vault/obsidian-plugin-dev/Embedded Boards.md`):
+   Reading view and Live Preview. All flow directions, swimlanes, collapsed
+   columns, and the persisted filter.
 
 **Deliverable:** A working read-only embed on desktop.
 
 **Implemented by:** [268bf66](https://github.com/ErikaRS/task-list-kanban/commit/268bf66)
 
-### Phase 4: List layout, view and filter parameters 🚧 IN PROGRESS (implemented; manual checks pending)
+### Phase 4: List layout, view and filter parameters ✅ COMPLETE
 **Goal:** Embeds honor the board's Table/List layout, work on mobile and in
 narrow panes, and honor `view` and `filter`.
 
@@ -426,16 +429,16 @@ narrow panes, and honor `view` and `filter`.
    (`resolveEmbedInputs`). A view applies its sort, group, flow, layout,
    width, and archive settings, and its query if it has one.
 3. ✅ Test: `view`/`filter` resolution in the parser and presentation layer.
-4. Test: the renderer choice (`list_layout.tests.ts`) and one List embed
-   wiring test (read-only, saved cell fold, opens the board). ✅
-5. Manual: phone and tablet, sidebar-width pane, and a note with several
+4. ✅ Test: the renderer choice (`list_layout.tests.ts`) and one List embed
+   wiring test (read-only, saved cell fold, opens the board).
+5. ✅ Manual: phone and tablet, sidebar-width pane, and a note with several
    embeds (lazy mount).
 
 **Deliverable:** The feature is complete on desktop and mobile.
 
-**Implemented by:** [0bc379c](https://github.com/ErikaRS/task-list-kanban/commit/0bc379c)
+**Implemented by:** [0bc379c](https://github.com/ErikaRS/task-list-kanban/commit/0bc379c); slimmed in [ec88680](https://github.com/ErikaRS/task-list-kanban/commit/ec88680)
 
-### Phase 5: Two-renderer breadcrumbs
+### Phase 5: Two-renderer breadcrumbs ✅ COMPLETE
 **Goal:** Future changes, by people or agents, account for embeds by default.
 **This phase is required for the spec to be complete.** It is not optional
 cleanup.
@@ -450,13 +453,14 @@ are the two real risks: a new interactive control that doesn't hide in
 read-only mode, and a new display setting passed to the renderers from
 `main.svelte` but not from the embed.
 
-1. **One display-props helper.** Move `cardProps` out of
+1. ✅ **One display-props helper.** Move `cardProps` out of
    `embedded_board.svelte` into `board_presentation.ts` as
-   `boardDisplayProps(settings)` (card settings, column names, column
-   width), and pass it from both `main.svelte` and the embed. A new display
+   `boardDisplayProps(settings)` (card settings and default-column names),
+   and spread it from both `main.svelte` and the embed. Column width stays
+   separate: the board narrows it to the viewport, the embed doesn't. A new display
    setting added there reaches both renderers; this replaces the
    `EMBED_SETTING_SUPPORT` map and the shared-fixture test.
-2. **`AGENTS.md`:** a short "Embedded boards" section: embeds render the
+2. ✅ **`AGENTS.md`:** a short "Embedded boards" section: embeds render the
    board's own components with no `taskActions`; anything interactive added
    to `board_matrix_desktop`, `DesktopAxisHeader`, `ColumnHeader`,
    `BoardCell`, `board_list`, `ListSectionHeader`, `task.svelte`, or
@@ -466,15 +470,15 @@ read-only mode, and a new display setting passed to the renderers from
    pipeline, the module roles, the read-only-mode convention, and the rules
    for keeping the two renderers in step. What embeds omit is listed in the
    user docs.
-4. **Source breadcrumbs:** the header comments already added in
+4. ✅ **Source breadcrumbs:** the header comments already added in
    `board_matrix_desktop.svelte`, `board_list.svelte`, `task.svelte`,
    `TaskSourceRow.svelte`, `embedded_board.svelte`,
    `embedded_board_child.ts`, `board_presentation.ts`, and
    `board_snapshot.ts`, plus one line in `main.svelte` pointing at
    `boardDisplayProps`.
-5. **`README.planning.md`:** require an "Embedded board impact" line in every
+5. ✅ **`README.planning.md`:** require an "Embedded board impact" line in every
    new spec that adds board controls, display settings, or parsing inputs.
-6. **`.claude/skills/manual-test.md`:** add an embed pass (the
+6. ✅ **`.claude/skills/manual-test.md`:** add an embed pass (the
    `Embedded Boards.md` sample note, Reading view and Live Preview) for board
    display changes.
 7. ✅ **User docs:** a README section on the block syntax and what embeds show.
@@ -482,23 +486,25 @@ read-only mode, and a new display setting passed to the renderers from
 **Deliverable:** The guidance is in place, and both renderers take their
 display props from one helper.
 
-**Implemented by:**
+**Implemented by:** [ef576b1](https://github.com/ErikaRS/task-list-kanban/commit/ef576b1) (READMEs), [2187d27](https://github.com/ErikaRS/task-list-kanban/commit/2187d27)
 
 ### Manual acceptance checks
 
-- [ ] Reading view and Live Preview, desktop: matches the board in Table and
+Owner confirmed all manual acceptance checks on 2026-11-29.
+
+- [x] Reading view and Live Preview, desktop: matches the board in Table and
       List for all four flow directions, swimlanes, collapsed columns and
       lanes, List per-cell folds, and the persisted filter.
-- [ ] Cards with multi-paragraph notes and nested items render like the
+- [x] Cards with multi-paragraph notes and nested items render like the
       board's cards.
-- [ ] Clicking the header or a card opens the board. Modifier click opens a new
+- [x] Clicking the header or a card opens the board. Modifier click opens a new
       tab. Links in card content follow normally.
-- [ ] Editing a task in another file updates the embed within about a second.
-- [ ] Mobile phone and tablet, and a narrow pane: List layout is used and is
+- [x] Editing a task in another file updates the embed within about a second.
+- [x] Mobile phone and tablet, and a narrow pane: List layout is used and is
       readable.
-- [ ] `view` and `filter` parameters apply, and bad values show inline errors.
-- [ ] Missing board, non-board file, self-embed: clear inline messages.
-- [ ] Several embeds in one long note: off-screen embeds don't load until
+- [x] `view` and `filter` parameters apply, and bad values show inline errors.
+- [x] Missing board, non-board file, self-embed: clear inline messages.
+- [x] Several embeds in one long note: off-screen embeds don't load until
       scrolled near.
-- [ ] No file changes after interacting with an embed (check git or file
+- [x] No file changes after interacting with an embed (check git or file
       mtimes in the sandbox vault).
