@@ -32,12 +32,12 @@
                 "state": {
                   "type": "markdown",
                   "state": {
-                    "file": "2026-11.md",
+                    "file": "periodic/2026-11-01.md",
                     "mode": "source",
                     "source": false
                   },
                   "icon": "lucide-file",
-                  "title": "2026-11"
+                  "title": "2026-11-01"
                 }
               }
             ],
@@ -68,10 +68,10 @@
                 "state": {
                   "type": "kanban-view",
                   "state": {
-                    "file": "periodic/Kanban-Legacy-Selected-Folders.md"
+                    "file": "periodic/Kanban-None.md"
                   },
                   "icon": "kanban-square",
-                  "title": "Kanban-Legacy-Selected-Folders"
+                  "title": "Kanban-None"
                 }
               },
               {
@@ -87,9 +87,21 @@
                   "icon": "lucide-file",
                   "title": "Tasks"
                 }
+              },
+              {
+                "id": "af6160cf0c2e4a06",
+                "type": "leaf",
+                "state": {
+                  "type": "kanban-view",
+                  "state": {
+                    "file": "periodic/Kanban-Tasks.md"
+                  },
+                  "icon": "kanban-square",
+                  "title": "Kanban-Tasks"
+                }
               }
             ],
-            "currentTab": 1
+            "currentTab": 3
           }
         ],
         "direction": "horizontal"
@@ -267,19 +279,23 @@
       "bases:Create new base": false
     }
   },
-  "active": "edb014cec5cbad69",
+  "active": "af6160cf0c2e4a06",
   "lastOpenFiles": [
-    "text-matching/Tasks.md",
-    "periodic/Kanban-Legacy-Selected-Folders.md",
+    "periodic/2026-11-01.md",
+    "periodic/Kanban-Tasks.md",
     "2026-11.md",
+    "text-matching/Kanban-Text.md",
+    "Embedded Boards.md",
+    "Kanban-Whee.md",
+    "text-matching/Tasks.md",
+    "periodic/Kanban-None.md",
+    "Project B.md",
+    "periodic/Kanban-Legacy-Selected-Folders.md",
     "2026-11-01.md",
     "tasks/Even more tasks.md",
     "periodic/2025-05-01.md",
     "templates/DayTemplate 1.md",
     "templates/DayTemplate.md",
-    "periodic/2026-11-01.md",
-    "periodic/Kanban-None.md",
-    "text-matching/Kanban-Text.md",
     "text-matching",
     "2026-09-19.md",
     "periodic/subfolder/2025-05-02.md",
@@ -287,7 +303,6 @@
     "periodic/subfolder/2025-05-01.md",
     "periodic/2025-10-21.md",
     "Kanban-Dataview.md",
-    "periodic/Kanban-Tasks.md",
     "styles.css",
     "manifest.json",
     "main.js",
@@ -296,9 +311,6 @@
     "periodic/tasks.md",
     "periodic/A test file with a very very very long name.md",
     "Kanban-1788834421310.md",
-    "Untitled.md",
-    "Kanban-1783820449763.md",
-    "Kanban-1783820428336.md",
     "Untitled.base",
     "periodic/@",
     "tasks"
