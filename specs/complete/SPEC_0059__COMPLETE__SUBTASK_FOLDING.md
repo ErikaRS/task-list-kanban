@@ -1,6 +1,6 @@
-Status: IN_PROGRESS (Phase 1 awaiting manual checks)
+Status: COMPLETE
 
-Implemented: 2026-11 (Phase 1)
+Implemented: 2026-11
 
 # SPEC 0059: Subtask Folding — Sub-bullets and Completed Subtasks
 
@@ -104,20 +104,28 @@ Card with only sub-bullets (no progress row)
 - An earlier draft put the chevron beside the first nested row so expanded cards
   wouldn't grow. That read as folding just that row, and the chevron moved when
   folded, so it was replaced by the summary row.
-- A `button` with `aria-expanded` and the label "Fold nested items". On mobile
-  its hit area is at least 32×32px.
+- A `button` with `aria-expanded`. Its label, which Obsidian shows as the
+  tooltip, names the next action: "Fold nested items", or "Unfold nested items"
+  while folded. It keeps `aria-expanded`, since "Unfold…, collapsed" reads
+  consistently. On mobile its hit area is at least 32×32px.
 
 ### Hide completed toggle
 
-- An icon button at the end of the progress row, using a Lucide icon such as
-  `list-checks`. It has `aria-pressed`, and its label/tooltip is "Hide
-  completed subtasks".
+- An icon button at the end of the progress row, using the Lucide icon
+  `list-checks`.
 - Visibility:
   - If the card has no completed subtask and the toggle is off, it is not
     rendered, because there is nothing to hide.
   - Desktop: shown on card hover/focus, and always while it is on.
   - Mobile: always shown when rendered.
-- Off: muted colour. On: accent colour.
+- Off: a faint icon with a hover fill. On: a pressed, accent-tinted chip, like
+  Obsidian's active toolbar toggles. Colour alone didn't read as a toggle.
+- No `title` attribute on either control. Obsidian already shows `aria-label` as
+  a tooltip, so a `title` adds a second, native tooltip.
+- The toggle's label names the next action: "Hide completed subtasks" when off,
+  "Show completed subtasks" when on. Obsidian shows it as the tooltip. It has no
+  `aria-pressed`, because a pressed state on top of an action label makes screen
+  readers announce something contradictory. The pressed chip is visual only.
 - The toggle is tied to subtasks, so it exists only where the progress row
   exists: nested-task setting on and at least one visible subtask.
 
@@ -136,6 +144,18 @@ $: renderedChildren = folded
 		? filterCompletedSourceNodes(task.sourceChildren, node => task.isSourceTaskClosed(node))
 		: task.sourceChildren;
 ```
+
+As built, folding skips rendering the nested rows and `renderedChildren` only
+applies Hide completed.
+
+**Fade-out.** A subtask that closes while Hide completed is on stays rendered
+with an `is-fading-out` class. It holds fully visible in its checked state for
+700ms, fades over 350ms (ease-out), and then leaves. With a fade alone, the
+subtask seemed to vanish at once. The card sets both timings as CSS custom
+properties. The card compares open subtask row indexes between updates to spot
+rows that just closed. A Svelte `out:` transition isn't used. Rows are keyed by
+row index, so adding a subtask shifts keys and would replay the transition on
+unrelated rows.
 
 Both are session state, as the fold is today. They are not persisted, because
 task ids hash content + path + row and change on edit. State is lost when the
@@ -183,9 +203,9 @@ isSourceTaskClosed(node: SourceTaskNode): boolean;
 - It returns true when the status matches the done markers or the cancelled
   markers, or when the row is archived. It uses the board's configured marker
   settings (SPEC 0008).
-- **Progress bar change:** `completedSubtasksCount` in `task.svelte` switches
-  from `isSourceTaskStatusDone` to `isSourceTaskClosed`. A cancelled subtask
-  now counts toward `X/Y`. Archived subtasks stay out of the count as today,
+- **Progress bar change:** the count moves into `Task.subtaskProgress`, which
+  uses `isSourceTaskClosed` instead of `isSourceTaskStatusDone`. A cancelled
+  subtask now counts toward `X/Y`. Archived subtasks stay out of the count as today,
   because `getVisibleSourceTaskDescendants` excludes them.
 - `isSourceTaskLineComplete` stays as it is. `changeTaskStatus` and the subtask
   status action use it to stamp and clear completion dates, and cancelling a
@@ -218,9 +238,9 @@ only child is hidden.
 
 ## Detailed Behavior
 
-- **Checking a subtask while Hide completed is on:** the row fades out over
-  ~350ms ease-out, then leaves the list, and the progress bar updates. To see
-  it again, turn the toggle off.
+- **Checking a subtask while Hide completed is on:** the row stays visible in
+  its checked state for 700ms, fades over 350ms ease-out, then leaves the
+  list. The progress bar updates at once. To see it again, turn the toggle off.
 - **"+ Subtask":** hidden while the card is folded. Shown while Hide completed
   is on.
 - **Subtask drag-reorder while Hide completed is on:** hidden rows are not drop
@@ -255,15 +275,13 @@ setting or a presentation rule.
 
 - **Cancelled subtasks** count as completed. Hide completed hides them, and the
   progress bar counts them as done (owner, 2026-11-28).
-
-## Open Questions
-
-1. **Icon.** `list-checks`, `eye-off`, or `check-check` for the Hide completed
-   toggle.
+- **Hide completed icon:** `list-checks`, shown as a pressed chip while on.
+- **No count on the fold row**, so the only number on a card is subtask progress
+  (owner, 2026-11-28).
 
 ## Implementation Plan
 
-### Phase 1: Fold any card with nested content 🚧 IN PROGRESS
+### Phase 1: Fold any card with nested content ✅ COMPLETE
 
 **Goal:** Every card with nested content can be folded, which fixes #215.
 
@@ -277,43 +295,45 @@ setting or a presentation rule.
 5. ✅ Test (component): a card with only sub-bullets folds and unfolds (chevron
    and `⋯`), and its summary row has no count. A card with no nested content has
    no chevron. A read-only card has no chevron.
-6. Manual: fold sub-bullet-only cards and subtask cards in Table and List
+6. ✅ Manual: fold sub-bullet-only cards and subtask cards in Table and List
    layouts, with the nested-task setting on and off, on desktop and mobile.
 
 **Deliverable:** Sub-bullet-only cards fold. Subtask cards fold as today.
 
-**Implemented by:** uncommitted (pending review)
+**Implemented by:** [311bfa0](https://github.com/ErikaRS/task-list-kanban/commit/311bfa0)
 
-### Phase 2: Hide completed subtasks
+### Phase 2: Hide completed subtasks ✅ COMPLETE
 
 **Goal:** A card can hide its completed subtasks while keeping notes and open
 work visible (#216).
 
-1. Add `filterCompletedSourceNodes` to `tasks/source_block.ts`.
-2. Add `Task.isSourceTaskClosed`. Switch the progress count to it.
+1. ✅ Add `filterCompletedSourceNodes` to `tasks/source_block.ts`.
+2. ✅ Add `Task.isSourceTaskClosed` and `Task.subtaskProgress`. Switch the progress count to it.
    Test (unit): a cancelled subtask counts as done in progress, and a cancelled
    status transition still writes no completion date.
-3. Add the `hideCompleted` state and the toggle button to the progress row in
+3. ✅ Add the `hideCompleted` state and the toggle button to the progress row in
    `task.svelte`, with the visibility rules above. Render the pruned tree.
-4. Fade out a subtask that becomes completed (~350ms ease-out).
-5. Test (unit, `filterCompletedSourceNodes`): completed leaf hidden; completed
+4. ✅ Fade out a subtask that becomes completed (700ms hold, then a 350ms ease-out fade).
+5. ✅ Test (unit, `filterCompletedSourceNodes`): completed leaf hidden; completed
    task with raw children hidden with its subtree; completed task with an open
    descendant kept; raw row with only completed children kept; ignored-status
    row kept; cancelled subtask hidden; archived subtask hidden; input tree not
    mutated.
-6. Test (component): one wiring check. The toggle hides a done subtask and
+6. ✅ Test (component): one wiring check. The toggle hides a done subtask and
    keeps a sibling sub-bullet. Folding hides everything. Unfolding restores the
-   hidden-completed view.
-7. Manual: check a subtask while the toggle is on (it fades out and progress
+   hidden-completed view. A subtask closed while hiding holds, fades, then
+   leaves after 1050ms (fake timers).
+7. ✅ Manual: check a subtask while the toggle is on (it fades out and progress
    updates). Drag-reorder with hidden siblings. Check toggle visibility on hover
    (desktop) and always-on (mobile).
 
 **Deliverable:** Fold everything and Hide completed both work per card.
 
-**Implemented by:**
+**Implemented by:** [21a3a97](https://github.com/ErikaRS/task-list-kanban/commit/21a3a97)
 
 ## Verification
 
-- `npm run build`
-- `npm test`
-- Manual checks listed in each phase, run in the test vault.
+- ✅ `npm run build`
+- ✅ `npm test`
+- ✅ Manual checks listed in each phase, run in the test vault (owner confirmed
+  2026-11-28).

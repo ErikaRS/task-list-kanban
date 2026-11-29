@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0059 — Subtask Folding: Sub-bullets and Completed Subtasks](SPEC_0059__IN_PROGRESS__SUBTASK_FOLDING.md) — Phase 1 implemented, awaiting manual checks. Refs [#215](https://github.com/ErikaRS/task-list-kanban/issues/215), [#216](https://github.com/ErikaRS/task-list-kanban/issues/216).
+None.
 
 ## Completed and historical specs
 
@@ -70,6 +70,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0053 — Text matching for columns and swimlanes](complete/SPEC_0053__COMPLETE__TEXT_MATCHING_COLUMNS_AND_SWIMLANES.md) — Owner confirmed testing complete on 2026-11-01; Refs [#177](https://github.com/ErikaRS/task-list-kanban/issues/177).
 - [0054 — Today's daily note as a new task destination](complete/SPEC_0054__COMPLETE__TODAYS_DAILY_NOTE_DESTINATION.md) — Owner confirmed all remaining manual checks, including Templater, midnight rollover, and mobile/Add card, complete on 2026-11-01; Refs [#208](https://github.com/ErikaRS/task-list-kanban/issues/208).
 - [0057 — Embedded Boards (Read-Only)](complete/SPEC_0057__COMPLETE__EMBEDDED_BOARDS.md) — Owner confirmed all manual acceptance checks on 2026-11-29; Phase 2 superseded. Refs [#207](https://github.com/ErikaRS/task-list-kanban/issues/207).
+- [0059 — Subtask Folding: Sub-bullets and Completed Subtasks](complete/SPEC_0059__COMPLETE__SUBTASK_FOLDING.md) — Owner confirmed all manual acceptance checks on 2026-11-28; Refs [#215](https://github.com/ErikaRS/task-list-kanban/issues/215), [#216](https://github.com/ErikaRS/task-list-kanban/issues/216).
 
 ## Numbering and maintenance
 
