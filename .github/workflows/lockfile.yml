@@ -1,0 +1,36 @@
+name: Lockfile
+
+# npm ci fails when package-lock.json is out of sync with package.json. Run it
+# with the same Node.js line as the release workflow so a lockfile written by a
+# different npm version is caught before it reaches a release tag.
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/lockfile.yml
+  push:
+    branches:
+      - main
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/lockfile.yml
+
+permissions:
+  contents: read
+
+jobs:
+  npm-ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Install from lockfile
+        run: npm ci --ignore-scripts
