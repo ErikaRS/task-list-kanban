@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (design approved for planning; no phases started)
+Status: IN_PROGRESS (Phases 1, 3, 4 implemented, awaiting manual checks; Phase 2 superseded; Phase 5 next)
 
 # SPEC 0057: Embedded Boards (Read-Only)
 
@@ -20,9 +20,9 @@ updates when tasks change. It makes no writes. Clicking it opens the full
 board, where all editing happens.
 
 Even read-only, this adds a **second board renderer** next to the full board
-(`main.svelte` and its components). The pure layers (settings resolution, task
-parsing, matrix derivation, card display helpers) are shared, but the embed
-has its own static board and card markup. The cost of keeping the two in step
+(`main.svelte`). The embed shares the pure layers (settings resolution, task
+parsing, matrix derivation) and renders through the board's own Table, List,
+and card components in a read-only mode. The cost of keeping the two in step
 is set out in [Cost of maintaining two renderers](#cost-of-maintaining-two-renderers).
 Part of this spec is adding the guidance ("breadcrumbs") that keeps future
 display changes landing in both renderers. See
@@ -120,27 +120,24 @@ layout: auto                     # optional; auto | table | list (auto = the boa
             │                          │
   ┌─────────▼─────────┐      ┌─────────▼──────────────────┐
   │ main.svelte        │      │ embedded_board.svelte (new) │
-  │ renderer #1        │      │ renderer #2, static         │
-  │ Table + List       │      │ static Table + List         │
-  │ task.svelte ───┐   │      │ static card ──┐             │
-  └────────────────│───┘      └───────────────│────────────┘
-                   └──────────┬───────────────┘
-                 ┌────────────▼────────────────────────────┐
-                 │ Shared card display (extracted)          │
-                 │  TaskCardBody.svelte: status marker,     │
-                 │  markdown content, properties, dates,    │
-                 │  subtasks (display), file path           │
-                 │  + task_markdown / properties/display    │
-                 └──────────────────────────────────────────┘
+  │ with taskActions   │      │ no taskActions (read-only)  │
+  └─────────┬─────────┘      └─────────┬──────────────────┘
+            └──────────┬───────────────┘
+  ┌────────────────────▼───────────────────────────────────┐
+  │ Board components: board_matrix_desktop / board_list →   │
+  │ DesktopAxisHeader, ListSectionHeader, ColumnHeader,     │
+  │ BoardCell → task.svelte → TaskSourceRow                 │
+  │ (each renders read-only when taskActions is absent)     │
+  └────────────────────────────────────────────────────────┘
 ```
 
 **board_snapshot.ts.** `board_stats.ts` already resolves a board's settings
 from cached frontmatter, applies path scope and exclusions, and parses tasks
 through the live board's parser (`computeBoard` / `countTasks`). That logic
-moves into a shared `loadBoardSnapshot(host, boardPath, now)` that returns
-`{ settings, tasks, inScopeFiles, cacheKey }`. The stats service then derives
-counts from a snapshot. The embed renders one. Both use the same
-`BoardStatsHost` abstraction and its `cachedRead`, so the embed never needs a
+moves into shared `resolveBoardScope` (settings and in-scope files, no reads),
+`parseBoardTasks`, and `boardParseKey`. The stats service counts from them;
+embeds load through a plugin-wide `createBoardSnapshotCache`. Both use the
+same host abstraction and its `cachedRead`, so the embed never needs a
 `TextFileView`, a tasks store, or task actions.
 
 **board_presentation.ts.** The derivation now inline in `main.svelte` (the
@@ -160,49 +157,46 @@ tested pure functions:
 Both renderers call it. An embed can't drift from the board on which cards go
 where, because that decision is made in one place.
 
-**Shared card display (`TaskCardBody.svelte`).** The read-only parts of
-`task.svelte` move into a presentational component with a `dense` flag
-matching SPEC 0055's List cards. It covers:
-- the status marker;
-- Markdown content rendered through `MarkdownRenderer` with
-  `renderTaskMarkdownSource`;
-- the read-only rendering of nested items and later blocks that SPEC 0056
-  draws through `TaskSourceRows`/`TaskSourceRow`;
-- property and date display;
-- the file path.
+**Cards: `task.svelte` in read-only mode.** *Revised after Phase 4.* Phase 2
+extracted the card's display into a separate `TaskCardBody.svelte` with slots
+for the interactive parts, back when the embed was going to have its own
+static grid. Once the embed rendered the board's own components, every other
+component got a read-only mode instead, and the extraction no longer paid for
+itself (about 1,600 changed lines). It was reverted: `task.svelte` renders
+read-only when it has no `taskActions`, as `TaskSourceRow` does:
+- a static status marker, an inert primary checkbox, and no editor, drag,
+  menu, dense toolbar, date editor, subtask collapse, or "+ Subtask";
+- the file path as plain text;
+- the card is a link: a click or Enter outside a content link calls
+  `onOpenCard`.
 
-`task.svelte` wraps it with its interactive behavior (editing through
-`MarkdownBodyEditor`, per-block editors, drag, menu, selection, checkbox, the
-dense toolbar). The embed card wraps it with only the click-to-open handler.
-This extraction is the main lever for keeping the second renderer cheap,
-because card display is where most future visual changes land.
+`TaskSourceRow` likewise renders a static marker and no editor, drag, or
+delete without `taskActions`, so how a Markdown block renders stays in one
+component.
 
-SPEC 0056 made the source rows harder to split, because each rendered block
-is now also its own editor. The split has to separate "render this block"
-from "edit this block" in `TaskSourceRow`. SPEC 0056 is still
-`IN_PROGRESS`, so Phase 2 waits until 0056 is complete to avoid refactoring
-a component that is still changing.
-
-If the extraction turns out too invasive (it is decided at the end of Phase 1),
-the fallback is a separate static card. It would be built from the same pure
-helpers (`task_markdown.ts`, `properties/display.ts`,
-`task_status_display.ts`), with the higher upkeep described below.
-
-**Static renderer (`embedded_board.svelte`).**
-- **Header:** board name (opens the board), the count label from
-  `board_presentation`, and an active-filter chip.
-- **Table body:** a simple CSS grid of axis headers and cells, with collapsed
-  columns and lanes shown as narrow labelled stubs. It reuses
-  `desktop_matrix_projection.ts`, which maps the matrix to visual rows and
-  columns for each flow direction.
-- **List body:** stacked sections with dense cards. It reuses
-  `list_layout.ts` (`deriveListHierarchyMode`, `hasVisibleListGroupHeaders`,
-  `listCellKey`, `resolveListCellFold`, the count helpers), so hierarchy
-  and folding match `BoardList` and the board's saved `collapsedCells`.
-  Like the board's List, it is centred with an 800px maximum width.
-- **Not reused:** `DesktopMatrixGrid`, `BoardCell`, `BoardList`, and
-  `ListSectionHeader`. They carry drop targets, creation controls, fold
-  toggles, and sticky-layer logic the embed doesn't need.
+**Embed renderer (`embedded_board.svelte`): the board's own components,
+read-only.** *Revised during Phase 3.* The original plan was a separate static
+grid, on the grounds that the board components carry drop targets, creation
+controls, fold toggles, and sticky layers. A hand-made copy drifted from the
+board immediately (folded columns, header subtitles, typography), and on
+inspection `DesktopMatrixGrid` is pure geometry with no interactive parts.
+So the embed renders the board's components directly:
+- **Table:** `board_matrix_desktop.svelte` → `DesktopMatrixGrid`,
+  `DesktopAxisHeader`, `ColumnHeader`, `BoardCell`, given no `taskActions`.
+  Without actions each one renders read-only: collapse glyphs stay but don't
+  toggle; no column menu, selection, reschedule button, "+ Task" controls,
+  drag, or drop; cards (`task.svelte`) render read-only with `onOpenCard`
+  as their only action.
+- **Header:** the grid's own summary band, carrying the board's count label,
+  with the board name (opens the board) and the embed-only filter/view chip
+  in its `summary-action` slot.
+- **List:** `board_list.svelte` → `ListSectionHeader`, `ColumnHeader`,
+  `BoardCell`, in the same read-only mode, rather than a second section
+  renderer.
+- **Host styles:** inside a note, `.markdown-rendered` heading styles can
+  reach the headers' `h2`s; the embed resets the properties the board
+  components don't set, and header heading selectors are scoped under their
+  component class so they outrank the note's.
 - **Layout choice:** `layout: table` or `list` forces one. `auto` (the
   default) uses the board's `layout` setting, but switches to List when the
   container is narrower than 560px or the platform is mobile, matching
@@ -218,13 +212,14 @@ helpers (`task_markdown.ts`, `properties/display.ts`,
 - **Lazy mount:** an `IntersectionObserver` defers loading the snapshot until
   the embed is near the viewport.
 - **Refresh:**
-  - `vault.on("modify" | "create" | "delete" | "rename")` for in-scope files,
-    plus `metadataCache.on("changed")` for the board file's settings;
+  - `metadataCache.on("changed")` for the board and in-scope files, plus
+    `vault.on("create" | "delete" | "rename")` and global settings changes;
   - debounced at 300ms;
   - a refresh with an unchanged snapshot cache key re-renders nothing;
   - a midnight timer when the filter or grouping depends on dates.
-- **Caching:** snapshots are cached plugin-wide by board path and cache key.
-  Several embeds of the same board, and the dashboard counts, share one parse.
+- **Caching:** snapshots are cached plugin-wide by board path and parse key
+  (16 boards), so several embeds of the same board share one parse.
+  Dashboard counts keep their own count cache.
 
 ### Live Preview behavior
 
@@ -269,39 +264,38 @@ it ships, every visible difference reads as a bug.
 | Settings resolution, scope, parsing | `board_snapshot.ts` | — |
 | Which card goes in which cell, visibility, order, counts | `board_presentation.ts` | — |
 | Visual axis mapping per flow direction | `desktop_matrix_projection.ts` | — |
-| Card content display | `TaskCardBody.svelte` (if extracted) | Card wrapper only |
-| Table markup and CSS | — | Static grid vs `DesktopMatrixGrid`/`BoardCell` |
-| List hierarchy and folds | `list_layout.ts` | Section markup vs `BoardList`/`ListSectionHeader` |
-| Axis headers (labels, colours, subtitles, counts) | Pure label helpers (`group_label.ts`, column tables) | Header markup |
+| Card content display | `task.svelte`, `TaskSourceRow` (read-only mode) | — |
+| Table markup and CSS | `board_matrix_desktop`, `DesktopMatrixGrid`, `DesktopAxisHeader`, `ColumnHeader`, `BoardCell` (read-only mode) | — |
+| List hierarchy and folds | `list_layout.ts`; `BoardList`/`ListSectionHeader` read-only (Phase 4) | — |
+| Axis headers (labels, colours, subtitles, counts) | The board's header components | — |
+| Read-only branches | — | Each shared component's no-`taskActions` branch |
 | Header / chrome | Count label | Embed header vs toolbar |
 | Lifecycle and refresh | Snapshot cache | Embed refresh vs tasks store events |
 
-Rough size (estimate, to be checked after Phase 3): about 250–400 lines for
-the embed renderer and host. About 250–350 lines move out of `main.svelte`,
-`board_stats.ts`, and `task.svelte` into shared modules.
+Size: the embed renderer is about 200 lines, the block parser about 150, and
+the host and controller about 400. Read-only branches add a few lines to each
+shared component. About 250 lines moved out of `main.svelte` and
+`board_stats.ts` into the shared snapshot and presentation modules.
 
 ### Ongoing costs
 
-1. **Visual changes to either board layout must be mirrored.** Since SPEC 0055
-   the board has two matrix renderers of its own (Table and List), so the
-   embed mirrors both. A new header element (for example a new subtitle,
-   badge, or colour treatment), a grid change (spacing, collapse stub style,
-   swimlane label layout), or a List change (section headers, fold behavior,
-   dense card line) lands in `DesktopMatrixGrid`/`DesktopAxisHeader`/
-   `BoardCell` or `BoardList`/`ListSectionHeader`. It must be repeated, or
-   deliberately omitted, in the matching embed body. That makes four
-   board-level renderings to keep in step, not two.
-2. **Card display changes must go through the shared card body.** Changes made
-   directly in `task.svelte`'s display markup, or in `TaskSourceRow`'s
-   rendering, instead of `TaskCardBody` show up on the board and silently not
-   in embeds. This applies to both Table and dense cards. With the fallback
-   static card, *every* card display change is a double implementation, and
-   SPEC 0056-style changes to how Markdown blocks render would need redoing
-   in the embed.
-3. **New settings that affect display need an embed classification:**
-   respected, ignored, or replaced by a block parameter. Leaving one out shows
-   wrong data with no error. An exhaustive map typed against
-   `keyof SettingValues` makes it a type error.
+1. **New interactive controls in board components need a read-only branch.**
+   Visual changes to the grid, headers, and cells reach embeds automatically,
+   since the embed renders those components. What can go wrong is the
+   reverse: a new button, menu, or drop target added to `DesktopAxisHeader`,
+   `ColumnHeader`, `BoardCell`, `BoardList`, `task.svelte`, or
+   `TaskSourceRow` must be hidden
+   when there are no `taskActions`, or embeds show a control that can't work.
+   Styles must not assume the board view's container
+   (`.task-list-kanban-view`), and headings must hold up inside a note's
+   `.markdown-rendered`.
+2. **Card display is shared, card controls are not.** Display changes in
+   `task.svelte` and `TaskSourceRow` reach embeds automatically. A new
+   control on a card falls under item 1.
+3. **New settings that affect display must reach both renderers.** Settings
+   used by `presentBoard` do automatically. Settings passed to the Table/List
+   components as props must go through the shared `boardDisplayProps`
+   (Phase 5), or embeds silently ignore them.
 4. **Presentation logic must stay in `board_presentation.ts`.** A new rule
    added inline in `main.svelte` (a new visibility option, a new ordering
    mode) silently differs in embeds.
@@ -314,10 +308,9 @@ the embed renderer and host. About 250–350 lines move out of `main.svelte`,
    `.task-list-kanban-view` that the embed reuses (cards, status styling) must
    not assume a full-height leaf. Theme and status-styling changes (SPEC 0009)
    need checking in both.
-7. **The test surface grows:** (board, embed) × (Table, List) × flow
-   direction, and for embeds also × (Reading view, Live Preview). Shared pure
-   layers are tested once. Each renderer needs its own wiring and
-   rendering tests.
+7. **The test surface grows, modestly:** the shared components are tested
+   once; embeds add one wiring test per layout for the read-only mode, plus
+   manual Reading view and Live Preview passes.
 8. **Support and docs:** "doesn't look the same in the embed" becomes a class
    of bug report, and docs need to say which board features embeds show.
 9. **Contributor and agent load:** a display change that looks complete on the
@@ -330,11 +323,9 @@ per-session UI stores, and write-race risk on top of the list above.
 
 ## Risks
 
-- **`TaskCardBody` extraction regressions** in the full board's cards,
-  especially the SPEC 0056 per-block editors and the SPEC 0055 dense toolbar.
-  Mitigated by doing it as its own no-visible-change phase with existing
-  tests plus a manual card pass. The fallback (separate static card) is
-  decided at the end of Phase 1.
+- **Read-only branches regressing the board's cards.** Each branch is gated
+  on `taskActions` being absent, which the board never is; existing card
+  tests cover the interactive paths.
 - **Refresh cost** for large scopes or many embeds. Mitigated by lazy mount,
   the shared snapshot cache, and debouncing.
 - **Live Preview re-renders** recreating the embed often. Acceptable for a
@@ -351,125 +342,145 @@ These are not part of this spec. Each would need its own spec with an
 
 ## Implementation Plan
 
-### Phase 1: Shared snapshot and presentation (no user-visible change)
+### Phase 1: Shared snapshot and presentation (no user-visible change) ✅ COMPLETE
 **Goal:** Dashboard counts and the full board get their data and layout
 decisions from the shared modules the embed will use.
 
-1. Extract `loadBoardSnapshot` from `board_stats.ts`, and rebuild
-   `countTasks` on top of it.
-2. Extract `board_presentation.ts` from `main.svelte` (filtering, column
+1. ✅ Extract board scope resolution and parsing from `board_stats.ts` into
+   `src/ui/boards/board_snapshot.ts`: `resolveBoardScope` (no reads),
+   `boardParseKey`, and `parseBoardTasks`. The stats service keeps its
+   cache-before-parse check and its counting code.
+2. ✅ Extract `board_presentation.ts` from `main.svelte` (filtering, column
    grouping, visibility, ordering, flow, matrix, count label), with unit tests
-   at that layer.
-3. Spike `TaskCardBody.svelte` extraction from `task.svelte` and
+   at that layer. `main.svelte` had a second, unused copy of column grouping,
+   visibility, and ordering (`groupByColumnTag`, `orderedColumns`) alongside
+   `deriveBoardMatrix`. It was removed, so `presentBoard` is the only path.
+3. ✅ Spike `TaskCardBody.svelte` extraction from `task.svelte` and
    `TaskSourceRow.svelte` (render vs edit per block, `dense` flag), and record
-   the decision (extract or fallback) in this spec.
-4. Test: the existing suite passes. New pure tests cover visibility, ordering,
-   and the count label.
+   the decision (extract or fallback) in this spec. Decision: extract.
+   Reverted after Phase 4; see [Cards](#architecture).
+4. ✅ Test: the existing suite passes. New pure tests cover filter
+   application, visibility after filtering, the collapse source, and the count
+   label. Ordering and RTL/BTT reversal are already covered by
+   `board_matrix.tests.ts`, so they aren't repeated.
 
 **Deliverable:** No behavior change. Shared modules are ready, and the card
 strategy is decided.
 
-**Implemented by:**
+**Implemented by:** [a2d0082](https://github.com/ErikaRS/task-list-kanban/commit/a2d0082)
 
-### Phase 2: Shared card body (no user-visible change)
+### Phase 2: Shared card body (no user-visible change) ↩️ SUPERSEDED
 **Goal:** Board cards render their display through `TaskCardBody`.
 
-**Prerequisite:** SPEC 0056 is complete.
+Implemented in [5c0d69f](https://github.com/ErikaRS/task-list-kanban/commit/5c0d69f),
+then reverted after Phase 4 in favor of a read-only mode in `task.svelte`
+(see [Cards](#architecture)). What remains from it is the read-only mode of
+`TaskSourceRow` and its test.
 
-1. Move display markup and Markdown rendering from `task.svelte` and
-   `TaskSourceRow.svelte` into `TaskCardBody.svelte`, keeping both Table and
-   dense variants. `task.svelte` keeps interaction, editing, drag, menu,
-   selection, and the dense toolbar.
-2. Test: the existing card and component tests pass.
-3. Manual: a card display pass in Table and List covering status styling,
-   properties, dates, nested items and paragraphs, file path, and excluded
-   tags.
-
-**Deliverable:** No behavior change. The card display has one implementation.
-(Skipped if Phase 1 chose the fallback.)
-
-**Implemented by:**
-
-### Phase 3: Embed, desktop Table
+### Phase 3: Embed, desktop Table 🚧 IN PROGRESS (implemented; manual checks pending)
 **Goal:** A user adds a `task-list-kanban` block and sees a live, read-only
 board on desktop that opens the board on click. Boards set to List render
 as Table until Phase 4.
 
-1. Add the `embed_block.ts` parser (`board`, `view`, `filter`, `height`,
-   `layout`) with error reporting and tests.
-2. Add `EmbeddedBoardChild`, the processor registration, lazy mount, error
-   callouts, and the click-to-open board.
-3. Add `embedded_board.svelte`: header, static Table grid via
-   `desktop_matrix_projection`, and cards via `TaskCardBody`.
-4. Add refresh (vault and metadata events, debounce, midnight) using the
-   snapshot cache.
-5. Test: one representative rendering test of a fixture through the embed,
+1. ✅ Add the `embed_block.ts` parser (`board`, `view`, `filter`, `height`,
+   `layout`) with error reporting and tests. `board:` also accepts
+   `[[link|alias]]` and quoted values.
+2. ✅ Add `EmbeddedBoardChild`, the processor registration, lazy mount, error
+   callouts, and the click-to-open board. The Obsidian-free logic is in
+   `embedded_board_controller.ts`; the child only wires events and mounting.
+   `vault_snapshot_host.ts` is the app-backed snapshot host, now also used by
+   dashboard counts.
+3. ✅ Add `embedded_board.svelte`: header, Table grid, and cards. Revised: it
+   renders the board's `board_matrix_desktop` components in read-only mode
+   instead of a static copy of the grid (see
+   [the embed renderer](#architecture)).
+4. ✅ Add refresh (vault and metadata events, debounce, midnight) using the
+   snapshot cache (`createBoardSnapshotCache`, plugin-wide, bounded to 16
+   boards). Dashboard counts keep their own count cache rather than holding
+   parsed tasks for every board.
+5. ✅ Test: one representative rendering test of a fixture through the embed,
    checking columns, lanes, and the collapsed stub.
-6. Test: refresh on an in-scope file change. No refresh on an out-of-scope
+6. ✅ Test: refresh on an in-scope file change. No refresh on an out-of-scope
    change.
-7. Test: the embed makes no vault writes (vault double with `modify`/`process`
+7. ✅ Test: the embed makes no vault writes (vault double with `modify`/`process`
    that fails the test if called).
-8. Manual: Reading view and Live Preview. All flow directions, swimlanes,
+8. Manual (use `test-vault/obsidian-plugin-dev/Embedded Boards.md`): Reading view and Live Preview. All flow directions, swimlanes,
    collapsed columns, and the persisted filter.
 
 **Deliverable:** A working read-only embed on desktop.
 
-**Implemented by:**
+**Implemented by:** [268bf66](https://github.com/ErikaRS/task-list-kanban/commit/268bf66)
 
-### Phase 4: List layout, view and filter parameters
+### Phase 4: List layout, view and filter parameters 🚧 IN PROGRESS (implemented; manual checks pending)
 **Goal:** Embeds honor the board's Table/List layout, work on mobile and in
 narrow panes, and honor `view` and `filter`.
 
-1. Add the List body (via `list_layout.ts`, dense cards, saved
-   `collapsedCells`) and the `layout` parameter with container-width `auto`.
-2. Wire `view` and `filter` into `board_presentation` inputs, with inline
-   errors for unknown views and bad filters.
-3. Test: `view`/`filter` resolution in the parser and presentation layer.
-4. Manual: phone and tablet, sidebar-width pane, and a note with several
+1. ✅ Add the List body by giving `BoardList` and `ListSectionHeader` the same
+   read-only mode (dense cards, saved `collapsedCells`), and the `layout`
+   parameter with container-width `auto`. The choice is
+   `shouldEmbedUseListRenderer` in `list_layout.ts`, next to the board's
+   `shouldUseListRenderer`. Like the board, List gets the full matrix and
+   Table the matrix without lanes hidden by folded columns.
+2. ✅ Wire `view` and `filter` into `board_presentation` inputs, with inline
+   errors for unknown views and bad filters. Done early, in Phase 3
+   (`resolveEmbedInputs`). A view applies its sort, group, flow, layout,
+   width, and archive settings, and its query if it has one.
+3. ✅ Test: `view`/`filter` resolution in the parser and presentation layer.
+4. Test: the renderer choice (`list_layout.tests.ts`) and one List embed
+   wiring test (read-only, saved cell fold, opens the board). ✅
+5. Manual: phone and tablet, sidebar-width pane, and a note with several
    embeds (lazy mount).
 
 **Deliverable:** The feature is complete on desktop and mobile.
 
-**Implemented by:**
+**Implemented by:** [0bc379c](https://github.com/ErikaRS/task-list-kanban/commit/0bc379c)
 
 ### Phase 5: Two-renderer breadcrumbs
-**Goal:** Future changes, by people or agents, account for both renderers by
-default. **This phase is required for the spec to be complete.** It is not
-optional cleanup.
+**Goal:** Future changes, by people or agents, account for embeds by default.
+**This phase is required for the spec to be complete.** It is not optional
+cleanup.
 
-1. **`AGENTS.md`:** add a "Two board renderers" section. Any change to board
-   display (Table grid, List sections, axis headers, card display in either
-   density, display settings, presentation rules, board CSS) must be
-   implemented in, or explicitly ruled out for, both the full board and the
-   embed, with the embed parity matrix updated in the
-   same change. Point to `TaskCardBody` and `board_presentation.ts` as where
-   shared display and layout logic belongs.
-2. **`README.architecture.md`:** add a "Board renderers" section with the
-   diagram above, the snapshot/presentation/card-body split, and the **embed
-   parity matrix**: one row per board display feature, with Shown / Omitted
-   (reason) / N/A.
-3. **Source breadcrumbs:** header comments in `main.svelte`,
-   `DesktopMatrixGrid.svelte`, `DesktopAxisHeader.svelte`, `BoardCell.svelte`,
-   `board_list.svelte`, `ListSectionHeader.svelte`, `task.svelte`,
-   `TaskSourceRow.svelte`, `TaskCardBody.svelte`, `embedded_board.svelte`,
-   `embedded_board_child.ts`, `board_presentation.ts`, and `board_snapshot.ts`
-   naming the other renderer and pointing to the parity matrix.
-4. **Enforced parity checks**, so the breadcrumbs don't depend on someone
-   reading them:
-   - `EMBED_SETTING_SUPPORT`, an exhaustive map that
-     `satisfies Record<keyof SettingValues, "respected" | "ignored" | "blockParam">`,
-     so adding a setting without classifying it fails the type check;
-   - one shared fixture rendered through `board_presentation` for both
-     renderers' inputs, asserting the same cell assignment, so presentation
-     logic added inline in one renderer shows up as a test difference.
-5. **`README.planning.md`:** require an "Embedded board impact" subsection in
-   every new spec that touches board display, display settings, or the
-   parsing pipeline.
-6. **`.claude/skills/manual-test.md`:** add embed setup (a note with a block in
-   Reading view and Live Preview) and an embed pass for board display changes.
+*Simplified after Phase 4.* The original plan guarded against two
+independently drawn renderers drifting apart: a parity matrix row per
+display feature, breadcrumbs in thirteen files, an exhaustive settings map,
+and a shared-fixture test comparing both renderers' cell assignment. Embeds
+now render the board's own Table and List components and call the same
+`presentBoard`, so cell assignment and visuals can't diverge. What remains
+are the two real risks: a new interactive control that doesn't hide in
+read-only mode, and a new display setting passed to the renderers from
+`main.svelte` but not from the embed.
 
-**Deliverable:** The guidance and checks are in place. Adding a setting without
-classifying it for embeds fails the build.
+1. **One display-props helper.** Move `cardProps` out of
+   `embedded_board.svelte` into `board_presentation.ts` as
+   `boardDisplayProps(settings)` (card settings, column names, column
+   width), and pass it from both `main.svelte` and the embed. A new display
+   setting added there reaches both renderers; this replaces the
+   `EMBED_SETTING_SUPPORT` map and the shared-fixture test.
+2. **`AGENTS.md`:** a short "Embedded boards" section: embeds render the
+   board's own components with no `taskActions`; anything interactive added
+   to `board_matrix_desktop`, `DesktopAxisHeader`, `ColumnHeader`,
+   `BoardCell`, `board_list`, `ListSectionHeader`, `task.svelte`, or
+   `TaskSourceRow` must be hidden when `taskActions` is absent; display rules
+   go in `board_presentation.ts`, renderer props in `boardDisplayProps`.
+3. ✅ **`README.architecture.md`:** an "Embedded Boards" section with the
+   pipeline, the module roles, the read-only-mode convention, and the rules
+   for keeping the two renderers in step. What embeds omit is listed in the
+   user docs.
+4. **Source breadcrumbs:** the header comments already added in
+   `board_matrix_desktop.svelte`, `board_list.svelte`, `task.svelte`,
+   `TaskSourceRow.svelte`, `embedded_board.svelte`,
+   `embedded_board_child.ts`, `board_presentation.ts`, and
+   `board_snapshot.ts`, plus one line in `main.svelte` pointing at
+   `boardDisplayProps`.
+5. **`README.planning.md`:** require an "Embedded board impact" line in every
+   new spec that adds board controls, display settings, or parsing inputs.
+6. **`.claude/skills/manual-test.md`:** add an embed pass (the
+   `Embedded Boards.md` sample note, Reading view and Live Preview) for board
+   display changes.
+7. ✅ **User docs:** a README section on the block syntax and what embeds show.
+
+**Deliverable:** The guidance is in place, and both renderers take their
+display props from one helper.
 
 **Implemented by:**
 

@@ -18,13 +18,14 @@
 	export let role: "column" | "row";
 	export let app: App;
 	export let tasks: Task[];
-	export let taskActions: TaskActions;
+	/** Omitted, the header is read-only (embedded boards, SPEC 0057). */
+	export let taskActions: TaskActions | undefined = undefined;
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let columnColourTableStore: Readable<ColumnColourTable>;
 	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
 	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
-	export let onToggleCollapse: (id: PrimaryBucketId) => void;
-	export let onToggleGroupCollapse: (id: SecondaryBucketId) => void;
+	export let onToggleCollapse: (id: PrimaryBucketId) => void = () => {};
+	export let onToggleGroupCollapse: (id: SecondaryBucketId) => void = () => {};
 	export let uncategorizedColumnName: string | undefined = undefined;
 	export let doneColumnName: string | undefined = undefined;
 	export let cardActionMode: CardActionMode = "done";
@@ -46,7 +47,8 @@
 		const file = app.vault.getAbstractFileByPath(bucket.meta.value);
 		return file instanceof TFile ? file : null;
 	})();
-	$: draggingData = $isDraggingStore;
+	$: readonly = taskActions === undefined;
+	$: draggingData = readonly ? null : $isDraggingStore;
 	$: groupDropPlan = bucket.kind === "group" && bucket.collapsed && draggingData
 		? deriveCollapsedGroupDropPlan({
 			dragging: draggingData,
@@ -63,7 +65,7 @@
 	}
 
 	function handleDragOver(e: DragEvent) {
-		if (!bucket.collapsed) return;
+		if (!bucket.collapsed || readonly) return;
 		e.preventDefault();
 		if (!groupDropPlan) {
 			if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
@@ -76,7 +78,8 @@
 		if (!bucket.collapsed) return;
 		e.preventDefault();
 		const plan = groupDropPlan;
-		if (!plan || !draggingData) return;
+		const actions = taskActions;
+		if (!plan || !draggingData || !actions) return;
 		const taskIds = draggingData.draggedTaskIds.length > 0
 			? draggingData.draggedTaskIds
 			: (() => {
@@ -86,7 +89,7 @@
 		if (taskIds.length === 0) return;
 		await executeDropPlan({
 			plan,
-			taskActions,
+			taskActions: actions,
 			taskIds,
 			taskSecondaryIds: draggingData.taskSecondaryIds,
 			targetFile: fileGroupTargetFile,
@@ -112,7 +115,9 @@
 		class:folded={bucket.collapsed && role === "column"}
 		class:drop-target={bucket.collapsed && groupDropPlan !== null}
 		on:dragover={handleDragOver} on:drop={handleDrop}>
-		{#if isCollapsibleGroup}
+		{#if isCollapsibleGroup && readonly}
+			<span class="group-collapse is-static" aria-hidden="true">{bucket.collapsed ? "▶" : "▼"}</span>
+		{:else if isCollapsibleGroup}
 			<button type="button" class="group-collapse" on:click={toggleGroup}
 				aria-expanded={!bucket.collapsed}
 				aria-label={`${bucket.collapsed ? "Expand" : "Collapse"} ${groupName} swimlane`}
@@ -126,7 +131,9 @@
 				{bucket.collapsed ? groupTaskCount : groupTaskCountLabel}
 			</span>
 		{/if}
-		<RescheduleOverdueButton {bucket} count={overdueRescheduleCount} onReschedule={onRescheduleOverdue} />
+		{#if !readonly}
+			<RescheduleOverdueButton {bucket} count={overdueRescheduleCount} onReschedule={onRescheduleOverdue} />
+		{/if}
 	</div>
 {/if}
 
@@ -152,6 +159,7 @@
 		font-size: 11px;
 	}
 	.group-collapse:focus-visible { outline: 2px solid var(--interactive-accent); }
+	.group-collapse.is-static { display: inline-flex; justify-content: center; cursor: inherit; }
 	.group-header.folded {
 		width: var(--axis-folded-width);
 		padding: 0;
@@ -161,7 +169,9 @@
 	.group-header.folded h2 { display: none; }
 	.group-header.folded .group-collapse { height: 24px; }
 	.group-header.folded .group-task-count { line-height: 18px; font-size: var(--font-ui-smaller); }
-	h2 {
+	/* Scoped under .group-header so a host note's `.markdown-rendered h2`
+	   (embedded boards) can't tie with it. */
+	.group-header h2 {
 		margin: 0;
 		font-size: var(--axis-label-size);
 		font-weight: var(--axis-label-weight);

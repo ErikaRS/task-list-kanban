@@ -13,6 +13,7 @@ Use it to:
 - sort tasks by file order, parsed task properties, or manual pinned order
 - display, sort, group, and edit Tasks Plugin or Dataview date metadata
 - keep nested Markdown blocks attached to their parent cards when you want subtasks
+- embed a live, read-only view of a board in any note
 
 ![Task List Kanban Screenshot](https://github.com/ErikaRS/task-list-kanban/assets/80379257/ddde01aa-3098-4cfc-8860-6af34f0ece57)
 
@@ -472,6 +473,68 @@ Saved views replace the older saved grouping workflow and can reuse common
 grouping setups, including folder, file, tag-prefix, include-list, and property
 groups, group direction, and the surrounding layout.
 
+## Embedded Boards
+
+Embed a read-only, live view of a board in any note with a `task-list-kanban`
+code block:
+
+````markdown
+```task-list-kanban
+board: Projects/Work Board.md
+```
+````
+
+The embed renders the board with its own settings: columns, swimlanes, sort,
+flow direction, Table or List layout, card width, property display, file
+paths, saved collapse of columns, swimlanes, and List cells, and its saved
+filter. It works in Reading view and Live Preview, on desktop and mobile.
+
+Parameters, one `key: value` per line:
+
+| Key | Required | Meaning |
+| --- | --- | --- |
+| `board` | yes | The board file, as a vault path or as link text resolved from this note like a `[[link]]`. `[[Work Board]]` and quoted values also work. |
+| `view` | no | A saved view's name (the board's own or a global one, ignoring case). Applies the view's filter, sort, grouping, flow, layout, and width to this embed only. |
+| `filter` | no | A [filter query](#filters) that replaces the board's filter (or the view's) for this embed only, such as `filter: tag:urgent due:<$TODAY`. |
+| `height` | no | Maximum height in pixels, such as `height: 600`. Default 420, limited to 160–1200. Taller boards scroll inside the embed. |
+| `layout` | no | `table`, `list`, or `auto` (the default). `auto` uses the board's layout, and switches to List on mobile or when the embed is narrower than 560px. |
+
+For example, this embed shows a board's "This week" view without waiting
+tasks, as a List up to 600px tall:
+
+````markdown
+```task-list-kanban
+board: [[Work Board]]
+view: This week
+filter: -tag:waiting
+height: 600
+layout: list
+```
+````
+
+The board's filter, sort, and collapse state are read, never changed: `view`
+and `filter` affect only the embed, and nothing is saved back to the board.
+
+**Read-only.** Embeds never write to the board or any task file. They have no
+drag and drop, editing, checkboxes, menus, selection, or "+ Task" controls,
+and collapse arrows show the board's saved state without toggling it. Click
+the board name or any card to open the full board (Ctrl/Cmd-click opens it in
+a new tab). Links and tags in card text work as usual.
+
+**Updates.** An embed refreshes on its own when tasks in the board's scope
+change, when the board's settings or global defaults change, and at midnight
+for date filters and date grouping. Embeds that are off screen load only when
+you scroll near them, and several embeds of one board share a single parse.
+
+**Not shown:** the archived column, the board toolbar and filter bar, the
+board rail, and the dashboard.
+
+**Problems.** A block that can't render shows a message in its place: a board
+that can't be found, a file that isn't a board, a board embedding itself, an
+unknown saved view, a filter that doesn't parse, or a bad `height` or `layout`
+value. Unknown keys and out-of-range heights show a warning above the board
+but don't stop it from rendering.
+
 ## Screenshot Refresh Candidates
 
 The current README still uses older screenshots. Useful new or replacement screenshots would be:
@@ -483,6 +546,7 @@ The current README still uses older screenshots. Useful new or replacement scree
 - a grouped **Group dominant ascending (TTB)** or **Group dominant descending (BTT)** board, showing the transposed grid with board columns as rows and groups across the top
 - the **Task properties** settings section, showing **Property schema** and **Show properties**
 - the **Status markers** settings section, showing status marker order alongside done, ignored, and cancelled markers
+- a note with an embedded board, in Table and List layouts
 
 ## Development
 

@@ -30,7 +30,12 @@
 
 	export let app: App;
 	export let task: Task;
-	export let taskActions: TaskActions;
+	/**
+	 * Omitted, the card is read-only (embedded boards, SPEC 0057): it only
+	 * displays, and a click calls `onOpenCard`.
+	 */
+	export let taskActions: TaskActions | undefined = undefined;
+	export let onOpenCard: (e: MouseEvent | KeyboardEvent) => void = () => {};
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let showFilepath: boolean;
 	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
@@ -60,6 +65,7 @@
 	 */
 	export let dense = false;
 	const toolbarAlwaysVisible = Platform.isMobile;
+	$: readonly = taskActions === undefined;
 	let dateFields: TaskDateFields | undefined;
 
 	let editTarget: { id: string; source?: MarkdownSource; content: string };
@@ -90,6 +96,7 @@
 					: "Next column unavailable";
 
 	function activateCardMarker() {
+		if (!taskActions) return;
 		if (cardActionMode === "advance") {
 			void advanceCard(task.id, displayColumn, workflowColumns, taskActions);
 		} else {
@@ -214,7 +221,7 @@
 	}
 
 	function startEditing() {
-		if (isEditing || isMobileEditing) return;
+		if (isEditing || isMobileEditing || readonly) return;
 		if (Platform.isMobile) {
 			isMobileEditing = true;
 			return;
@@ -329,7 +336,7 @@
 		function handlePrimaryCheckboxClick(e: Event) {
 			e.preventDefault();
 			e.stopPropagation();
-			void taskActions.toggleDone(task.id);
+			void taskActions?.toggleDone(task.id);
 		}
 
 		// External links: open in new tab with security attributes
@@ -354,7 +361,7 @@
 			primaryCheckbox.addEventListener('mouseup', stopPropagation);
 			primaryCheckbox.addEventListener('keypress', stopPropagation);
 
-			if (mode !== "done") {
+			if (mode !== "done" || readonly) {
 				primaryCheckbox.disabled = true;
 				primaryCheckbox.tabIndex = -1;
 				primaryCheckbox.style.visibility = "hidden";
@@ -434,6 +441,8 @@
 	$: completionPercentage = totalSubtasksCount > 0 ? Math.round((completedSubtasksCount / totalSubtasksCount) * 100) : 0;
 </script>
 
+	<!-- Read-only cards are links (role is dynamic, which the check can't see). -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
 		class="task"
 		class:is-dragging={isDragging}
@@ -441,16 +450,29 @@
 		class:is-selection-mode={isSelectionMode}
 		class:dense
 		class:dense-toolbar-visible={dense && (toolbarAlwaysVisible || isEditingDates)}
-		role="group"
-		draggable={canStartTaskDrag({ isEditing, isMobileEditing })}
+		class:is-readonly={readonly}
+		role={readonly ? "link" : "group"}
+		tabindex={readonly ? 0 : undefined}
+		draggable={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}
 		style:--task-accent-color={accentColor}
 		on:dragstart={handleDragStart}
 		on:dragend={handleDragEnd}
+		on:click={(e) => { if (readonly) onOpenCard(e); }}
+		on:keydown={(e) => {
+			if (readonly && e.key === "Enter") {
+				e.preventDefault();
+				onOpenCard(e);
+			}
+		}}
 >
 	<!-- Task row -->
-	<TaskLineRow variant="card" hasActions>
+	<TaskLineRow variant="card" hasActions={!readonly}>
 		<svelte:fragment slot="marker">
-			{#if isSelectionMode}
+			{#if readonly}
+				<span class="static-status-marker" class:usesStatusMarker={displayStatusIsCustom}>
+					<TaskStatusMarker status={task.displayStatus} isDone={task.done} size={16} />
+				</span>
+			{:else if isSelectionMode}
 				<!-- Selection checkbox (square icons) -->
 				<button
 					class="icon-button select-task"
@@ -491,8 +513,10 @@
 		<div class="task-row-content">
 			{#if isEditing}
 				<MarkdownBodyEditor initialContent={editTarget.content}
-					onSave={(content) => taskActions.updateContent(editTarget.id, content, [], editTarget.source)}
+					onSave={async (content) => { await taskActions?.updateContent(editTarget.id, content, [], editTarget.source); }}
 					onClose={() => isEditing = false} />
+			{:else if readonly}
+				<div class="content-preview markdown-rendered" bind:this={previewContainerEl}></div>
 			{:else}
 				<div
 					role="button"
@@ -505,6 +529,7 @@
 			{/if}
 			{#if treatNestedTasksAsSubtasks && totalSubtasksCount > 0}
 				<div class="task-progress-wrapper" class:is-complete={completionPercentage === 100}>
+					{#if !readonly}
 					<span
 						class="subtask-collapse-btn"
 						class:collapsed={isSubtasksCollapsed}
@@ -519,6 +544,7 @@
 						}}
 						aria-label={isSubtasksCollapsed ? "Expand subtasks" : "Collapse subtasks"}
 					>{isSubtasksCollapsed ? "▶" : "▼"}</span>
+					{/if}
 					<div class="task-progress-bar-container">
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
@@ -527,6 +553,7 @@
 			{/if}
 		</div>
 		<svelte:fragment slot="actions">
+			{#if taskActions}
 			{#if isManualOrder && isPinned}
 				<button
 					class="icon-button pin-marker"
@@ -579,6 +606,7 @@
 			{:else}
 				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
 			{/if}
+			{/if}
 		</svelte:fragment>
 	</TaskLineRow>
 
@@ -594,17 +622,17 @@
 			/>
 		{/if}
 
-		{#if treatNestedTasksAsSubtasks}
+		{#if treatNestedTasksAsSubtasks && taskActions}
 			<div class="add-subtask-container">
 				<div
 					class="add-subtask-btn"
 					role="button"
 					tabindex="0"
-					on:click|stopPropagation={() => void taskActions.addSourceBlockRow(task.id, task.rowIndex, "child", "task")}
+					on:click|stopPropagation={() => void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task")}
 					on:keydown|stopPropagation={(e) => {
 						if (e.key === 'Enter' || e.key === ' ') {
 							e.preventDefault();
-							void taskActions.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
+							void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
 						}
 					}}
 				>
@@ -647,7 +675,7 @@
 			</div>
 		{/if}
 	{/if}
-	{#if dateEditingEnabled}
+	{#if dateEditingEnabled && (taskActions || dateDisplayProperties.length > 0)}
 		<div
 			class="task-properties task-date-properties"
 			class:dense-empty={dense && !isEditingDates && dateDisplayProperties.length === 0}
@@ -655,6 +683,7 @@
 			<!-- A single persistent instance: swapping instances across if/else
 			     branches destroys the editor's internal state the moment it
 			     opens, snapping the UI back to read mode. -->
+			{#if taskActions}
 			<TaskDateFields
 				bind:this={dateFields}
 				showAddButton={!dense}
@@ -664,6 +693,7 @@
 				isTaskEditing={isEditing}
 				onEditingDatesChange={(editing) => (isEditingDates = editing)}
 			/>
+			{/if}
 			{#if !isEditingDates}
 				{#each dateDisplayProperties as prop (prop.key)}
 					<span class="task-property" class:dataview-property={propertySchemaOption === PropertySchemaOption.Dataview}>
@@ -680,15 +710,18 @@
 	{/if}
 	{#if showFilepath && !dense}
 		<div class="task-footer">
+			{#if readonly}
+				<span class="go-to-file-button"><span class="file-path">{task.path}</span></span>
+			{:else}
 			<button
 				class="go-to-file-button"
 				aria-label="Go to file"
 				title="Go to file"
-				on:click={(e) => taskActions.viewFile(task.id, e)}
+				on:click={(e) => taskActions?.viewFile(task.id, e)}
 				on:keydown={(e) => {
 					if (e.key === 'Enter' || e.key === ' ') {
 						e.preventDefault();
-						taskActions.viewFile(task.id, e);
+						taskActions?.viewFile(task.id, e);
 					}
 				}}
 				tabindex="0"
@@ -696,11 +729,12 @@
 				<Icon name="lucide-arrow-up-right" size={18} opacity={0.5} />
 				<span class="file-path">{task.path}</span>
 			</button>
+			{/if}
 		</div>
 	{/if}
 </div>
 
-{#if isMobileEditing}
+{#if isMobileEditing && taskActions}
 	<MobileTaskEditor
 		{task}
 		{taskActions}
@@ -740,6 +774,27 @@
 
 		&.is-dragging {
 			opacity: 0.15;
+		}
+
+		&.is-readonly {
+			cursor: pointer;
+
+			&:focus-visible {
+				outline: 2px solid var(--background-modifier-border-focus);
+				outline-offset: 2px;
+			}
+		}
+
+		.static-status-marker {
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			width: 20px;
+			height: 20px;
+
+			&.usesStatusMarker {
+				color: var(--text-normal);
+			}
 		}
 
 		&.is-selected {

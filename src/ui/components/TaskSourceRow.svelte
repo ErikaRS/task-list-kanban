@@ -1,3 +1,5 @@
+<!-- Without `taskActions` the row is read-only (embedded boards, SPEC 0057):
+     a static marker, and no editor, drag, or delete. -->
 <script lang="ts">
 	import { onDestroy } from "svelte";
 	import { Modal, Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
@@ -13,12 +15,13 @@
 	import { editableMarkdownSource, type MarkdownSource } from "../tasks/markdown_source";
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceStatusButton from "./TaskSourceStatusButton.svelte";
+	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import Icon from "./icon.svelte";
 	import { subtaskDraggingStore } from "../dnd/store";
 
 	export let app: App;
 	export let task: Task;
-	export let taskActions: TaskActions;
+	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
 	export let isSelectionMode = false;
 	export let depth = 0;
@@ -41,6 +44,7 @@
 
 	$: isListItem = node.kind === "task" || (node.source ? !!node.source.listPrefix : getRawListItemText(node) !== null);
 	$: previewText = getSourceNodePreview(node);
+	$: readonly = taskActions === undefined;
 
 	$: if (!$subtaskDraggingStore) {
 		isDraggedOver = false;
@@ -97,7 +101,7 @@
 	}
 
 	function startEditing() {
-		if (editTarget) return;
+		if (editTarget || readonly) return;
 		draftContent = task.getSourceNodeEditContent(node);
 		editTarget = {
 			id: task.id,
@@ -108,7 +112,7 @@
 	}
 
 	async function save(content: string) {
-		if (!editTarget) return;
+		if (!editTarget || !taskActions) return;
 		await taskActions.updateSourceBlockRow(editTarget.id, editTarget.row, content, editTarget.source);
 	}
 
@@ -275,13 +279,13 @@
 	function handleDeleteClick() {
 		const text = node.kind === "task" ? node.content : node.rawLine.trim();
 		new ConfirmDeleteSubtaskModal(app, text, () => {
-			void taskActions.deleteSourceBlockRow(task.id, node.rowIndex);
+			void taskActions?.deleteSourceBlockRow(task.id, node.rowIndex);
 		}).open();
 	}
 
 	function handleDragStart(e: DragEvent) {
 		e.stopPropagation();
-		if (editTarget) {
+		if (editTarget || readonly) {
 			e.preventDefault();
 			return;
 		}
@@ -304,7 +308,7 @@
 	}
 
 	function handleDragOver(e: DragEvent) {
-		if (!$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
+		if (readonly || !$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
 		if ($subtaskDraggingStore.draggedRowIndex === node.rowIndex) return;
 
 		e.preventDefault();
@@ -331,7 +335,7 @@
 	}
 
 	function handleDrop(e: DragEvent) {
-		if (!$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
+		if (!taskActions || !$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
 		e.preventDefault();
 		e.stopPropagation();
 		isDraggedOver = false;
@@ -364,7 +368,7 @@
 	class:drop-before={isDraggedOver && dropBefore}
 	class:drop-after={isDraggedOver && dropAfter}
 	style:--drag-indicator-depth={dragIndicatorDepth}
-	draggable={!editTarget}
+	draggable={!editTarget && !readonly}
 	on:dragstart={handleDragStart}
 	on:dragend={handleDragEnd}
 	on:dragover={handleDragOver}
@@ -373,12 +377,20 @@
 >
 	<TaskLineRow {depth} hasActions={true}>
 		<svelte:fragment slot="marker">
-			{#if !editTarget && node.kind === "task"}
+			{#if !editTarget && node.kind === "task" && taskActions}
 				<TaskSourceStatusButton
 					{task}
 					{taskActions}
 					{node}
 				/>
+			{:else if node.kind === "task"}
+				<span
+					class="source-row-static-status"
+					class:is-done={task.isSourceTaskStatusDone(node.status)}
+					class:usesStatusMarker={node.status !== " "}
+				>
+					<TaskStatusMarker status={node.status} isDone={task.isSourceTaskStatusDone(node.status)} size={16} />
+				</span>
 			{:else if !editTarget && isListItem}
 				<span class="source-row-list-marker" aria-hidden="true">{node.source?.listPrefix.trim().match(/^\d/) ? node.source.listPrefix.trim() : "•"}</span>
 			{/if}
@@ -389,6 +401,8 @@
 				onSave={save}
 				onClose={() => editTarget = null}
 			/>
+		{:else if readonly}
+			<div class="source-row-preview markdown-rendered is-readonly" bind:this={previewContainerEl}></div>
 		{:else}
 			<div
 				role="button"
@@ -400,7 +414,7 @@
 			></div>
 		{/if}
 		<svelte:fragment slot="actions">
-			{#if !isSelectionMode && !editTarget}
+			{#if !isSelectionMode && !editTarget && !readonly}
 				<button
 					type="button"
 					class="delete-subtask-btn"
@@ -532,6 +546,26 @@
 		&:focus-visible {
 			outline: 2px solid var(--background-modifier-border-focus);
 			outline-offset: 2px;
+		}
+	}
+
+	.source-row-preview.is-readonly {
+		cursor: inherit;
+	}
+
+	.source-row-static-status {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		width: 20px;
+		height: 20px;
+
+		&.usesStatusMarker {
+			color: var(--text-normal);
+		}
+
+		&.is-done :global(svg) {
+			color: var(--interactive-accent);
 		}
 	}
 

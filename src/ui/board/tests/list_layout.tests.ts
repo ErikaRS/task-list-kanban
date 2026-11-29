@@ -9,6 +9,7 @@ import {
 	hasVisibleListGroupHeaders,
 	listCellKey,
 	resolveListCellFold,
+	shouldEmbedUseListRenderer,
 	shouldUseListRenderer,
 } from "../list_layout";
 
@@ -46,6 +47,16 @@ describe("list renderer selection (SPEC 0055)", () => {
 		expect(shouldUseListRenderer(false, "list")).toBe(true);
 		expect(shouldUseListRenderer(false, "table")).toBe(false);
 		expect(shouldUseListRenderer(false, undefined)).toBe(false);
+	});
+
+	it("lets an embed force a layout, and lists automatically when narrow (SPEC 0057)", () => {
+		expect(shouldEmbedUseListRenderer(true, "list", "table", 900)).toBe(false);
+		expect(shouldEmbedUseListRenderer(false, "table", "list", 900)).toBe(true);
+		expect(shouldEmbedUseListRenderer(false, "list", "auto", 900)).toBe(true);
+		expect(shouldEmbedUseListRenderer(false, "table", "auto", 900)).toBe(false);
+		expect(shouldEmbedUseListRenderer(false, "table", "auto", 400)).toBe(true);
+		// Not yet measured: don't flash List on a wide pane.
+		expect(shouldEmbedUseListRenderer(false, "table", "auto", 0)).toBe(false);
 	});
 });
 

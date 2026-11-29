@@ -16,6 +16,25 @@ export function shouldUseListRenderer(isMobile: boolean, layout: BoardLayout | u
 	return isMobile || layout === "list";
 }
 
+/** Embeds narrower than this list even when the board is a Table (SPEC 0057). */
+export const EMBED_NARROW_LIST_WIDTH = 560;
+
+/**
+ * The embedded board's renderer choice. A block's `layout: table|list`
+ * forces one; `auto` follows the board (mobile always lists) and also lists
+ * in a narrow container. An unmeasured width (0) counts as wide.
+ */
+export function shouldEmbedUseListRenderer(
+	isMobile: boolean,
+	boardLayout: BoardLayout | undefined,
+	embedLayout: "auto" | "table" | "list",
+	containerWidth: number,
+): boolean {
+	if (embedLayout !== "auto") return embedLayout === "list";
+	return shouldUseListRenderer(isMobile, boardLayout)
+		|| (containerWidth > 0 && containerWidth < EMBED_NARROW_LIST_WIDTH);
+}
+
 /**
  * Key for a single folded cell in List (SPEC 0055). Group first, then
  * column; JSON so ids containing any separator cannot collide.

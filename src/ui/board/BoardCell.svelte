@@ -30,7 +30,12 @@
 	export let primaryTasks: Task[] = [];
 	export let secondaryAxisBucket: AxisBucket<SecondaryBucketId>;
 	export let primaryAxisLabel: string;
-	export let taskActions: TaskActions;
+	/**
+	 * Omitted, the cell is read-only (embedded boards, SPEC 0057): no
+	 * creation controls, drag, or drop, and a card click calls `onOpenCard`.
+	 */
+	export let taskActions: TaskActions | undefined = undefined;
+	export let onOpenCard: (e: MouseEvent | KeyboardEvent) => void = () => {};
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let showFilepath: boolean;
 	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
@@ -131,7 +136,8 @@
 	}
 
 	async function handleReorderDrop(e: DragEvent, overTaskId: string) {
-		if (!isManualReorderDrag || !draggingData) return;
+		const actions = taskActions;
+		if (!isManualReorderDrag || !draggingData || !actions) return;
 		e.preventDefault();
 		e.stopPropagation();
 		const draggedId = draggingData.draggedTaskIds[0];
@@ -140,10 +146,12 @@
 		// Dropping a task onto itself is a no-op.
 		if (!draggedId || draggedId === overTaskId) return;
 		const targetIndex = computeTargetIndex(draggedId, overTaskId, placeBefore);
-		await taskActions.reorderTask(cell.secondaryId, column, displayIds, draggedId, targetIndex);
+		await actions.reorderTask(cell.secondaryId, column, displayIds, draggedId, targetIndex);
 	}
 
-	$: draggingData = $isDraggingStore;
+	$: readonly = taskActions === undefined;
+	// A read-only cell ignores drags from boards elsewhere in the workspace.
+	$: draggingData = readonly ? null : $isDraggingStore;
 	$: dropPlan = deriveDropPlan({
 		dragging: draggingData,
 		column,
@@ -155,6 +163,7 @@
 	$: canDrop = dropPlan !== null;
 
 	function handleDragOver(e: DragEvent) {
+		if (readonly) return;
 		e.preventDefault();
 		if (!canDrop) {
 			if (e.dataTransfer) {
@@ -174,6 +183,8 @@
 	}
 
 	async function handleDrop(e: DragEvent) {
+		const actions = taskActions;
+		if (!actions) return;
 		e.preventDefault();
 		isDraggedOver = false;
 		const plan = dropPlan;
@@ -193,7 +204,7 @@
 
 		await executeDropPlan({
 			plan,
-			taskActions,
+			taskActions: actions,
 			taskIds: droppedIds,
 			taskSecondaryIds: draggingData.taskSecondaryIds,
 			targetFile: fileGroupTargetFile,
@@ -222,6 +233,7 @@
 	on:dragleave={handleDragLeave}
 	on:drop={handleDrop}
 >
+	{#if taskActions}
 	<NewTaskControls
 		{taskActions}
 		{column}
@@ -238,6 +250,7 @@
 		mobileLayout={mobileCreation}
 		groupTitle={secondaryAxisBucket.meta?.source?.kind === "none" ? "" : secondaryAxisBucket.label}
 	/>
+	{/if}
 	<div class="tasks">
 		{#each tasks as task (task.id)}
 			<div
@@ -253,6 +266,7 @@
 					{app}
 						{task}
 						{taskActions}
+						{onOpenCard}
 						{columnTagTableStore}
 						{showFilepath}
 						{propertyDisplay}
@@ -274,7 +288,7 @@
 					{isManualOrder}
 					isPinned={pinnedIds.has(task.id)}
 					showDragHandle={reorderEnabled}
-					onUnpin={() => taskActions.unpinTask(cell.secondaryId, column, task.id)}
+					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}
 					dense={isCompactEmpty}
 				/>
 			</div>

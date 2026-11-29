@@ -1,27 +1,15 @@
 import type { TFile } from "obsidian";
-import { readable, writable, type Readable } from "svelte/store";
+import { writable, type Readable } from "svelte/store";
+import type { SettingValues } from "../settings/settings_store";
+import { pathScopeHasDateTemplate } from "../tasks/path_scope";
+import { RESERVED_COLUMN_KEYS } from "../columns/columns";
+import { getMarkerSettings } from "../tasks/tasks";
 import {
-	parseSettingsOverrides,
-	resolveSettings,
-	ScopeOption,
-	type SettingValues,
-} from "../settings/settings_store";
-import {
-	inheritedSettingsFromGlobalSettings,
-	type GlobalSettings,
-} from "../settings/global_settings";
-import {
-	getProtectedBoardFolderPath,
-	resolveScopeFilter,
-	shouldIncludeFilePath,
-} from "../tasks/scope";
-import {
-	pathScopeHasDateTemplate,
-	pathScopeMatchesLegacy,
-	type PathScopeV2,
-} from "../tasks/path_scope";
-import { createColumnData, RESERVED_COLUMN_KEYS } from "../columns/columns";
-import { getMarkerSettings, updateMapsFromFile, type Metadata } from "../tasks/tasks";
+	boardParseKey,
+	parseBoardTasks,
+	resolveBoardScope,
+	type BoardSnapshotHost,
+} from "../boards/board_snapshot";
 import { getBoardTaskCount } from "../board_counts";
 import type { Task } from "../tasks/task";
 import { toCalendarDay } from "../filters/date_filter";
@@ -48,21 +36,8 @@ export interface BoardTaskCounts {
 	columns: BoardColumnCount[];
 }
 
-/**
- * What the stats service needs from the app, narrowed so tests can fake it
- * with plain objects. Everything except `cachedRead` must stay free of file
- * reads: settings come from the metadata cache and mtimes from `TFile.stat`,
- * so a cache-hit refresh costs stats, not I/O.
- */
-export interface BoardStatsHost {
-	getMarkdownFiles(): TFile[];
-	cachedRead(file: TFile): Promise<string>;
-	/** The board's `kanban_plugin` frontmatter payload (may be empty/invalid). */
-	getBoardSettingsPayload(file: TFile): string;
-	/** Canonical Selected-paths sidecar, if this board has one. */
-	getBoardPathScope?(file: TFile): PathScopeV2 | undefined;
-	getGlobalSettings(): GlobalSettings;
-}
+/** What the stats service needs from the app; see `BoardSnapshotHost`. */
+export type BoardStatsHost = BoardSnapshotHost;
 
 export interface BoardStatsService {
 	/**
@@ -82,28 +57,6 @@ export interface BoardStatsService {
 export interface BoardStatsOptions {
 	now?: () => Date;
 }
-
-// The resolved settings that can change what a board counts: file selection
-// (scope/excludes), task parsing (columns, markers, schema, subtasks), and
-// the two default-column names (they feed the breakdown's labels).
-// Display-only settings — visibility toggles, persisted filters, sort — are
-// deliberately absent: counts reflect what the board tracks, not what it
-// currently shows.
-const COUNT_SETTING_KEYS = [
-	"columns",
-	"scope",
-	"scopeFolders",
-	"excludePaths",
-	"consolidateTags",
-	"doneStatusMarkers",
-	"cancelledStatusMarkers",
-	"ignoredStatusMarkers",
-	"excludedTaskTags",
-	"propertySchema",
-	"treatNestedTasksAsSubtasks",
-	"uncategorizedColumnName",
-	"doneColumnName",
-] as const satisfies readonly (keyof SettingValues)[];
 
 /**
  * Exact per-board open/done counts for the dashboard (SPEC 0033 Phase 3),
@@ -145,51 +98,14 @@ export function createBoardStatsService(
 	}
 
 	async function computeBoard(path: string): Promise<void> {
-		const files = host.getMarkdownFiles();
-		const boardFile = files.find((file) => file.path === path);
-		if (!boardFile) {
+		const scope = resolveBoardScope(host, path, now());
+		if (!scope) {
 			// Deleted since it was queued: drop the stale entry.
 			cacheByPath.delete(path);
 			publish(path, undefined);
 			return;
 		}
-
-		// The same three settings layers a live KanbanView resolves —
-		// builtin defaults ⊕ global defaults ⊕ the board's sparse overrides
-		// — with the overrides read from cached frontmatter, not the file.
-		let settings = resolveSettings(
-			parseSettingsOverrides(host.getBoardSettingsPayload(boardFile)),
-			inheritedSettingsFromGlobalSettings(host.getGlobalSettings()),
-		);
-		const candidatePathScope = host.getBoardPathScope?.(boardFile);
-		const pathScope = candidatePathScope?.active && pathScopeMatchesLegacy(
-			candidatePathScope,
-			settings.scope,
-			settings.scopeFolders ?? [],
-		)
-			? candidatePathScope
-			: undefined;
-		if (pathScope) {
-			settings = { ...settings, scope: ScopeOption.SelectedPaths };
-		}
-		const boardFolder = boardFile.parent?.path ?? null;
-		const scopeFilter = resolveScopeFilter(
-			settings.scope,
-			settings.scopeFolders,
-			boardFolder,
-			pathScope,
-			now(),
-		);
-		const excludePaths = settings.excludePaths ?? [];
-		const excludeFilter = excludePaths.length > 0 ? excludePaths : null;
-		const inScope = files.filter((file) =>
-			shouldIncludeFilePath(
-				file.path,
-				scopeFilter,
-				excludeFilter,
-				getProtectedBoardFolderPath(settings.scope, boardFolder),
-			),
-		);
+		const { settings, inScopeFiles: inScope } = scope;
 
 		const producesAttention = hasDateDueProperty(settings);
 		const today = getLocalCalendarDay(now());
@@ -210,28 +126,7 @@ export function createBoardStatsService(
 		inScope: TFile[],
 		today?: Date,
 	): Promise<BoardTaskCounts> {
-		const { columnPlacementTagTable } = createColumnData(settings.columns);
-		const columnDefinitionsStore = readable(settings.columns);
-		const columnPlacementTagTableStore = readable(columnPlacementTagTable);
-		const markerSettings = getMarkerSettings(settings);
-		const tasksByTaskId = new Map<string, Task>();
-		const metadataByTaskId = new Map<string, Metadata>();
-		const taskIdsByFileHandle = new Map<TFile, Set<string>>();
-
-		for (const fileHandle of inScope) {
-			await updateMapsFromFile({
-				fileHandle,
-				tasksByTaskId,
-				metadataByTaskId,
-				taskIdsByFileHandle,
-				vault: { read: (file) => host.cachedRead(file) },
-				columnDefinitionsStore,
-				columnPlacementTagTableStore,
-				...markerSettings,
-			});
-		}
-
-		const tasks = [...tasksByTaskId.values()];
+		const tasks = await parseBoardTasks(host, settings, inScope);
 		const attention: BoardAttentionCounts | undefined = today
 			? { overdue: 0, dueToday: 0 }
 			: undefined;
@@ -433,22 +328,19 @@ function getLocalDayKey(day: Date): string {
 	return day.toISOString().slice(0, 10);
 }
 
-// Cheap to compute (no reads): any change that could alter counts —
-// settings, scope, a file edit, a file add/remove — changes the key, and an
-// unchanged key skips all parsing.
+// Counts reflect what the board tracks, not what it currently shows: the
+// parse key (file selection and task parsing) plus the two default-column
+// names that label the breakdown. Display-only settings stay out.
 function buildCacheKey(
 	settings: SettingValues,
 	inScope: TFile[],
 	dayKey: string | undefined,
 ): string {
-	const relevantSettings: Partial<Record<keyof SettingValues, unknown>> = {};
-	for (const key of COUNT_SETTING_KEYS) {
-		relevantSettings[key] = settings[key];
-	}
-	const files = inScope
-		.map((file) => [file.path, file.stat.mtime] as const)
-		.sort((a, b) => a[0].localeCompare(b[0]));
-	return JSON.stringify({ settings: relevantSettings, files, dayKey });
+	return boardParseKey(settings, inScope, {
+		uncategorizedColumnName: settings.uncategorizedColumnName,
+		doneColumnName: settings.doneColumnName,
+		dayKey,
+	});
 }
 interface TimerHost {
 	setTimeout(callback: () => void, delay?: number): number;
