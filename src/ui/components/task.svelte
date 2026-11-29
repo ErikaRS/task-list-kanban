@@ -8,6 +8,7 @@
 	import type { MarkdownSource } from "../tasks/markdown_source";
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceRows from "./TaskSourceRows.svelte";
+	import FoldChevron from "./FoldChevron.svelte";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
@@ -79,9 +80,11 @@
 	let isEditing = false;
 	let isMobileEditing = false;
 	let isDragging = false;
-	let isSubtasksCollapsed = false;
-	function toggleSubtasksCollapse() {
-		isSubtasksCollapsed = !isSubtasksCollapsed;
+	// SPEC 0059: the chevron folds everything nested under the card, on any
+	// card with nested content.
+	let folded = false;
+	function toggleFold() {
+		folded = !folded;
 	}
 	$: displayStatusIsCustom = task.displayStatus !== " ";
 	$: advanceDestination = nextAdvanceDestination(displayColumn, workflowColumns);
@@ -439,6 +442,8 @@
 	$: totalSubtasksCount = visibleSubtasks.length;
 	$: completedSubtasksCount = visibleSubtasks.filter(node => task.isSourceTaskStatusDone(node.status)).length;
 	$: completionPercentage = totalSubtasksCount > 0 ? Math.round((completedSubtasksCount / totalSubtasksCount) * 100) : 0;
+	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
+	$: canFold = !readonly && task.sourceChildren.length > 0;
 </script>
 
 	<!-- Read-only cards are links (role is dynamic, which the check can't see). -->
@@ -527,28 +532,27 @@
 					tabindex="0"
 				></div>
 			{/if}
-			{#if treatNestedTasksAsSubtasks && totalSubtasksCount > 0}
+			{#if showsProgressRow}
 				<div class="task-progress-wrapper" class:is-complete={completionPercentage === 100}>
-					{#if !readonly}
-					<span
-						class="subtask-collapse-btn"
-						class:collapsed={isSubtasksCollapsed}
-						role="button"
-						tabindex="0"
-						on:click|stopPropagation={toggleSubtasksCollapse}
-						on:keydown|stopPropagation={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
-								e.preventDefault();
-								toggleSubtasksCollapse();
-							}
-						}}
-						aria-label={isSubtasksCollapsed ? "Expand subtasks" : "Collapse subtasks"}
-					>{isSubtasksCollapsed ? "▶" : "▼"}</span>
+					{#if canFold}
+						<FoldChevron {folded} onToggle={toggleFold} />
 					{/if}
 					<div class="task-progress-bar-container">
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
 					<span class="task-progress-text">{completedSubtasksCount}/{totalSubtasksCount} ({completionPercentage}%)</span>
+				</div>
+			{:else if canFold}
+				<!-- No count here: the only number on a card is subtask progress (SPEC 0059). -->
+				<div class="task-progress-wrapper task-fold-summary">
+					<FoldChevron {folded} onToggle={toggleFold} />
+					{#if folded}
+						<!-- svelte-ignore a11y_click_events_have_key_events -->
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<span class="task-fold-ellipsis" aria-hidden="true" on:click|stopPropagation={toggleFold}>⋯</span>
+					{:else}
+						<span class="task-fold-divider" aria-hidden="true"></span>
+					{/if}
 				</div>
 			{/if}
 		</div>
@@ -610,7 +614,7 @@
 		</svelte:fragment>
 	</TaskLineRow>
 
-	{#if !isSubtasksCollapsed}
+	{#if !folded}
 		{#if task.sourceChildren.length > 0}
 			<TaskSourceRows
 				{app}
@@ -1132,30 +1136,24 @@
 		transition: color 0.3s ease;
 	}
 
-	.subtask-collapse-btn {
-		background: transparent;
-		border: none;
-		box-shadow: none;
-		padding: 0;
-		color: var(--text-muted);
-		font-size: 10px;
-		cursor: pointer;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--task-line-marker-size, 20px);
-		height: 14px;
-		line-height: 1;
-		flex-shrink: 0;
-		transition: color 0.15s ease;
+	/* Sub-bullet-only cards: the divider marks where the card's details start. */
+	.task-fold-divider {
+		flex: 1;
+		height: 1px;
+		background-color: var(--background-modifier-border);
+	}
 
-		/* Shift to the left under the checkbox */
-		margin-left: calc(-1 * (var(--task-line-marker-size, 20px) + var(--task-line-column-gap, var(--size-2-3))));
-		margin-right: var(--task-line-column-gap, var(--size-2-3));
+	/* Folded: Obsidian's own folded-content marker; clicking it unfolds. */
+	.task-fold-ellipsis {
+		padding: 0 var(--size-2-2);
+		border-radius: var(--radius-s);
+		color: var(--text-muted);
+		line-height: 1;
+		cursor: pointer;
 
 		&:hover {
 			color: var(--text-normal);
-			background: transparent;
+			background-color: var(--background-modifier-hover);
 		}
 	}
 

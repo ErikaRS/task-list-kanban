@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import moment from "moment";
+import { tick } from "svelte";
+import { writable } from "svelte/store";
+import TaskComponent from "../task.svelte";
+import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
+import type { Task } from "../../tasks/task";
+import type { TaskActions } from "../../tasks/actions";
+import { TasksPluginSchema } from "../../../parsing/properties";
+
+vi.mock("obsidian", () => ({
+	moment, Platform: { isMobile: false }, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
+	Component: class { load() {} unload() {} }, Modal: class {}, Menu: class {}, Notice: class {},
+	MarkdownRenderer: { render: async () => {} },
+}));
+
+beforeAll(() => {
+	(HTMLElement.prototype as unknown as { empty(): void }).empty = function (this: HTMLElement) {
+		this.replaceChildren();
+	};
+});
+
+let component: TaskComponent | undefined;
+afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
+
+async function parseRoot(contents: string, nested: boolean): Promise<Task> {
+	const tasks = new Map<string, Task>();
+	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
+		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
+		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
+		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
+	return [...tasks.values()][0]!;
+}
+
+async function mount(contents: string, { nested = true, readonly = false } = {}) {
+	const host = document.createElement("div");
+	document.body.append(host);
+	component = new TaskComponent({ target: host, props: {
+		app: {} as never,
+		task: await parseRoot(contents, nested),
+		taskActions: readonly ? undefined : {} as TaskActions,
+		columnTagTableStore: writable({}),
+		showFilepath: false,
+		consolidateTags: false,
+		displayColumn: "uncategorised",
+		displaySecondaryId: "",
+		treatNestedTasksAsSubtasks: nested,
+	} });
+	await tick();
+	return host;
+}
+
+const chevron = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[aria-label="Fold nested items"]');
+const nestedRows = (host: HTMLElement) => host.querySelectorAll(".source-row").length;
+
+// SPEC 0059 #215: sub-bullet-only cards had no chevron because it lived in the subtask progress row.
+it.each([true, false])("folds a card with only sub-bullets (nested mode %s)", async (nested) => {
+	const host = await mount("- [ ] Call dentist\n  - ask about Thursday\n  - insurance card", { nested });
+	expect(host.querySelector(".task-progress-bar")).toBeNull();
+	expect(chevron(host)?.getAttribute("aria-expanded")).toBe("true");
+	expect(nestedRows(host)).toBe(2);
+	// No count: the only number on a card is subtask progress.
+	expect(host.querySelector(".task-fold-summary")?.textContent?.replace(/[▼\s]/g, "")).toBe("");
+
+	chevron(host)!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(0);
+	expect(chevron(host)?.getAttribute("aria-expanded")).toBe("false");
+
+	// The folded marker unfolds too, as in Obsidian's editor.
+	host.querySelector<HTMLElement>(".task-fold-ellipsis")!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(2);
+	expect(host.querySelector(".task-fold-ellipsis")).toBeNull();
+});
+
+it("folds sub-bullets and subtasks together from the progress row", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - venue shortlist\n  - [ ] Book venue");
+	expect(host.querySelector(".task-progress-wrapper .fold-chevron")).not.toBeNull();
+
+	chevron(host)!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(0);
+	expect(host.querySelector(".add-subtask-btn")).toBeNull();
+	expect(host.querySelector(".task-progress-bar")).not.toBeNull();
+	expect(host.querySelector(".task-fold-summary")).toBeNull();
+});
+
+it("shows no chevron without nested content or on a read-only card", async () => {
+	expect(chevron(await mount("- [ ] Alone"))).toBeNull();
+	component?.$destroy();
+	expect(chevron(await mount("- [ ] Call dentist\n  - ask about Thursday", { readonly: true }))).toBeNull();
+});
