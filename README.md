@@ -277,6 +277,15 @@ from the card. Nested Markdown stays visible and interactive in either mode;
 when this setting is off, nested tasks also have their own board cards.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
+Any card with nested content has a fold chevron to hide or show all of its
+nested items, including cards with only sub-bullets or notes. Cards with a
+subtask progress bar also offer **Hide completed subtasks** when there are
+closed subtasks. It hides done, cancelled, and archived subtasks with their
+nested content, while keeping notes and any closed parent needed to show open
+work. Cancelled subtasks count as completed in the progress bar; archived
+subtasks stay out of the count. Folding and hiding affect only the display
+and reset when the card remounts.
+
 Notes stay attached in either mode. Moving, duplicating, or deleting a card
 operates on its complete Markdown list item, including nested content and
 paragraphs separated by blank lines. With nested-task mode off, nested tasks
