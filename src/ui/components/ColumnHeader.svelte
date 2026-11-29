@@ -26,13 +26,15 @@
 
 	export let column: ColumnTag | DefaultColumns;
 	export let tasks: Task[];
-	export let taskActions: TaskActions;
+	/** Omitted, the header is read-only (embedded boards, SPEC 0057): no
+	 *  collapse toggle, menu, or selection actions. */
+	export let taskActions: TaskActions | undefined = undefined;
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let columnColourTableStore: Readable<ColumnColourTable>;
 	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
 	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
 	export let isCollapsed: boolean = false;
-	export let onToggleCollapse: () => void;
+	export let onToggleCollapse: () => void = () => {};
 	/** Overrides the toggle's accessible name, e.g. for a single List cell. */
 	export let collapseLabel: string | undefined = undefined;
 	export let uncategorizedColumnName: string | undefined = undefined;
@@ -108,6 +110,8 @@
 		: taskCountLabel;
 
 	function showMenu(e: MouseEvent) {
+		const actions = taskActions;
+		if (!actions) return;
 		const menu = new Menu();
 
 		if (isSelectMode && selectedCount > 0) {
@@ -116,7 +120,7 @@
 				menu.addItem((i) => {
 					i.setTitle(`Move ${selectedCount} selected to ${resolveDefaultColumnName("done", uncategorizedColumnName, doneColumnName)}`).onClick(
 						async () => {
-							await taskActions.moveTasksToColumn(selectedIds, "done");
+							await actions.moveTasksToColumn(selectedIds, "done");
 							clearColumnSelections(columnTaskIds);
 						},
 					);
@@ -130,7 +134,7 @@
 				menu.addItem((i) => {
 					i.setTitle(`Move ${selectedCount} selected to ${label}`).onClick(
 						async () => {
-							await taskActions.moveTasksToColumn(selectedIds, tagAsColumn);
+							await actions.moveTasksToColumn(selectedIds, tagAsColumn);
 							clearColumnSelections(columnTaskIds);
 						},
 					);
@@ -145,14 +149,14 @@
 			if (allCancelled) {
 				menu.addItem((i) => {
 					i.setTitle(`Restore ${selectedCount} selected`).onClick(async () => {
-						await taskActions.restoreTasks(selectedIds);
+						await actions.restoreTasks(selectedIds);
 						clearColumnSelections(columnTaskIds);
 					});
 				});
 			} else {
 				menu.addItem((i) => {
 					i.setTitle(`Cancel ${selectedCount} selected`).onClick(async () => {
-						await taskActions.cancelTasks(selectedIds);
+						await actions.cancelTasks(selectedIds);
 						clearColumnSelections(columnTaskIds);
 					});
 				});
@@ -162,7 +166,7 @@
 
 			menu.addItem((i) => {
 				i.setTitle(`Archive ${selectedCount} selected`).onClick(async () => {
-					await taskActions.archiveTasks(selectedIds);
+					await actions.archiveTasks(selectedIds);
 					clearColumnSelections(columnTaskIds);
 				});
 			});
@@ -171,7 +175,7 @@
 		if (column === "done") {
 			menu.addItem((i) => {
 				i.setTitle(`Archive all`).onClick(() =>
-					taskActions.archiveTasks(tasks.map(({ id }) => id)),
+					actions.archiveTasks(tasks.map(({ id }) => id)),
 				);
 			});
 		}
@@ -179,7 +183,8 @@
 		menu.showAtMouseEvent(e);
 	}
 
-	$: showContextMenu = column === "done" || (isSelectMode && selectedCount > 0);
+	$: readonly = taskActions === undefined;
+	$: showContextMenu = !readonly && (column === "done" || (isSelectMode && selectedCount > 0));
 </script>
 
 <div
@@ -192,6 +197,9 @@
 	style:--column-color={columnColor}
 >
 	<div class="header">
+		{#if readonly}
+			<span class="collapse-btn is-static" aria-hidden="true">{collapseIcon}</span>
+		{:else}
 		<span
 			class="collapse-btn"
 			role="button"
@@ -206,6 +214,7 @@
 			aria-expanded={!isCollapsed}
 			aria-label={collapseLabel ?? `${isCollapsed ? "Expand" : "Collapse"} ${columnTitle} column`}
 		>{collapseIcon}</span>
+		{/if}
 		<div class="column-title-group">
 			<svelte:element this={`h${headingLevel}`} id={headingId ?? `column-title-${column}`} title={columnTitle}>{columnTitle}</svelte:element>
 		</div>
@@ -421,7 +430,12 @@
 			flex-shrink: 0;
 			transition: color 0.15s ease;
 
-			&:hover {
+			// Read-only headers keep the glyph so folded columns look the same.
+			&.is-static {
+				cursor: inherit;
+			}
+
+			&:hover:not(.is-static) {
 				color: var(--text-normal);
 				background: transparent;
 			}

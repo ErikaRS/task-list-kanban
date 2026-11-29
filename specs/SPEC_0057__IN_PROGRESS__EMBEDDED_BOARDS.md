@@ -120,9 +120,9 @@ layout: auto                     # optional; auto | table | list (auto = the boa
             │                          │
   ┌─────────▼─────────┐      ┌─────────▼──────────────────┐
   │ main.svelte        │      │ embedded_board.svelte (new) │
-  │ renderer #1        │      │ renderer #2, static         │
-  │ Table + List       │      │ static Table + List         │
-  │ task.svelte ───┐   │      │ static card ──┐             │
+  │ renderer #1        │      │ renderer #2, read-only      │
+  │ Table + List       │      │ same Table/List components  │
+  │ task.svelte ───┐   │      │ read-only ────┐             │
   └────────────────│───┘      └───────────────│────────────┘
                    └──────────┬───────────────┘
                  ┌────────────▼────────────────────────────┐
@@ -207,21 +207,29 @@ helpers (`task_markdown.ts`, `properties/display.ts`,
   the file path are plain display markup with no write paths. They move as-is.
   The dense toolbar's file button and `TaskDateFields` stay in `task.svelte`.
 
-**Static renderer (`embedded_board.svelte`).**
-- **Header:** board name (opens the board), the count label from
-  `board_presentation`, and an active-filter chip.
-- **Table body:** a simple CSS grid of axis headers and cells, with collapsed
-  columns and lanes shown as narrow labelled stubs. It reuses
-  `desktop_matrix_projection.ts`, which maps the matrix to visual rows and
-  columns for each flow direction.
-- **List body:** stacked sections with dense cards. It reuses
-  `list_layout.ts` (`deriveListHierarchyMode`, `hasVisibleListGroupHeaders`,
-  `listCellKey`, `resolveListCellFold`, the count helpers), so hierarchy
-  and folding match `BoardList` and the board's saved `collapsedCells`.
-  Like the board's List, it is centred with an 800px maximum width.
-- **Not reused:** `DesktopMatrixGrid`, `BoardCell`, `BoardList`, and
-  `ListSectionHeader`. They carry drop targets, creation controls, fold
-  toggles, and sticky-layer logic the embed doesn't need.
+**Embed renderer (`embedded_board.svelte`): the board's own components,
+read-only.** *Revised during Phase 3.* The original plan was a separate static
+grid, on the grounds that the board components carry drop targets, creation
+controls, fold toggles, and sticky layers. A hand-made copy drifted from the
+board immediately (folded columns, header subtitles, typography), and on
+inspection `DesktopMatrixGrid` is pure geometry with no interactive parts.
+So the embed renders the board's components directly:
+- **Table:** `board_matrix_desktop.svelte` → `DesktopMatrixGrid`,
+  `DesktopAxisHeader`, `ColumnHeader`, `BoardCell`, given no `taskActions`.
+  Without actions each one renders read-only: collapse glyphs stay but don't
+  toggle; no column menu, selection, reschedule button, "+ Task" controls,
+  drag, or drop; `BoardCell` renders cards through `TaskCardBody` with
+  `onOpenCard` as their only action. This is the same convention as
+  `TaskSourceRow`.
+- **Header:** the grid's own summary band, carrying the board's count label,
+  with the board name (opens the board) and the embed-only filter/view chip
+  in its `summary-action` slot.
+- **List (Phase 4):** `BoardList` and `ListSectionHeader` get the same
+  read-only mode, rather than a second section renderer.
+- **Host styles:** inside a note, `.markdown-rendered` heading styles can
+  reach the headers' `h2`s; the embed resets the properties the board
+  components don't set, and header heading selectors are scoped under their
+  component class so they outrank the note's.
 - **Layout choice:** `layout: table` or `list` forces one. `auto` (the
   default) uses the board's `layout` setting, but switches to List when the
   container is narrower than 560px or the platform is mobile, matching
@@ -289,27 +297,29 @@ it ships, every visible difference reads as a bug.
 | Which card goes in which cell, visibility, order, counts | `board_presentation.ts` | — |
 | Visual axis mapping per flow direction | `desktop_matrix_projection.ts` | — |
 | Card content display | `TaskCardBody.svelte` (if extracted) | Card wrapper only |
-| Table markup and CSS | — | Static grid vs `DesktopMatrixGrid`/`BoardCell` |
-| List hierarchy and folds | `list_layout.ts` | Section markup vs `BoardList`/`ListSectionHeader` |
-| Axis headers (labels, colours, subtitles, counts) | Pure label helpers (`group_label.ts`, column tables) | Header markup |
+| Table markup and CSS | `board_matrix_desktop`, `DesktopMatrixGrid`, `DesktopAxisHeader`, `ColumnHeader`, `BoardCell` (read-only mode) | — |
+| List hierarchy and folds | `list_layout.ts`; `BoardList`/`ListSectionHeader` read-only (Phase 4) | — |
+| Axis headers (labels, colours, subtitles, counts) | The board's header components | — |
+| Read-only branches | — | Each shared component's no-`taskActions` branch |
 | Header / chrome | Count label | Embed header vs toolbar |
 | Lifecycle and refresh | Snapshot cache | Embed refresh vs tasks store events |
 
 Rough size (estimate, to be checked after Phase 3): about 250–400 lines for
-the embed renderer and host. About 250–350 lines move out of `main.svelte`,
+the embed renderer and host. After the Phase 3 revision the renderer itself
+is about 150 lines; the host and controller are about 400. About 250–350 lines move out of `main.svelte`,
 `board_stats.ts`, and `task.svelte` into shared modules.
 
 ### Ongoing costs
 
-1. **Visual changes to either board layout must be mirrored.** Since SPEC 0055
-   the board has two matrix renderers of its own (Table and List), so the
-   embed mirrors both. A new header element (for example a new subtitle,
-   badge, or colour treatment), a grid change (spacing, collapse stub style,
-   swimlane label layout), or a List change (section headers, fold behavior,
-   dense card line) lands in `DesktopMatrixGrid`/`DesktopAxisHeader`/
-   `BoardCell` or `BoardList`/`ListSectionHeader`. It must be repeated, or
-   deliberately omitted, in the matching embed body. That makes four
-   board-level renderings to keep in step, not two.
+1. **New interactive controls in board components need a read-only branch.**
+   Visual changes to the grid, headers, and cells reach embeds automatically,
+   since the embed renders those components. What can go wrong is the
+   reverse: a new button, menu, or drop target added to `DesktopAxisHeader`,
+   `ColumnHeader`, `BoardCell` (or, from Phase 4, `BoardList`) must be hidden
+   when there are no `taskActions`, or embeds show a control that can't work.
+   Styles must not assume the board view's container
+   (`.task-list-kanban-view`), and headings must hold up inside a note's
+   `.markdown-rendered`.
 2. **Card display changes must go through the shared card body.** Changes made
    directly in `task.svelte`'s display markup, or in `TaskSourceRow`'s
    rendering, instead of `TaskCardBody` show up on the board and silently not
@@ -434,9 +444,10 @@ as Table until Phase 4.
    `embedded_board_controller.ts`; the child only wires events and mounting.
    `vault_snapshot_host.ts` is the app-backed snapshot host, now also used by
    dashboard counts.
-3. ✅ Add `embedded_board.svelte`: header, static Table grid via
-   `desktop_matrix_projection`, and cards via `TaskCardBody`. Column
-   subtitles (match tags, status, priority) are not shown yet.
+3. ✅ Add `embedded_board.svelte`: header, Table grid, and cards via
+   `TaskCardBody`. Revised: it renders the board's `board_matrix_desktop`
+   components in read-only mode instead of a static copy of the grid (see
+   [the embed renderer](#architecture)).
 4. ✅ Add refresh (vault and metadata events, debounce, midnight) using the
    snapshot cache (`createBoardSnapshotCache`, plugin-wide, bounded to 16
    boards). Dashboard counts keep their own count cache rather than holding
@@ -458,8 +469,9 @@ as Table until Phase 4.
 **Goal:** Embeds honor the board's Table/List layout, work on mobile and in
 narrow panes, and honor `view` and `filter`.
 
-1. Add the List body (via `list_layout.ts`, dense cards, saved
-   `collapsedCells`) and the `layout` parameter with container-width `auto`.
+1. Add the List body by giving `BoardList` and `ListSectionHeader` the same
+   read-only mode (dense cards, saved `collapsedCells`), and the `layout`
+   parameter with container-width `auto`.
 2. ✅ Wire `view` and `filter` into `board_presentation` inputs, with inline
    errors for unknown views and bad filters. Done early, in Phase 3
    (`resolveEmbedInputs`). A view applies its sort, group, flow, layout,

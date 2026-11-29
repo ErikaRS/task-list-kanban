@@ -8,6 +8,7 @@
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
+	import TaskCardBody from "../components/TaskCardBody.svelte";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore } from "../dnd/store";
 	import type { CardActionMode } from "../selection/card_action_mode";
@@ -30,7 +31,13 @@
 	export let primaryTasks: Task[] = [];
 	export let secondaryAxisBucket: AxisBucket<SecondaryBucketId>;
 	export let primaryAxisLabel: string;
-	export let taskActions: TaskActions;
+	/**
+	 * Omitted, the cell is read-only (embedded boards, SPEC 0057): no
+	 * creation controls, drag, or drop, and cards render through
+	 * TaskCardBody with `onOpenCard` as their only action.
+	 */
+	export let taskActions: TaskActions | undefined = undefined;
+	export let onOpenCard: ((e: MouseEvent | KeyboardEvent) => void) | undefined = undefined;
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let showFilepath: boolean;
 	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
@@ -131,7 +138,8 @@
 	}
 
 	async function handleReorderDrop(e: DragEvent, overTaskId: string) {
-		if (!isManualReorderDrag || !draggingData) return;
+		const actions = taskActions;
+		if (!isManualReorderDrag || !draggingData || !actions) return;
 		e.preventDefault();
 		e.stopPropagation();
 		const draggedId = draggingData.draggedTaskIds[0];
@@ -140,10 +148,12 @@
 		// Dropping a task onto itself is a no-op.
 		if (!draggedId || draggedId === overTaskId) return;
 		const targetIndex = computeTargetIndex(draggedId, overTaskId, placeBefore);
-		await taskActions.reorderTask(cell.secondaryId, column, displayIds, draggedId, targetIndex);
+		await actions.reorderTask(cell.secondaryId, column, displayIds, draggedId, targetIndex);
 	}
 
-	$: draggingData = $isDraggingStore;
+	$: readonly = taskActions === undefined;
+	// A read-only cell ignores drags from boards elsewhere in the workspace.
+	$: draggingData = readonly ? null : $isDraggingStore;
 	$: dropPlan = deriveDropPlan({
 		dragging: draggingData,
 		column,
@@ -155,6 +165,7 @@
 	$: canDrop = dropPlan !== null;
 
 	function handleDragOver(e: DragEvent) {
+		if (readonly) return;
 		e.preventDefault();
 		if (!canDrop) {
 			if (e.dataTransfer) {
@@ -174,6 +185,8 @@
 	}
 
 	async function handleDrop(e: DragEvent) {
+		const actions = taskActions;
+		if (!actions) return;
 		e.preventDefault();
 		isDraggedOver = false;
 		const plan = dropPlan;
@@ -193,7 +206,7 @@
 
 		await executeDropPlan({
 			plan,
-			taskActions,
+			taskActions: actions,
 			taskIds: droppedIds,
 			taskSecondaryIds: draggingData.taskSecondaryIds,
 			targetFile: fileGroupTargetFile,
@@ -222,6 +235,7 @@
 	on:dragleave={handleDragLeave}
 	on:drop={handleDrop}
 >
+	{#if taskActions}
 	<NewTaskControls
 		{taskActions}
 		{column}
@@ -238,6 +252,7 @@
 		mobileLayout={mobileCreation}
 		groupTitle={secondaryAxisBucket.meta?.source?.kind === "none" ? "" : secondaryAxisBucket.label}
 	/>
+	{/if}
 	<div class="tasks">
 		{#each tasks as task (task.id)}
 			<div
@@ -249,6 +264,7 @@
 				on:drop={(e) => handleReorderDrop(e, task.id)}
 				on:dragleave={handleReorderDragLeave}
 			>
+				{#if taskActions}
 				<TaskComponent
 					{app}
 						{task}
@@ -276,7 +292,38 @@
 					showDragHandle={reorderEnabled}
 					onUnpin={() => taskActions.unpinTask(cell.secondaryId, column, task.id)}
 					dense={isCompactEmpty}
-				/>
+				/>				{:else}
+					<!-- Read-only card: display only; a click opens the board. -->
+					<div
+						class="readonly-card"
+						role="link"
+						tabindex="0"
+						on:click={(e) => {
+							if (e.target instanceof Element && e.target.closest("a")) return;
+							onOpenCard?.(e);
+						}}
+						on:keydown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								onOpenCard?.(e);
+							}
+						}}
+					>
+						<TaskCardBody
+							{app}
+							{task}
+							interactive={false}
+							{showFilepath}
+							{propertyDisplay}
+							{propertySchemaOption}
+							{consolidateTags}
+							{excludedTags}
+							{treatNestedTasksAsSubtasks}
+							{accentColor}
+						/>
+					</div>
+				{/if}
+
 			</div>
 		{/each}
 	</div>
@@ -347,6 +394,15 @@
 			flex-direction: column;
 			gap: var(--size-4-2);
 			padding-top: var(--size-4-2);
+		}
+
+		.readonly-card {
+			border-radius: var(--radius-s);
+
+			&:focus-visible {
+				outline: 2px solid var(--background-modifier-border-focus);
+				outline-offset: 2px;
+			}
 		}
 
 		.task-slot {

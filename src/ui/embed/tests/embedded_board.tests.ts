@@ -120,30 +120,39 @@ async function settle() {
 	}
 }
 
-it("renders columns, lanes, and the folded column read-only, and opens the board from a card", async () => {
+it("renders the board's Table components read-only and opens the board from a card", async () => {
 	const { el, openBoard, openLinkText, writes } = mountEmbed("board: Work");
 	await settle();
 
-	const headers = Array.from(el.querySelectorAll(".tlk-embed-column-header")).map((h) => h.textContent?.replace(/\s+/g, " ").trim());
-	// A folded column shows only its count, so it can't stretch the header row.
-	expect(headers).toEqual(["Todo 3 tasks", "1"]);
-	const lanes = Array.from(el.querySelectorAll(".tlk-embed-row-header .tlk-embed-axis-label")).map((h) => h.textContent?.trim());
+	// The board's own Table components, in read-only mode.
+	const headers = Array.from(el.querySelectorAll(".axis-column-header")).map((h) => ({
+		title: h.querySelector("h2")?.textContent?.trim(),
+		count: h.querySelector(".task-count")?.textContent?.trim(),
+		folded: h.querySelector(".column-header")?.classList.contains("folded"),
+	}));
+	expect(headers).toEqual([
+		{ title: "Todo", count: "3 tasks", folded: false },
+		{ title: "Doing", count: "1", folded: true },
+	]);
+	const lanes = Array.from(el.querySelectorAll(".axis-row-band h2")).map((h) => h.textContent?.trim());
 	expect(lanes).toEqual(["boards/alpha.md", "boards/beta.md"]);
 	// The folded column's cells are empty stubs; its card does not render.
-	expect(el.querySelectorAll(".tlk-embed-cell.collapsed")).toHaveLength(2);
-	const cards = Array.from(el.querySelectorAll(".tlk-embed-card")).map((card) => card.querySelector(".content-preview")?.textContent);
+	expect(el.querySelectorAll(".cell-wrapper.collapsed")).toHaveLength(2);
+	const cards = Array.from(el.querySelectorAll(".readonly-card")).map((card) => card.querySelector(".content-preview")?.textContent);
 	expect(cards).toEqual(["Write spec", "Read Notes", "Review"]);
-	expect(el.querySelector(".tlk-embed-count")?.textContent).toBe("Total: 4 tasks");
+	expect(el.querySelector(".matrix-summary")?.textContent).toContain("Total: 4 tasks");
 
-	// Read-only: no buttons on cards, and no editor opens.
-	expect(el.querySelectorAll(".tlk-embed-card button")).toHaveLength(0);
+	// Read-only: no creation controls, no buttons beyond the board name.
+	expect(el.querySelector(".new-task-controls, [aria-label^='Add']")).toBeNull();
+	expect(Array.from(el.querySelectorAll("button")).map((b) => b.textContent?.trim())).toEqual(["Work"]);
+	expect(el.querySelector("[draggable='true']")).toBeNull();
 
-	const link = el.querySelector<HTMLAnchorElement>(".tlk-embed-card a.internal-link")!;
+	const link = el.querySelector<HTMLAnchorElement>(".readonly-card a.internal-link")!;
 	link.click();
 	expect(openLinkText).toHaveBeenCalledWith("Notes", "boards/alpha.md", false);
 	expect(openBoard).not.toHaveBeenCalled();
 
-	el.querySelector<HTMLElement>(".tlk-embed-card .content-preview")!
+	el.querySelector<HTMLElement>(".readonly-card .content-preview")!
 		.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", "tab");
 	expect(writes).toEqual([]);
