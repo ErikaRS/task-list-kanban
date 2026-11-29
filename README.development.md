@@ -148,3 +148,8 @@ vault. When adding or changing UI styles:
 
 Run `npm audit` after dependency updates. Use `npm audit --omit=dev` to check
 production dependencies separately from development tooling.
+
+The `minimatch` override replaces vulnerable 7.x–11.0.0 copies used by lint
+tooling with patched 11.x releases (GHSA-g3hv-75wg-m249). Unaffected 3.x copies
+keep their existing API. Remove the override once upstream dependencies no
+longer request affected versions; check both lint commands when changing it.
