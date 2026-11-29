@@ -113,6 +113,10 @@ The task list is recomputed when the user confirms, so a task that stopped being
 
 **Implemented by:** [098dbd6](https://github.com/ErikaRS/task-list-kanban/commit/098dbd6).
 
+### Follow-up: board toolbar button (2026-11-29)
+
+[#214](https://github.com/ErikaRS/task-list-kanban/issues/214) reported the button missing from the column-first List layout, which repeats the Overdue label in every column. Rather than repeating a board-wide action on every copy, the header button was replaced by one calendar button in the board toolbar, before the settings gear. It uses the same visible, open, overdue task list as the command, so it appears whether or not past dates are combined and in every layout, and is hidden when nothing is eligible. The Overdue header no longer has a button; the Phase 2 text above describes the original design.
+
 ## Design Notes and Open Questions
 
 1. **Per-card action:** A "Reschedule to today" item on a single card's menu is a natural follow-up but is not requested. The date editor already covers single-card edits.

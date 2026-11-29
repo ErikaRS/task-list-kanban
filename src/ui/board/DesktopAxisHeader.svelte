@@ -7,7 +7,6 @@
 	import type { ColumnTagTable, ColumnColourTable, ColumnMatchTagTable, ColumnSubtitleTable } from "../columns/columns";
 	import ColumnHeader from "../components/ColumnHeader.svelte";
 	import GroupLabel from "./GroupLabel.svelte";
-	import RescheduleOverdueButton from "./RescheduleOverdueButton.svelte";
 	import { getBoardTaskCount } from "../board_counts";
 	import { isDraggingStore } from "../dnd/store";
 	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
@@ -31,8 +30,6 @@
 	export let cardActionMode: CardActionMode = "done";
 	export let excludedTags: string[] = [];
 	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let overdueRescheduleCount = 0;
-	export let onRescheduleOverdue: (() => void) | undefined = undefined;
 
 	$: isCollapsibleGroup = bucket.kind === "group" && bucket.meta?.source !== undefined &&
 		bucket.meta.source.kind !== "none";
@@ -130,9 +127,6 @@
 			<span class="group-task-count" aria-live="polite" aria-label={groupTaskCountLabel}>
 				{bucket.collapsed ? groupTaskCount : groupTaskCountLabel}
 			</span>
-		{/if}
-		{#if !readonly}
-			<RescheduleOverdueButton {bucket} count={overdueRescheduleCount} onReschedule={onRescheduleOverdue} />
 		{/if}
 	</div>
 {/if}

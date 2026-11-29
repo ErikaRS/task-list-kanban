@@ -464,9 +464,10 @@ overdue dates can collapse into one past bucket.
 Tasks created within a property swimlane inherit that lane's property value.
 
 When grouped by **due**, **scheduled**, or **start**, run **Reschedule overdue
-tasks to today** from the command palette, or use the calendar button on the
-combined **Overdue** swimlane, to set that date to today on every visible open
-task whose date has passed. Filtered-out, done, and cancelled tasks are left
+tasks to today** from the command palette, or use the calendar button next to
+the board settings gear, to set that date to today on every visible open task
+whose date has passed. The button only appears when there is something to
+reschedule. Filtered-out, done, and cancelled tasks are left
 alone, and no other dates change.
 
 Saved views replace the older saved grouping workflow and can reuse common
