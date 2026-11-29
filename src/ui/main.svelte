@@ -335,8 +335,8 @@
 		return true;
 	}
 
-	// Recomputed with the board so the Overdue header button hides itself
-	// once nothing is left to reschedule.
+	// Recomputed with the board so the toolbar button hides itself once
+	// nothing is left to reschedule.
 	$: overdueRescheduleCount = getPropertyWriteAdapter(propertySchemaOption) === null
 		? 0
 		: getReschedulableOverdueTasks(
@@ -344,6 +344,7 @@
 			$settingsStore.groupSource,
 			$todayStore,
 		).length;
+	$: overdueRescheduleLabel = `Reschedule ${overdueRescheduleCount} overdue ${overdueRescheduleCount === 1 ? "task" : "tasks"} to today (${getReschedulableDateKey($settingsStore.groupSource) ?? ""})`;
 
 	// Every open/close path (Esc, scrim, X, card select, button, command)
 	// flips the store, so acting on its edges covers them all: focus returns
@@ -1508,6 +1509,9 @@
 					{/if}
 				</div>
 				<div slot="settings" class="settings-control" inert={$dashboardOpenStore}>
+					{#if overdueRescheduleCount > 0}
+						<IconButton icon="calendar-check" aria-label={overdueRescheduleLabel} on:click={rescheduleOverdueTasks} />
+					{/if}
 					<IconButton icon="lucide-settings" aria-label="Board settings" on:click={handleOpenSettings} />
 				</div>
 				<div slot="filter" class="filter-bar-container" class:mobile-search-hidden={isMobileBoardLayout && !mobileSearchExpanded && !appliedQueryText} bind:this={filterBarContainer} inert={$dashboardOpenStore}>
@@ -1609,8 +1613,6 @@
 					{#if listRenderer}
 						<BoardList
 							{app}
-							{overdueRescheduleCount}
-							onRescheduleOverdue={rescheduleOverdueTasks}
 							matrix={activeMatrix}
 							collapsedCells={$settingsStore.collapsedCells ?? []}
 							onToggleCellCollapse={toggleCellCollapse}
@@ -1641,8 +1643,6 @@
 					{:else}
 						<BoardMatrixDesktop
 							{app}
-							{overdueRescheduleCount}
-							onRescheduleOverdue={rescheduleOverdueTasks}
 							matrix={renderedMatrix}
 							{taskActions}
 							{columnTagTableStore}
@@ -1761,6 +1761,10 @@
 			flex: 0 0 auto;
 			height: var(--view-toolbar-control-height);
 			box-sizing: border-box;
+		}
+
+		.settings-control {
+			gap: var(--size-2-1);
 		}
 
 		.settings-control :global(.clickable-icon) {

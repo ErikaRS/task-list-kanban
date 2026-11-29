@@ -74,7 +74,7 @@ board file + global settings, in-scope files
 `ListSectionHeader`, `ColumnHeader`, `BoardCell`, `task.svelte`,
 `TaskSourceRow`) renders read-only when `taskActions` is undefined: collapse
 glyphs stay but don't toggle, and there are no editors, menus, drag and drop,
-drop targets, selection, creation controls, or reschedule buttons. Cards call
+drop targets, selection, or creation controls. Cards call
 `onOpenCard` instead. The embed never writes: it has no vault write path and only
 reads settings, through a read-only store.
 

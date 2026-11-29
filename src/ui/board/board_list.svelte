@@ -36,8 +36,6 @@
 
 	export let app: App;
 	export let matrix: BoardMatrix;
-	export let overdueRescheduleCount = 0;
-	export let onRescheduleOverdue: (() => void) | undefined = undefined;
 	export let taskActions: TaskActions | undefined = undefined;
 	/** Read-only boards only: a card click (outside links) opens the board. */
 	export let onOpenCard: ((e: MouseEvent | KeyboardEvent) => void) | undefined = undefined;
@@ -152,8 +150,6 @@
 								{taskActions}
 								{excludedTags}
 								{propertySchemaOption}
-								{overdueRescheduleCount}
-								{onRescheduleOverdue}
 							/>
 						{/if}
 						{#if !isCellFolded(pBucket, sBucket)}
@@ -207,8 +203,6 @@
 						{taskActions}
 						{excludedTags}
 						{propertySchemaOption}
-						{overdueRescheduleCount}
-						{onRescheduleOverdue}
 					/>
 				</header>
 				{#if !sBucket.collapsed}

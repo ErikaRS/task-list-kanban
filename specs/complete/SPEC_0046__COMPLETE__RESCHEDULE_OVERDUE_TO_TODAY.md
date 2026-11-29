@@ -51,7 +51,7 @@ After the write, the rescheduled tasks leave the Overdue swimlane and appear in 
 
 ### Entry points
 
-**Overdue swimlane header.** When `collapsePastDates` is on and the Overdue bucket is rendered, its group header (desktop `DesktopAxisHeader` and mobile `MobileSectionHeader`) shows a small calendar icon button, **Reschedule to today**, next to the count. In the List layout it appears on the group-first layout's swimlane header and, in the column-first layout, on the Overdue label repeated inside every column; each copy reschedules every visible overdue task ([#214](https://github.com/ErikaRS/task-list-kanban/issues/214)). The button is hidden when the helper returns no tasks (for example, every overdue card is already done). Its accessible name includes the count and property, for example **Reschedule 7 overdue tasks to today (due)**.
+**Overdue swimlane header.** When `collapsePastDates` is on and the Overdue bucket is rendered, its group header (desktop `DesktopAxisHeader` and mobile `MobileSectionHeader`) shows a small calendar icon button, **Reschedule to today**, next to the count. On mobile it appears on the group-first layout's swimlane header; the column-first layout repeats group labels inside every column, so it relies on the command instead. The button is hidden when the helper returns no tasks (for example, every overdue card is already done). Its accessible name includes the count and property, for example **Reschedule 7 overdue tasks to today (due)**.
 
 **Command.** Add a board command, **Reschedule overdue tasks to today**, using the same `checkCallback` pattern as the other `KanbanView` commands in `entry.ts`. It is available only when the active view is a kanban board and the helper returns at least one task. `KanbanView` exposes `hasReschedulableOverdueTasks()` and `rescheduleOverdueTasks()`, which delegate to the Svelte board component the same way the selected-card commands do.
 
@@ -112,6 +112,10 @@ The task list is recomputed when the user confirms, so a task that stopped being
 **Deliverable:** The Overdue swimlane header offers a one-click reschedule that behaves exactly like the command.
 
 **Implemented by:** [098dbd6](https://github.com/ErikaRS/task-list-kanban/commit/098dbd6).
+
+### Follow-up: board toolbar button (2026-11-29)
+
+[#214](https://github.com/ErikaRS/task-list-kanban/issues/214) reported the button missing from the column-first List layout, which repeats the Overdue label in every column. Rather than repeating a board-wide action on every copy, the header button was replaced by one calendar button in the board toolbar, before the settings gear. It uses the same visible, open, overdue task list as the command, so it appears whether or not past dates are combined and in every layout, and is hidden when nothing is eligible. The Overdue header no longer has a button; the Phase 2 text above describes the original design.
 
 ## Design Notes and Open Questions
 

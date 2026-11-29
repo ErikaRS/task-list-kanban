@@ -91,29 +91,3 @@ it("folds a single cell from its inner header", async () => {
 	host.querySelector<HTMLButtonElement>('[aria-label="Collapse Home in Doing"]')!.click();
 	expect(onToggleCellCollapse).toHaveBeenLastCalledWith(doing, "home");
 });
-
-// Issue #214: the column-first List layout repeats the Overdue group inside
-// every column, and each repeat offers the board-wide reschedule action.
-it("offers reschedule overdue on every column's Overdue header", async () => {
-	const todo = "todo" as ColumnTag;
-	const overdueId = "property:due:__overdue__";
-	const cell = (primaryId: ColumnTag) =>
-		({ primaryId, secondaryId: overdueId, tasks: [], isEmpty: true });
-	const grouped = {
-		primaryAxis: [
-			{ id: doing, label: "Doing", kind: "column", collapsed: false },
-			{ id: todo, label: "Todo", kind: "column", collapsed: false },
-		],
-		secondaryAxis: [{ id: overdueId, label: "Overdue", kind: "group", collapsed: false, meta: { source: { kind: "property", key: "due" } } }],
-		cells: { doing: { [overdueId]: cell(doing) }, todo: { [overdueId]: cell(todo) } },
-	} as unknown as BoardMatrix;
-	const host = mount(false);
-	const onRescheduleOverdue = vi.fn();
-	component!.$set({ matrix: grouped, overdueRescheduleCount: 3, onRescheduleOverdue, columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }) });
-	await tick();
-
-	const buttons = host.querySelectorAll<HTMLButtonElement>('[aria-label="Reschedule 3 overdue tasks to today (due)"]');
-	expect(buttons).toHaveLength(2);
-	buttons[1]!.click();
-	expect(onRescheduleOverdue).toHaveBeenCalledOnce();
-});
