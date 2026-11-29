@@ -6,6 +6,7 @@
 - `src/ui/tasks/` - Task model, store, and actions
 - `src/parsing/` - Parsing utilities (tags, kebab case)
 - `src/ui/settings/` - Settings store and configuration
+- `src/ui/embed/` - Read-only embedded boards (`task-list-kanban` code blocks)
 - `specs/` - Design documents (tracked in git)
 - `tmp_specs/` - Temporary planning artifacts (gitignored)
 
@@ -37,6 +38,61 @@ This plugin follows a modular architecture with clear separation between parsing
 - `list_layout.ts` derives the hierarchy (column- or group-dominant from flow direction), task counts, and per-cell folds (`collapsedCells`, List only; Table ignores them).
 - `ListSectionHeader.svelte` renders group headings in the list. List cards pass `dense` to `task.svelte` for the one-line card with its inline toolbar.
 - CSS classes in the list keep their historical `mobile-*` names.
+
+**Embedded Boards** (`src/ui/embed/`, SPEC 0057)
+
+A `task-list-kanban` code block renders a read-only board in a note. It is a
+second board renderer, so it shares everything it can with the full board:
+
+```
+board file + global settings, in-scope files
+  → boards/board_snapshot.ts      settings ⊕ scope ⊕ parse (no TextFileView, no tasks store)
+  → board/board_presentation.ts   filter → matrix → count label (also used by main.svelte)
+  → board_matrix_desktop / board_list → headers, BoardCell → task.svelte → TaskSourceRow
+    (the board's own components, given no taskActions)
+```
+
+- `embed_block.ts` parses the block (`board`, `view`, `filter`, `height`, `layout`).
+- `embedded_board_controller.ts` is Obsidian-free: it resolves the board,
+  applies the block's `view`/`filter` on top of the board's settings, loads the
+  snapshot, and runs `presentBoard`. It debounces refreshes, skips unchanged
+  ones, and refreshes at midnight.
+- `embedded_board_child.ts` is the `MarkdownRenderChild`: lazy mounting with
+  an `IntersectionObserver`, vault/metadata/settings events, and opening the
+  board.
+- `embedded_board.svelte` only chooses Table or List
+  (`shouldEmbedUseListRenderer` in `list_layout.ts`) and passes the board's
+  display settings to the board's own renderer.
+- `boards/board_snapshot.ts` resolves settings and scope exactly as a live
+  board does and parses with the live parser (`updateMapsFromFile`). Dashboard
+  counts (`dashboard/board_stats.ts`) use the same functions. Embeds load
+  through the plugin-wide `createBoardSnapshotCache` (16 boards), so embeds of
+  one board share a parse.
+
+**Read-only mode.** Embeds have no `taskActions`. Every component they render
+(`board_matrix_desktop`, `board_list`, `DesktopAxisHeader`,
+`ListSectionHeader`, `ColumnHeader`, `BoardCell`, `task.svelte`,
+`TaskSourceRow`) renders read-only when `taskActions` is undefined: collapse
+glyphs stay but don't toggle, and there are no editors, menus, drag and drop,
+drop targets, selection, creation controls, or reschedule buttons. Cards call
+`onOpenCard` instead. The embed never writes: it has no vault write path and only
+reads settings, through a read-only store.
+
+**Keeping the two renderers in step:**
+- Visual changes to the board's components reach embeds automatically.
+- A new button, menu, editor, or drop target in one of the components above
+  must be hidden when `taskActions` is undefined, or embeds show a control
+  that can't work.
+- Rules for which tasks show and where go in `board_presentation.ts`, never
+  inline in `main.svelte`.
+- A new display setting passed to the renderers as a prop must also be passed
+  from `embedded_board.svelte`.
+- A new input to the task parser must be passed from both the tasks store and
+  `board_snapshot.ts`.
+- Styles must not assume the `.task-list-kanban-view` container, and headings
+  must hold up inside a note's `.markdown-rendered`.
+- Check display changes in `test-vault/obsidian-plugin-dev/Embedded Boards.md`
+  as well as on a board.
 
 **Task Management** (`src/ui/tasks/`)
 - `task.ts`: Core Task model with parsing and serialization

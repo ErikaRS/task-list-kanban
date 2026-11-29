@@ -462,10 +462,10 @@ read-only mode, and a new display setting passed to the renderers from
    `BoardCell`, `board_list`, `ListSectionHeader`, `task.svelte`, or
    `TaskSourceRow` must be hidden when `taskActions` is absent; display rules
    go in `board_presentation.ts`, renderer props in `boardDisplayProps`.
-3. **`README.architecture.md`:** a "Board renderers" section with the
-   diagram above, the snapshot / presentation / read-only-mode split, and a short list of what embeds omit (archive column, toolbar,
-   filter bar, rail, dashboard, and every interaction except opening the
-   board and following links).
+3. ✅ **`README.architecture.md`:** an "Embedded Boards" section with the
+   pipeline, the module roles, the read-only-mode convention, and the rules
+   for keeping the two renderers in step. What embeds omit is listed in the
+   user docs.
 4. **Source breadcrumbs:** the header comments already added in
    `board_matrix_desktop.svelte`, `board_list.svelte`, `task.svelte`,
    `TaskSourceRow.svelte`, `embedded_board.svelte`,
@@ -477,7 +477,7 @@ read-only mode, and a new display setting passed to the renderers from
 6. **`.claude/skills/manual-test.md`:** add an embed pass (the
    `Embedded Boards.md` sample note, Reading view and Live Preview) for board
    display changes.
-7. **User docs:** a README section on the block syntax and what embeds show.
+7. ✅ **User docs:** a README section on the block syntax and what embeds show.
 
 **Deliverable:** The guidance is in place, and both renderers take their
 display props from one helper.
