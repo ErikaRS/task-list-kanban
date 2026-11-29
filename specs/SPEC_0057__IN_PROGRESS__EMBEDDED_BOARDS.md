@@ -487,7 +487,7 @@ narrow panes, and honor `view` and `filter`.
 
 **Deliverable:** The feature is complete on desktop and mobile.
 
-**Implemented by:**
+**Implemented by:** [0bc379c](https://github.com/ErikaRS/task-list-kanban/commit/0bc379c)
 
 ### Phase 5: Two-renderer breadcrumbs
 **Goal:** Future changes, by people or agents, account for embeds by default.
