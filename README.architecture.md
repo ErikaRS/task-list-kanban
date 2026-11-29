@@ -61,8 +61,8 @@ board file + global settings, in-scope files
   an `IntersectionObserver`, vault/metadata/settings events, and opening the
   board.
 - `embedded_board.svelte` only chooses Table or List
-  (`shouldEmbedUseListRenderer` in `list_layout.ts`) and passes the board's
-  display settings to the board's own renderer.
+  (`shouldEmbedUseListRenderer` in `list_layout.ts`) and passes
+  `boardDisplayProps` to the board's own renderer.
 - `boards/board_snapshot.ts` resolves settings and scope exactly as a live
   board does and parses with the live parser (`updateMapsFromFile`). Dashboard
   counts (`dashboard/board_stats.ts`) use the same functions. Embeds load
@@ -85,8 +85,9 @@ reads settings, through a read-only store.
   that can't work.
 - Rules for which tasks show and where go in `board_presentation.ts`, never
   inline in `main.svelte`.
-- A new display setting passed to the renderers as a prop must also be passed
-  from `embedded_board.svelte`.
+- Display settings passed to the renderers as props come from
+  `boardDisplayProps` in `board_presentation.ts`, which both `main.svelte` and
+  `embedded_board.svelte` spread. Add new ones there.
 - A new input to the task parser must be passed from both the tasks store and
   `board_snapshot.ts`.
 - Styles must not assume the `.task-list-kanban-view` container, and headings

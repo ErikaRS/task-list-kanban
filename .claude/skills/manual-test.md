@@ -180,6 +180,14 @@ After setting up, verify the environment is working:
 - [ ] Tasks appear in the correct columns based on their tags
 - [ ] Editing a task file on disk updates the board within 2 seconds
 
+## Embedded boards
+
+For any change to how boards or cards look, also check the embed. Open
+`test-vault/obsidian-plugin-dev/Embedded Boards.md` (copy it into the sandbox
+vault, with the boards it names) in Reading view and Live Preview, and compare
+each embed with its board: same columns, lanes, folds, and card content; no
+editing controls; a card click opens the board.
+
 ## Test case locations
 
 Manual test cases are defined in spec files under `specs/`. For SPEC_0018, the test cases cover:

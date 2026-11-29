@@ -29,6 +29,11 @@ See the [specification index](specs/README.md) for active work, remaining valida
 6. **Detailed Behavior** - Specific behavior specifications
 7. **Implementation Plan** - Phased approach with tracking
 
+**Embedded board impact:** a spec that adds board controls, display settings,
+presentation rules, or task-parser inputs includes one line saying how
+embedded boards (SPEC 0057) handle it: hidden in read-only mode, shown through
+`boardDisplayProps` or `board_presentation.ts`, or not applicable.
+
 **Implementation Plan Format:**
 - Break work into **testable vertical slices** - each phase should deliver a working, testable feature increment
 - **Not testable until the end = wrong approach** - avoid phases based purely on technical layers (e.g., "add data model", "add UI", "add logic")
