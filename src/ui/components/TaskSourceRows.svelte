@@ -12,6 +12,8 @@
 	export let nodes: SourceBlockNode[] = [];
 	export let isSelectionMode = false;
 	export let depth = 0;
+	/** Rows just closed under Hide completed, fading before they leave (SPEC 0059). */
+	export let fadingRowIndexes: ReadonlySet<number> = new Set();
 </script>
 
 {#each nodes as node (node.rowIndex)}
@@ -22,6 +24,7 @@
 		{node}
 		{isSelectionMode}
 		{depth}
+		fadingOut={fadingRowIndexes.has(node.rowIndex)}
 	>
 		{#if node.sourceChildren.length > 0}
 			<svelte:self
@@ -31,6 +34,7 @@
 				nodes={node.sourceChildren}
 				{isSelectionMode}
 				depth={depth + 1}
+				{fadingRowIndexes}
 			/>
 		{/if}
 	</TaskSourceRow>

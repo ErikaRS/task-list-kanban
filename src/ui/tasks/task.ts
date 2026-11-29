@@ -21,8 +21,10 @@ import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import {
 	flattenSourceBlockNodes,
+	getVisibleSourceTaskDescendants,
 	parseSourceTaskLine,
 	type SourceBlockNode,
+	type SourceTaskNode,
 } from "./source_block";
 
 /**
@@ -626,6 +628,25 @@ export class Task {
 
 	isSourceTaskStatusDone(status: string): boolean {
 		return isStatusMatch(status, this.doneStatusMarkers);
+	}
+
+	/**
+	 * Done, cancelled, or archived (SPEC 0059). For subtask display only:
+	 * progress and Hide completed. Completion dates use
+	 * `isSourceTaskLineComplete`, so cancelling never stamps a done date.
+	 */
+	isSourceTaskClosed(node: SourceTaskNode): boolean {
+		return node.taskVisibility === "archived"
+			|| this.isSourceTaskStatusDone(node.status)
+			|| isStatusMatch(node.status, this.cancelledStatusMarkers);
+	}
+
+	/** Progress over visible subtasks; archived ones are not counted. */
+	get subtaskProgress(): { closed: number; total: number; percentage: number } {
+		const subtasks = getVisibleSourceTaskDescendants(this.sourceChildren);
+		const closed = subtasks.filter((node) => this.isSourceTaskClosed(node)).length;
+		const total = subtasks.length;
+		return { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };
 	}
 
 	isSourceTaskLineComplete(rawLine: string): boolean {

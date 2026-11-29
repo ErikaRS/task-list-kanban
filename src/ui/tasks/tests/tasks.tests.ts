@@ -7,7 +7,7 @@ import {
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
 } from "../task";
-import { getVisibleSourceTaskDescendants } from "../source_block";
+import { filterCompletedSourceNodes, flattenSourceBlockNodes, getVisibleSourceTaskDescendants } from "../source_block";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../../columns/columns";
 
 const columns: ColumnDefinition[] = [
@@ -188,14 +188,57 @@ describe("updateMapsFromFile", () => {
 		// Descendants should only contain C, E, and G. Not B, D, F.
 		expect(descendants.map((d) => d.content)).toEqual(["C #todo", "E #todo", "G #todo"]);
 
-		// Check counts
-		const totalCount = descendants.length;
-		const completedCount = descendants.filter((node) => parentTask.isSourceTaskStatusDone(node.status)).length;
-		const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+		expect(parentTask.subtaskProgress).toEqual({ closed: 1, total: 3, percentage: 33 }); // E is completed
+	});
 
-		expect(totalCount).toBe(3);
-		expect(completedCount).toBe(1); // E is completed
-		expect(percentage).toBe(33);
+	// SPEC 0059: cancelled subtasks count as done; archived ones are not counted.
+	it("counts cancelled subtasks as closed in progress and leaves archived ones out", async () => {
+		const { tasks } = await parseFileTasks(
+			"- [ ] A #todo\n  - [x] Done\n  - [-] Cancelled\n  - [ ] Open\n  - [x] Old #archived",
+			{ treatNestedTasksAsSubtasks: true },
+		);
+
+		expect(tasks[0]?.subtaskProgress).toEqual({ closed: 2, total: 3, percentage: 67 });
+	});
+});
+
+// SPEC 0059: Hide completed keeps notes and open work, and drops closed subtasks.
+describe("filterCompletedSourceNodes", () => {
+	async function hideCompleted(lines: string[], options: { ignoredStatusMarkers?: string } = {}) {
+		const { tasks } = await parseFileTasks(lines.join("\n"), { treatNestedTasksAsSubtasks: true, ...options });
+		const task = tasks[0]!;
+		const before = flattenSourceBlockNodes(task.sourceChildren).length;
+		const kept = filterCompletedSourceNodes(task.sourceChildren, (node) => task.isSourceTaskClosed(node));
+		expect(flattenSourceBlockNodes(task.sourceChildren)).toHaveLength(before); // input not mutated
+		return flattenSourceBlockNodes(kept).map((node) => node.rawLine.trim());
+	}
+
+	it("drops closed subtasks with their notes but keeps closed ancestors of open work", async () => {
+		expect(await hideCompleted([
+			"- [ ] Plan launch",
+			"  - [x] Draft post",
+			"    - link to draft",
+			"  - [x] Pick date",
+			"    - [ ] Confirm with venue",
+			"  - notes from kickoff",
+			"    - [x] Send invite",
+			"  - [ ] Book venue",
+		])).toEqual([
+			"- [x] Pick date",
+			"- [ ] Confirm with venue",
+			"- notes from kickoff",
+			"- [ ] Book venue",
+		]);
+	});
+
+	it("drops cancelled and archived subtasks and keeps ignored-status rows", async () => {
+		expect(await hideCompleted([
+			"- [ ] Parent",
+			"  - [-] Cancelled",
+			"  - [x] Old #archived",
+			"  - [?] Question",
+			"    - [x] Answered",
+		], { ignoredStatusMarkers: "?" })).toEqual(["- [?] Question"]);
 	});
 });
 

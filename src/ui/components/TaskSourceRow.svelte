@@ -25,6 +25,8 @@
 	export let node: SourceBlockNode;
 	export let isSelectionMode = false;
 	export let depth = 0;
+	/** Fades the row (and its nested rows) out before Hide completed drops it. */
+	export let fadingOut = false;
 	let editTarget: {
 		id: string;
 		row: number;
@@ -364,6 +366,7 @@
 	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
 	class:is-source-list-item={isListItem}
 	class:is-dragging={isDragging}
+	class:is-fading-out={fadingOut}
 	class:is-dragged-over={isDraggedOver}
 	class:drop-before={isDraggedOver && dropBefore}
 	class:drop-after={isDraggedOver && dropAfter}
@@ -447,6 +450,14 @@
 
 		&.is-dragging {
 			opacity: 0.4;
+		}
+
+		&.is-fading-out {
+			opacity: 0;
+			pointer-events: none;
+			/* Timings come from the card (task.svelte), which also removes the row. */
+			transition: opacity var(--subtask-fade-duration, 350ms) cubic-bezier(0.215, 0.61, 0.355, 1)
+				var(--subtask-fade-hold, 0ms);
 		}
 
 		&.drop-before::before,

@@ -52,7 +52,7 @@ async function mount(contents: string, { nested = true, readonly = false } = {})
 	return host;
 }
 
-const chevron = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[aria-label="Fold nested items"]');
+const chevron = (host: HTMLElement) => host.querySelector<HTMLButtonElement>(".fold-chevron");
 const nestedRows = (host: HTMLElement) => host.querySelectorAll(".source-row").length;
 
 // SPEC 0059 #215: sub-bullet-only cards had no chevron because it lived in the subtask progress row.
@@ -68,6 +68,7 @@ it.each([true, false])("folds a card with only sub-bullets (nested mode %s)", as
 	await tick();
 	expect(nestedRows(host)).toBe(0);
 	expect(chevron(host)?.getAttribute("aria-expanded")).toBe("false");
+	expect(chevron(host)?.getAttribute("aria-label")).toBe("Unfold nested items");
 
 	// The folded marker unfolds too, as in Obsidian's editor.
 	host.querySelector<HTMLElement>(".task-fold-ellipsis")!.click();
@@ -92,4 +93,54 @@ it("shows no chevron without nested content or on a read-only card", async () =>
 	expect(chevron(await mount("- [ ] Alone"))).toBeNull();
 	component?.$destroy();
 	expect(chevron(await mount("- [ ] Call dentist\n  - ask about Thursday", { readonly: true }))).toBeNull();
+});
+
+const hideToggle = (host: HTMLElement) => host.querySelector<HTMLButtonElement>(".hide-completed-toggle");
+const rowStates = (host: HTMLElement) =>
+	Array.from(host.querySelectorAll<HTMLElement>(".source-row"), (row) => row.classList.contains("is-fading-out") ? "fading" : "row");
+
+// SPEC 0059 #216: Hide completed drops closed subtasks only; the chevron still folds everything.
+it("hides completed subtasks but keeps notes, and folding still hides everything", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - [-] Dropped idea\n  - venue shortlist\n  - [ ] Book venue");
+	expect(host.querySelector(".task-progress-text")?.textContent).toBe("2/3 (67%)");
+	expect(nestedRows(host)).toBe(4);
+
+	hideToggle(host)!.click();
+	await tick();
+	expect(hideToggle(host)?.getAttribute("aria-label")).toBe("Show completed subtasks");
+	expect(nestedRows(host)).toBe(2);
+
+	chevron(host)!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(0);
+	chevron(host)!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(2);
+});
+
+it("offers Hide completed only when there is a completed subtask", async () => {
+	expect(hideToggle(await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note"))).toBeNull();
+});
+
+it("holds then fades a subtask closed while hiding before it leaves", async () => {
+	vi.useFakeTimers();
+	try {
+		const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - [ ] Book venue");
+		hideToggle(host)!.click();
+		await tick();
+		expect(rowStates(host)).toEqual(["row"]);
+
+		component!.$set({ task: await parseRoot("- [ ] Plan launch\n  - [x] Draft post\n  - [x] Book venue", true) });
+		await tick();
+		expect(rowStates(host)).toEqual(["fading"]);
+
+		vi.advanceTimersByTime(1049); // 700ms hold + 350ms fade
+		await tick();
+		expect(rowStates(host)).toEqual(["fading"]);
+		vi.advanceTimersByTime(1);
+		await tick();
+		expect(rowStates(host)).toEqual([]);
+	} finally {
+		vi.useRealTimers();
+	}
 });

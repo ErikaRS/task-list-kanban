@@ -3,12 +3,12 @@
 	import { isDraggingStore } from "../dnd/store";
 	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
-	import { getVisibleSourceTaskDescendants } from "../tasks/source_block";
 	import MarkdownBodyEditor from "./MarkdownBodyEditor.svelte";
 	import type { MarkdownSource } from "../tasks/markdown_source";
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceRows from "./TaskSourceRows.svelte";
 	import FoldChevron from "./FoldChevron.svelte";
+	import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants } from "../tasks/source_block";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
@@ -438,12 +438,46 @@
 		Array.from(task.properties?.entries() ?? []).filter(([key]) => editableDatePropertyKeys.has(key)),
 	);
 
-	$: visibleSubtasks = getVisibleSourceTaskDescendants(task.sourceChildren);
-	$: totalSubtasksCount = visibleSubtasks.length;
-	$: completedSubtasksCount = visibleSubtasks.filter(node => task.isSourceTaskStatusDone(node.status)).length;
-	$: completionPercentage = totalSubtasksCount > 0 ? Math.round((completedSubtasksCount / totalSubtasksCount) * 100) : 0;
+	$: ({ closed: completedSubtasksCount, total: totalSubtasksCount, percentage: completionPercentage } = task.subtaskProgress);
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
 	$: canFold = !readonly && task.sourceChildren.length > 0;
+
+	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
+	let hideCompleted = false;
+	$: hidingCompleted = hideCompleted && showsProgressRow;
+	$: showHideCompletedToggle = canFold && showsProgressRow && (completedSubtasksCount > 0 || hideCompleted);
+
+	// A subtask closed while hiding first stays fully visible in its checked
+	// state, then fades, instead of vanishing under the pointer. Declared
+	// before renderedChildren so it runs first in each update. The CSS reads
+	// both timings from custom properties set on the card.
+	const FADE_HOLD_MS = 700;
+	const FADE_OUT_MS = 350;
+	let fadingRowIndexes: ReadonlySet<number> = new Set();
+	let openRowIndexes = new Set<number>();
+	const fadeTimers = new Set<ReturnType<typeof setTimeout>>();
+	$: trackClosedSubtasks(task, hidingCompleted);
+	function trackClosedSubtasks(current: Task, hiding: boolean) {
+		const subtasks = getVisibleSourceTaskDescendants(current.sourceChildren);
+		const nowOpen = new Set(subtasks.filter((node) => !current.isSourceTaskClosed(node)).map((node) => node.rowIndex));
+		const justClosed = hiding
+			? subtasks.map((node) => node.rowIndex).filter((row) => openRowIndexes.has(row) && !nowOpen.has(row))
+			: [];
+		openRowIndexes = nowOpen;
+		if (justClosed.length === 0) return;
+		fadingRowIndexes = new Set([...fadingRowIndexes, ...justClosed]);
+		const timer = setTimeout(() => {
+			fadeTimers.delete(timer);
+			fadingRowIndexes = new Set([...fadingRowIndexes].filter((row) => !justClosed.includes(row)));
+		}, FADE_HOLD_MS + FADE_OUT_MS);
+		fadeTimers.add(timer);
+	}
+	onDestroy(() => fadeTimers.forEach(clearTimeout));
+
+	$: renderedChildren = hidingCompleted
+		? filterCompletedSourceNodes(task.sourceChildren,
+			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
+		: task.sourceChildren;
 </script>
 
 	<!-- Read-only cards are links (role is dynamic, which the check can't see). -->
@@ -460,6 +494,8 @@
 		tabindex={readonly ? 0 : undefined}
 		draggable={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}
 		style:--task-accent-color={accentColor}
+		style:--subtask-fade-hold="{FADE_HOLD_MS}ms"
+		style:--subtask-fade-duration="{FADE_OUT_MS}ms"
 		on:dragstart={handleDragStart}
 		on:dragend={handleDragEnd}
 		on:click={(e) => { if (readonly) onOpenCard(e); }}
@@ -541,6 +577,18 @@
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
 					<span class="task-progress-text">{completedSubtasksCount}/{totalSubtasksCount} ({completionPercentage}%)</span>
+					{#if showHideCompletedToggle}
+						<button
+							type="button"
+							class="hide-completed-toggle"
+							class:active={hideCompleted}
+							class:always-visible={toolbarAlwaysVisible}
+							aria-label={hideCompleted ? "Show completed subtasks" : "Hide completed subtasks"}
+							on:click|stopPropagation={() => hideCompleted = !hideCompleted}
+						>
+							<Icon name="lucide-list-checks" size={14} />
+						</button>
+					{/if}
 				</div>
 			{:else if canFold}
 				<!-- No count here: the only number on a card is subtask progress (SPEC 0059). -->
@@ -620,9 +668,10 @@
 				{app}
 				{task}
 				{taskActions}
-				nodes={task.sourceChildren}
+				nodes={renderedChildren}
 				{isSelectionMode}
 				depth={1}
+				{fadingRowIndexes}
 			/>
 		{/if}
 
@@ -1134,6 +1183,45 @@
 		font-weight: var(--font-medium);
 		white-space: nowrap;
 		transition: color 0.3s ease;
+	}
+
+	/* Hide completed: shown on hover/focus on desktop, always while on or on mobile. */
+	.hide-completed-toggle {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 24px;
+		height: 20px;
+		padding: 0;
+		background: transparent;
+		border: none;
+		box-shadow: none;
+		color: var(--text-faint);
+		cursor: pointer;
+		border-radius: var(--radius-s);
+		opacity: 0;
+		transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+		&:hover {
+			color: var(--text-normal);
+			background-color: var(--background-modifier-hover);
+		}
+
+		/* Pressed: a filled chip, like Obsidian's active toolbar toggles. */
+		&.active,
+		&.active:hover {
+			color: var(--interactive-accent);
+			background-color: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+			box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 35%, transparent);
+		}
+	}
+
+	.task:hover .hide-completed-toggle,
+	.task:focus-within .hide-completed-toggle,
+	.hide-completed-toggle.active,
+	.hide-completed-toggle.always-visible {
+		opacity: 1;
 	}
 
 	/* Sub-bullet-only cards: the divider marks where the card's details start. */

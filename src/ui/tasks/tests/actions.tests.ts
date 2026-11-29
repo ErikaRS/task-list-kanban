@@ -604,6 +604,18 @@ describe("task actions", () => {
 			expect(contents()).toBe("- [ ] Parent\n  + [✓] Child [completion:: 2026-06-15] ^child\n  - [ ] Sibling");
 		});
 
+		// SPEC 0059 counts cancelled subtasks as done for display only.
+		it("writes no completion date when a subtask is cancelled", async () => {
+			const { actions, taskId, contents } = await setupNestedActions(
+				"- [ ] Parent\n  - [ ] Child",
+				{ statusMarkerOrder: "-", propertySchemaOption: PropertySchemaOption.Dataview },
+			);
+
+			await actions.toggleSourceTaskStatus(taskId, 1);
+
+			expect(contents()).toBe("- [ ] Parent\n  - [-] Child");
+		});
+
 		it("cycles a subtask into an ignored marker row-local", async () => {
 			const { actions, taskId, contents } = await setupNestedActions(
 				"- [ ] Parent\n  - [/] Child",

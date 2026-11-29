@@ -14,8 +14,7 @@
 	class="fold-chevron"
 	class:mobile={Platform.isMobile}
 	aria-expanded={!folded}
-	aria-label="Fold nested items"
-	title={folded ? "Unfold nested items" : "Fold nested items"}
+	aria-label={folded ? "Unfold nested items" : "Fold nested items"}
 	on:click|stopPropagation={onToggle}
 	on:keydown|stopPropagation
 ><span class="fold-chevron-glyph" aria-hidden="true">{folded ? "▶" : "▼"}</span></button>

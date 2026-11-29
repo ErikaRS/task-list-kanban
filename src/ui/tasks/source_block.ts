@@ -73,6 +73,27 @@ export function getVisibleSourceTaskDescendants(nodes: SourceBlockNode[]): Sourc
 	);
 }
 
+/**
+ * The source tree to render with completed subtasks hidden (SPEC 0059).
+ * A closed task node is dropped with its whole subtree unless that subtree
+ * holds an open visible task. Raw and ignored-status rows are never dropped
+ * on their own. Kept nodes are copies, so the parsed tree is not mutated;
+ * row indexes are unchanged, so row actions still address the right rows.
+ */
+export function filterCompletedSourceNodes(
+	nodes: SourceBlockNode[],
+	isClosed: (node: SourceTaskNode) => boolean,
+): SourceBlockNode[] {
+	const isOpenTask = (node: SourceBlockNode) =>
+		node.kind === "task" && node.taskVisibility === "visible" && !isClosed(node);
+	const hasOpenDescendant = (node: SourceBlockNode) => flattenSourceBlockNodes(node.sourceChildren).some(isOpenTask);
+	return nodes.flatMap((node) => {
+		const closed = node.kind === "task" && node.taskVisibility !== "ignored" && isClosed(node);
+		if (closed && !hasOpenDescendant(node)) return [];
+		return [{ ...node, sourceChildren: filterCompletedSourceNodes(node.sourceChildren, isClosed) }];
+	});
+}
+
 export function flattenSourceBlockNodes(nodes: SourceBlockNode[]): SourceBlockNode[] {
 	return nodes.flatMap((node) => [
 		node,
