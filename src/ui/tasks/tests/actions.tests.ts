@@ -105,6 +105,31 @@ describe("task actions", () => {
 		});
 	});
 
+	describe("manual-order reorder", () => {
+		it("preserves filtered-out pins when saving a reorder of visible cards", async () => {
+			const path = "tasks.md";
+			const contents = "- [ ] First ^first\n- [ ] Hidden ^hidden\n- [ ] Second ^second\n- [ ] Dragged ^dragged";
+			const tasks = contents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
+			const [first, , second, dragged] = tasks;
+			const groupId = DEFAULT_GROUP_BUCKET_ID;
+			const column = "uncategorised";
+			const initialEntries = ["tasks.md::first", "tasks.md::hidden", "tasks.md::second", "tasks.md::dragged"];
+			const { actions, getManualOrder } = setupActions(
+				contents,
+				PropertySchemaOption.None,
+				new Map(tasks.map((task) => [task.id, task])),
+				undefined, undefined, undefined,
+				{ initialManualOrder: { [groupId]: { [column]: initialEntries } } },
+			);
+
+			await actions.reorderTask(groupId, column, [first!.id, second!.id, dragged!.id], dragged!.id, 0);
+
+			expect(getManualOrder()[groupId]?.[column]).toEqual([
+				"tasks.md::dragged", "tasks.md::first", "tasks.md::hidden", "tasks.md::second",
+			]);
+		});
+	});
+
 	describe("createTaskLine", () => {
 		it("adds both column placement tags and tag swimlane tags", () => {
 			expect(createTaskLine("Ship it", ["status/active"], ["Project-Alpha"])).toBe(

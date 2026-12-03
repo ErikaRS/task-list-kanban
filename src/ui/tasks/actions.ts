@@ -536,13 +536,14 @@ export function createTaskActions({
 				.map((id) => tasksByTaskId.get(id))
 				.filter((task): task is Task => !!task);
 
-			const plan = computeDropPlan(displayOrder, draggedId, targetIndex);
+			const existingEntries = getManualOrder()[groupId]?.[columnTag] ?? [];
+			const plan = computeDropPlan(displayOrder, draggedId, targetIndex, existingEntries);
 			if (plan.prefixTasks.length === 0) {
 				return;
 			}
 
 			const resolved = await assignBlockLinks(plan.tasksNeedingBlockLink);
-			const entries = buildOrderEntries(plan.prefixTasks, (task) => {
+			const prefixEntries = buildOrderEntries(plan.prefixTasks, (task) => {
 				const link = task.blockLink ?? resolved.get(task.id);
 				if (!link) {
 					// Should not happen: every prefix task either had a link or was
@@ -551,6 +552,17 @@ export function createTaskActions({
 				}
 				return link;
 			});
+
+			// Keep the saved order as the base so pins hidden by a filter stay in place.
+			const draggedIndex = plan.prefixTasks.findIndex((task) => task.id === draggedId);
+			const draggedEntry = prefixEntries[draggedIndex]!;
+			const nextEntry = prefixEntries[draggedIndex + 1];
+			const existingKeys = new Set(existingEntries);
+			const entries = existingEntries.filter((key) => key !== draggedEntry).concat(
+				prefixEntries.filter((key) => key !== draggedEntry && !existingKeys.has(key)),
+			);
+			const insertionIndex = nextEntry === undefined ? entries.length : entries.indexOf(nextEntry);
+			entries.splice(insertionIndex, 0, draggedEntry);
 
 			const current = getManualOrder();
 			setManualOrder({

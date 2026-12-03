@@ -147,14 +147,14 @@ export interface DropPlan<T extends OrderableTask> {
  * Computes the prefix-pin plan for dropping `draggedId` at `targetIndex` within
  * a column's current display order.
  *
- * The dropped task plus everything above its landing position become the pinned
- * prefix — the minimal set of pins that keeps the prefix contiguous. Tasks below
- * are left untouched and continue to follow file order.
+ * The prefix extends through both the landing position and the last existing
+ * pin in the reordered column. Tasks beyond that prefix stay in file order.
  */
 export function computeDropPlan<T extends OrderableTask>(
 	displayOrder: T[],
 	draggedId: string,
-	targetIndex: number
+	targetIndex: number,
+	entries?: ManualOrderKey[]
 ): DropPlan<T> {
 	const fromIndex = displayOrder.findIndex((task) => task.id === draggedId);
 	if (fromIndex === -1) {
@@ -163,7 +163,14 @@ export function computeDropPlan<T extends OrderableTask>(
 
 	const reordered = arrayMove(displayOrder, fromIndex, targetIndex);
 	const landedIndex = reordered.findIndex((task) => task.id === draggedId);
-	const prefixTasks = reordered.slice(0, landedIndex + 1);
+	const pinnedIds = computePinnedIds(displayOrder, entries);
+	let prefixLength = landedIndex + 1;
+	for (const [index, task] of reordered.entries()) {
+		if (pinnedIds.has(task.id)) {
+			prefixLength = Math.max(prefixLength, index + 1);
+		}
+	}
+	const prefixTasks = reordered.slice(0, prefixLength);
 	const tasksNeedingBlockLink = prefixTasks.filter((task) => !task.blockLink);
 
 	return { prefixTasks, tasksNeedingBlockLink };
