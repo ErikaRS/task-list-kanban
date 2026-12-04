@@ -34,6 +34,7 @@ import {
 	removeEntry,
 	taskKey,
 	type ManualOrderStore,
+	type PresentManualOrderKeys,
 } from "./manual_order";
 import {
 	readFileRows,
@@ -179,10 +180,9 @@ export type TaskActions = {
 	/** Unpins a task: removes its store entry, leaving the block link in place. */
 	unpinTask: (groupId: string, columnTag: string, taskId: string) => Promise<void>;
 	/**
-	 * Prunes stale order entries (tasks deleted or moved out of their column).
-	 * `presentKeysByGroupAndColumn` lists the keys still present in each cell.
+	 * Prunes stale order entries by cell for active groups and by column elsewhere.
 	 */
-	pruneManualOrder: (presentKeysByGroupAndColumn: Record<string, Record<string, Set<string>>>) => void;
+	pruneManualOrder: (present: PresentManualOrderKeys) => void;
 };
 
 export function createTaskActions({
@@ -589,18 +589,18 @@ export function createTaskActions({
 			setManualOrder(nextStore);
 		},
 
-		pruneManualOrder(presentKeysByGroupAndColumn) {
+		pruneManualOrder({ byColumn, byGroupAndColumn }) {
 			const current = getManualOrder();
 			let changed = false;
 			const next: ManualOrderStore = { ...current };
 
 			for (const [groupId, entriesByColumn] of Object.entries(current)) {
-				const presentByColumn = presentKeysByGroupAndColumn[groupId] ?? {};
+				const presentByColumn = byGroupAndColumn[groupId] ?? byColumn;
 				const nextGroup = { ...entriesByColumn };
 
 				for (const [columnTag, entries] of Object.entries(entriesByColumn)) {
-					const present = presentByColumn[columnTag] ?? new Set<string>();
-					const pruned = entries.filter((entry) => present.has(entry));
+					const present = presentByColumn[columnTag];
+					const pruned = present ? entries.filter((entry) => present.has(entry)) : [];
 					if (pruned.length !== entries.length) {
 						changed = true;
 						if (pruned.length === 0) {
