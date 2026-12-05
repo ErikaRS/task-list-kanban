@@ -98,7 +98,8 @@ export function removeContainerPrefix(line: string, prefix: string): string {
 
 export function markdownBody(source: MarkdownSource): string {
 	const [header = "", ...rest] = sourceLines(source.raw);
-	const first = header.slice(source.listPrefix.length || source.indentation.length).replace(source.listPrefix ? /^\[[^[\]]*\][ \t]/ : /$^/, "");
+	const baseFirst = header.slice(source.listPrefix.length || source.indentation.length);
+	const first = source.listPrefix ? baseFirst.replace(/^\[[^[\]]*\][ \t]/, "") : baseFirst;
 	return [first, ...rest.map(line => removeContainerPrefix(line, source.continuationPrefix))].join("\n");
 }
 
