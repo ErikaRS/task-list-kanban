@@ -40,7 +40,7 @@ async function mount(contents: string, { nested = true, readonly = false } = {})
 	component = new TaskComponent({ target: host, props: {
 		app: {} as never,
 		task: await parseRoot(contents, nested),
-		taskActions: readonly ? undefined : {} as TaskActions,
+		taskActions: readonly ? undefined : { addSourceBlockRow: vi.fn(async () => {}) } as unknown as TaskActions,
 		columnTagTableStore: writable({}),
 		showFilepath: false,
 		consolidateTags: false,
@@ -84,9 +84,23 @@ it("folds sub-bullets and subtasks together from the progress row", async () => 
 	chevron(host)!.click();
 	await tick();
 	expect(nestedRows(host)).toBe(0);
-	expect(host.querySelector(".add-subtask-btn")).toBeNull();
 	expect(host.querySelector(".task-progress-bar")).not.toBeNull();
 	expect(host.querySelector(".task-fold-summary")).toBeNull();
+
+	// #225: Add subtask lives in the card's action row, so it stays on a folded
+	// card and unfolds it to show the new row.
+	host.querySelector<HTMLButtonElement>('[aria-label="Add subtask"]')!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(3);
+});
+
+// SPEC 0060: cards and subtask rows are draggable, so each shows a grip.
+it("gives the card and each subtask row a drag handle, except on read-only cards", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n    - [ ] Call hall");
+	expect(host.querySelectorAll(".task-line-drag-handle")).toHaveLength(3);
+	component?.$destroy();
+	const readonlyHost = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
+	expect(readonlyHost.querySelector(".task-line-drag-handle")).toBeNull();
 });
 
 it("shows no chevron without nested content or on a read-only card", async () => {

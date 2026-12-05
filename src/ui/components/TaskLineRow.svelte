@@ -1,7 +1,11 @@
 <script lang="ts">
+	import Icon from "./icon.svelte";
+
 	export let depth = 0;
 	export let hasActions = false;
 	export let variant: "source" | "card" = "source";
+	/** Show a grip left of the marker while the row is hovered (SPEC 0060). */
+	export let dragHandle = false;
 </script>
 
 <div
@@ -11,6 +15,11 @@
 	style:--task-line-depth={depth}
 >
 	<div class="task-line-marker">
+		{#if dragHandle}
+			<span class="task-line-drag-handle" title="Drag to move" aria-hidden="true">
+				<Icon name="lucide-grip-vertical" size={14} />
+			</span>
+		{/if}
 		<slot name="marker" />
 	</div>
 	<div class="task-line-content">
@@ -65,6 +74,31 @@
 		justify-content: center;
 		min-width: 0;
 		height: var(--task-line-row-height);
+	}
+
+	.task-line-marker {
+		position: relative;
+	}
+
+	// Sits in the row's left padding, just left of the checkbox. Hover-only:
+	// it marks the row as draggable without taking space.
+	.task-line-drag-handle {
+		position: absolute;
+		top: 0;
+		right: calc(100% - 2px);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 14px;
+		height: 100%;
+		color: var(--text-faint);
+		cursor: grab;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+
+	.task-line-row:hover > .task-line-marker > .task-line-drag-handle {
+		opacity: 1;
 	}
 
 	.task-line-content {

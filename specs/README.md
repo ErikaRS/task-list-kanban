@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-None.
+- [0060 — Card Actions](SPEC_0060__IN_PROGRESS__CARD_ACTIONS.md) — Implemented; manual acceptance checks open. Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
 
 ## Completed and historical specs
 
@@ -74,7 +74,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across active and completed specs. The next unused number is **0060**. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across active and completed specs. The next unused number is **0061**. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

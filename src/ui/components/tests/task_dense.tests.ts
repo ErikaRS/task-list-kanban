@@ -34,10 +34,11 @@ function mount(dense: boolean, line = "- [ ] Call the bank") {
 	const host = document.createElement("div");
 	document.body.append(host);
 	const viewFile = vi.fn();
+	const addSourceBlockRow = vi.fn(async () => {});
 	component = new TaskComponent({ target: host, props: {
 		app: {} as App,
 		task: parseTask(line, { propertySchema: new TasksPluginSchema(), path: "notes/money.md" }),
-		taskActions: { viewFile } as unknown as TaskActions,
+		taskActions: { viewFile, addSourceBlockRow } as unknown as TaskActions,
 		columnTagTableStore: writable({}),
 		showFilepath: true,
 		consolidateTags: false,
@@ -45,33 +46,51 @@ function mount(dense: boolean, line = "- [ ] Call the bank") {
 		propertyDisplay: PropertyDisplayMode.Pretty,
 		displayColumn: "uncategorised",
 		displaySecondaryId: "__default__",
+		treatNestedTasksAsSubtasks: true,
 		dense,
 	} });
-	return { host, viewFile };
+	return { host, viewFile, addSourceBlockRow };
 }
 
-// SPEC 0055: dense list cards move "+ Date" and go to file onto the task line.
-it("puts date and file actions on the task line and opens the date editor from there", async () => {
-	const { host, viewFile } = mount(true);
+// SPEC 0055: dense list cards move the date, subtask, and file actions onto the task line.
+it("puts date, subtask, and file actions on the task line and opens the date editor from there", async () => {
+	const { host, viewFile, addSourceBlockRow } = mount(true);
 	const line = host.querySelector(".task-line-row")!;
 	const goToFile = line.querySelector<HTMLButtonElement>('[aria-label="Go to file notes/money.md"]');
 	expect(goToFile).not.toBeNull();
 	expect(host.querySelector(".task-footer")).toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("dense-empty")).toBe(true);
+	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(true);
 
 	goToFile!.click();
 	expect(viewFile).toHaveBeenCalledWith(expect.any(String), expect.any(MouseEvent));
 
+	expect(host.querySelector(".card-action-row")).toBeNull();
+	line.querySelector<HTMLButtonElement>('[aria-label="Add subtask"]')!.click();
+	expect(addSourceBlockRow).toHaveBeenCalledWith(expect.any(String), expect.any(Number), "child", "task");
+
 	line.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
 	await tick();
-	expect(host.querySelector(".task-date-fields.edit-mode")).not.toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("dense-empty")).toBe(false);
-	expect(host.querySelector(".task")?.classList.contains("dense-toolbar-visible")).toBe(true);
+	expect(host.querySelector(".task-date-fields")).not.toBeNull();
+	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 
-it("keeps the Table card's footer and inline + Date", () => {
+// #225: Table cards put the same date and subtask actions on their own row,
+// and show the date row only when the task has dates or the editor is open.
+it("gives Table cards an action row and hides the empty date row", async () => {
 	const { host } = mount(false);
 	expect(host.querySelector(".task-footer .go-to-file-button")).not.toBeNull();
-	expect(host.querySelector(".add-date-button")).not.toBeNull();
-	expect(host.querySelector(".task-line-row .go-to-file-action")).toBeNull();
+	expect(host.querySelector(".task-line-row .card-action")).toBeNull();
+	const row = host.querySelector(".card-action-row")!;
+	expect(row.querySelector('[aria-label="Add subtask"]')).not.toBeNull();
+	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(true);
+
+	row.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
+	await tick();
+	expect(host.querySelector(".task-date-fields")).not.toBeNull();
+	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
+});
+
+it("shows the date row on a Table card that has dates", () => {
+	const { host } = mount(false, "- [ ] Call the bank 📅 2026-12-10");
+	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
