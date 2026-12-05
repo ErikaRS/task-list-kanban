@@ -44,14 +44,11 @@
 		return property?.value instanceof Date ? formatLocalDate(property.value) : "";
 	}
 
-	// Draft initialization happens in the showDateInputs transition block
-	// above, which covers this path and task-edit-mode entry alike.
-	function openDateEditor() {
-		isDateEditing = true;
-	}
-
+	// The card's Edit task dates button calls this. Draft initialization
+	// happens in the showDateInputs transition block above, which covers this
+	// path and task-edit-mode entry alike.
 	export function openEditor() {
-		openDateEditor();
+		isDateEditing = true;
 	}
 
 	// When the inputs are only visible because the task text is being edited,
@@ -84,7 +81,7 @@
 {#if showDateInputs}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
-		class="task-date-fields edit-mode"
+		class="task-date-fields"
 		role="group"
 		aria-label="Edit task dates"
 		on:mousedown|capture={pinDateEditing}
@@ -101,14 +98,10 @@
 
 <style lang="scss">
 	.task-date-fields {
-		display: contents;
-		font-size: var(--font-ui-smaller);
-	}
-
-	.edit-mode {
 		display: flex;
 		width: 100%;
 		padding-top: var(--size-2-1);
 		border-top: var(--border-width) solid var(--background-modifier-border);
+		font-size: var(--font-ui-smaller);
 	}
 </style>

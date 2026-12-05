@@ -70,7 +70,7 @@ it("puts date, subtask, and file actions on the task line and opens the date edi
 
 	line.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
 	await tick();
-	expect(host.querySelector(".task-date-fields.edit-mode")).not.toBeNull();
+	expect(host.querySelector(".task-date-fields")).not.toBeNull();
 	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 
@@ -86,7 +86,7 @@ it("gives Table cards an action row and hides the empty date row", async () => {
 
 	row.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
 	await tick();
-	expect(host.querySelector(".task-date-fields.edit-mode")).not.toBeNull();
+	expect(host.querySelector(".task-date-fields")).not.toBeNull();
 	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 

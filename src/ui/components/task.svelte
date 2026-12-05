@@ -67,7 +67,6 @@
 	export let dense = false;
 	const toolbarAlwaysVisible = Platform.isMobile;
 	$: readonly = taskActions === undefined;
-	$: canAddSubtask = treatNestedTasksAsSubtasks;
 	let dateFields: TaskDateFields | undefined;
 
 	let editTarget: { id: string; source?: MarkdownSource; content: string };
@@ -498,7 +497,7 @@
 			<Icon name="lucide-calendar-plus" size={16} />
 		</button>
 	{/if}
-	{#if canAddSubtask}
+	{#if treatNestedTasksAsSubtasks}
 		<button
 			type="button"
 			class="card-action add-subtask-action"
@@ -692,7 +691,7 @@
 		{/if}
 	{/if}
 
-	{#if taskActions && !dense && (dateEditingEnabled || canAddSubtask)}
+	{#if taskActions && !dense && (dateEditingEnabled || treatNestedTasksAsSubtasks)}
 		<div class="card-action-row">
 			{@render cardActions()}
 		</div>
@@ -1048,7 +1047,7 @@
 			align-items: center;
 		}
 
-		.task-date-properties :global(.edit-mode) {
+		.task-date-properties :global(.task-date-fields) {
 			flex-basis: 100%;
 		}
 
@@ -1237,7 +1236,7 @@
 		}
 	}
 
-	// Table cards: date and subtask actions on their own row (SPEC 0055).
+	// Table cards: date and subtask actions on their own row (SPEC 0060).
 	.card-action-row {
 		display: flex;
 		align-items: center;
