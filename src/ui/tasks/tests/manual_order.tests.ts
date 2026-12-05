@@ -143,6 +143,31 @@ describe("computeDropPlan", () => {
 		expect(plan.tasksNeedingBlockLink.map((t) => t.id)).toEqual(["b", "c"]);
 	});
 
+	it("keeps all ten pins when moving the seventh card to third", () => {
+		const tasks = Array.from({ length: 10 }, (_, i) =>
+			task(String(i), "anchor", `file-${i}.md`)
+		);
+		const entries = [...tasks].reverse().map(keyOf);
+		const displayOrder = computeDisplayOrder(tasks, entries);
+		const plan = computeDropPlan(displayOrder, "3", 2, entries);
+
+		expect(plan.prefixTasks.map((t) => t.id)).toEqual([
+			"9", "8", "3", "7", "6", "5", "4", "2", "1", "0",
+		]);
+		expect(plan.tasksNeedingBlockLink).toEqual([]);
+	});
+
+	it("keeps existing pins below an incoming pin and leaves the rest unpinned", () => {
+		const a = task("a", "la");
+		const b = task("b", "lb");
+		const c = task("c", "leftover");
+		const d = task("d");
+		const plan = computeDropPlan([a, b, c, d], "d", 0, [keyOf(a), keyOf(b)]);
+
+		expect(plan.prefixTasks).toEqual([d, a, b]);
+		expect(plan.tasksNeedingBlockLink).toEqual([d]);
+	});
+
 	it("returns an empty plan when the dragged task is absent", () => {
 		const plan = computeDropPlan([task("a")], "missing", 0);
 		expect(plan.prefixTasks).toEqual([]);
