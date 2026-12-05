@@ -61,12 +61,14 @@
 	export let onUnpin: () => void = () => {};
 	export let treatNestedTasksAsSubtasks: boolean = false;
 	/**
-	 * Dense list card (SPEC 0055): one line with "+ Date", go to file and the
-	 * menu as a toolbar, revealed on hover/focus on desktop and always on mobile.
+	 * Dense list card (SPEC 0055): one line with the card actions, go to file
+	 * and menu as a toolbar, revealed on hover/focus on desktop and always on
+	 * mobile. Table cards put the card actions on their own row instead.
 	 */
 	export let dense = false;
 	const toolbarAlwaysVisible = Platform.isMobile;
 	$: readonly = taskActions === undefined;
+	$: canAddSubtask = treatNestedTasksAsSubtasks;
 	let dateFields: TaskDateFields | undefined;
 
 	let editTarget: { id: string; source?: MarkdownSource; content: string };
@@ -85,6 +87,11 @@
 	let folded = false;
 	function toggleFold() {
 		folded = !folded;
+	}
+	// The button stays visible on a folded card; unfold so the new row shows.
+	function addSubtask() {
+		folded = false;
+		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
 	}
 	$: displayStatusIsCustom = task.displayStatus !== " ";
 	$: advanceDestination = nextAdvanceDestination(displayColumn, workflowColumns);
@@ -480,6 +487,31 @@
 		: task.sourceChildren;
 </script>
 
+{#snippet cardActions()}
+	{#if dateEditingEnabled}
+		<button
+			type="button"
+			class="card-action add-date-action"
+			aria-label="Edit task dates"
+			title="Edit task dates"
+			on:click|stopPropagation={() => dateFields?.openEditor()}
+		>
+			<Icon name="lucide-calendar-plus" size={16} />
+		</button>
+	{/if}
+	{#if canAddSubtask}
+		<button
+			type="button"
+			class="card-action add-subtask-action"
+			aria-label="Add subtask"
+			title="Add subtask"
+			on:click|stopPropagation={addSubtask}
+		>
+			<Icon name="lucide-list-plus" size={16} />
+		</button>
+	{/if}
+{/snippet}
+
 	<!-- Read-only cards are links (role is dynamic, which the check can't see). -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
@@ -631,21 +663,11 @@
 			{/if}
 			{#if dense}
 				<div class="dense-toolbar">
-					{#if dateEditingEnabled}
-						<button
-							type="button"
-							class="dense-action add-date-action"
-							aria-label="Edit task dates"
-							title="Edit task dates"
-							on:click|stopPropagation={() => dateFields?.openEditor()}
-						>
-							<Icon name="lucide-calendar-plus" size={16} />
-						</button>
-					{/if}
+					{@render cardActions()}
 					{#if showFilepath}
 						<button
 							type="button"
-							class="dense-action go-to-file-action"
+							class="card-action go-to-file-action"
 							aria-label={`Go to file ${task.path}`}
 							title={task.path}
 							on:click|stopPropagation={(e) => taskActions.viewFile(task.id, e)}
@@ -674,26 +696,12 @@
 				{fadingRowIndexes}
 			/>
 		{/if}
+	{/if}
 
-		{#if treatNestedTasksAsSubtasks && taskActions}
-			<div class="add-subtask-container">
-				<div
-					class="add-subtask-btn"
-					role="button"
-					tabindex="0"
-					on:click|stopPropagation={() => void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task")}
-					on:keydown|stopPropagation={(e) => {
-						if (e.key === 'Enter' || e.key === ' ') {
-							e.preventDefault();
-							void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
-						}
-					}}
-				>
-					<span aria-hidden="true">+</span>
-					Subtask
-				</div>
-			</div>
-		{/if}
+	{#if taskActions && !dense && (dateEditingEnabled || canAddSubtask)}
+		<div class="card-action-row">
+			{@render cardActions()}
+		</div>
 	{/if}
 
 	{#if shouldconsolidateTags}
@@ -731,7 +739,7 @@
 	{#if dateEditingEnabled && (taskActions || dateDisplayProperties.length > 0)}
 		<div
 			class="task-properties task-date-properties"
-			class:dense-empty={dense && !isEditingDates && dateDisplayProperties.length === 0}
+			class:is-empty={!isEditingDates && dateDisplayProperties.length === 0}
 		>
 			<!-- A single persistent instance: swapping instances across if/else
 			     branches destroys the editor's internal state the moment it
@@ -739,7 +747,6 @@
 			{#if taskActions}
 			<TaskDateFields
 				bind:this={dateFields}
-				showAddButton={!dense}
 				{task}
 				{taskActions}
 				{propertySchemaOption}
@@ -1245,48 +1252,17 @@
 		}
 	}
 
-	.add-subtask-container {
-		padding: var(--size-2-2) var(--size-4-2) var(--size-2-2) calc(var(--size-4-2) + 8px);
-	}
-
-	.add-subtask-btn {
-		display: inline-flex;
+	// Table cards: date and subtask actions on their own row (SPEC 0055).
+	.card-action-row {
+		display: flex;
 		align-items: center;
 		gap: var(--size-2-1);
-		align-self: flex-start;
-		cursor: pointer;
-		border: 0;
-		border-radius: var(--radius-s);
-		box-shadow: none;
-		margin: 0;
-		min-height: 22px;
-		padding: 0;
-		background: transparent;
-		background-color: transparent;
-		color: var(--text-accent);
-		font-size: var(--font-ui-smaller);
-		font-weight: var(--font-medium);
-		line-height: 1.2;
+		padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) calc(var(--size-4-2) + 4px);
+	}
 
-		span {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			font-size: var(--font-ui-small);
-			line-height: 1;
-		}
-
-		&:hover {
-			color: var(--text-accent-hover);
-			background: transparent;
-			background-color: transparent;
-		}
-
-		&:active {
-			color: var(--text-accent-hover);
-			background: transparent;
-			background-color: transparent;
-		}
+	// Kept mounted so the single date editor can open in place.
+	.task-date-properties.is-empty {
+		display: none;
 	}
 
 	// Dense list cards (SPEC 0055): one divider per card, no interior lines,
@@ -1295,10 +1271,6 @@
 		.task-properties,
 		.task-properties-debug {
 			border-top: none;
-		}
-
-		.task-date-properties.dense-empty {
-			display: none;
 		}
 	}
 
@@ -1309,7 +1281,7 @@
 		transition: opacity 0.12s ease;
 	}
 
-	.dense-action {
+	.card-action {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;

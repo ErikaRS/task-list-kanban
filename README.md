@@ -208,7 +208,7 @@ The **Show properties** setting controls whether parsed metadata appears on task
 - **Pretty**: show formatted property values, with Tasks plugin dates and priorities using familiar labels and icons.
 - **Debug (JSON)**: show the raw parsed data for troubleshooting schemas and unusual task lines.
 
-When the schema is **Tasks Plugin** or **Dataview**, task cards show a compact **+ Date** control. Use it to set or clear due, scheduled, and start dates directly from the board. New tasks created from the board can include the same dates.
+When the schema is **Tasks Plugin** or **Dataview**, task cards show a calendar button labelled **Edit task dates**. Use it to set or clear due, scheduled, and start dates directly from the board. Table cards keep it in an action row below the task text, and show a date row only when the task has dates. In the List layout it sits on the task line with the card's other controls, which appear when you hover over the card. New tasks created from the board can include the same dates.
 
 Date writes use the selected integration's native format:
 
@@ -275,6 +275,9 @@ while keeping nested tasks and notes inside that card. Subtask checkboxes can
 cycle status directly; nested items can be edited, added, deleted, and reordered
 from the card. Nested Markdown stays visible and interactive in either mode;
 when this setting is off, nested tasks also have their own board cards.
+Add a subtask with the card's **Add subtask** button: in the action row below the
+task text on Table cards, or on the task line in the List layout. It works on a
+folded card too, and unfolds the card to show the new subtask.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
 Any card with nested content has a fold chevron to hide or show all of its
@@ -548,7 +551,7 @@ but don't stop it from rendering.
 ## Screenshot Refresh Candidates
 
 The current README still uses older screenshots. Useful new or replacement screenshots would be:
-- the main board screenshot, showing current card footers, properties, and the **+ Date** control
+- the main board screenshot, showing current card footers, properties, and the **Edit task dates** calendar button
 - the board dashboard and rail, showing board counts, updated/opened metadata, and **Other boards**
 - the saved views controls, showing combined filter/sort/group/flow/width saved views
 - plugin settings, showing board defaults, default view, global saved views, and board rail dock

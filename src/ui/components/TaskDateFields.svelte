@@ -21,8 +21,6 @@
 	// here once let a freshly mounted instance write `false` back into the
 	// parent and close the editor it was meant to show.
 	export let onEditingDatesChange: (editing: boolean) => void = () => {};
-	/** Dense list cards put "+ Date" in the card toolbar and open the editor via openEditor(). */
-	export let showAddButton = true;
 
 	let isDateEditing = false;
 	let draftDateValues: Record<EditableDateKey, string> = { due: "", scheduled: "", start: "" };
@@ -33,7 +31,6 @@
 		EDITABLE_DATE_PROPERTY_KEYS.map((key) => [key, getDateValue(key)]),
 	) as Record<EditableDateKey, string>;
 	$: showDateInputs = dateEditingEnabled && (isTaskEditing || isDateEditing);
-	$: showReadChips = dateEditingEnabled && !showDateInputs;
 	$: onEditingDatesChange(showDateInputs);
 	$: {
 		if (showDateInputs && !wasShowingDateInputs) {
@@ -84,27 +81,7 @@
 	}
 </script>
 
-{#if showReadChips && showAddButton}
-	<div
-		class="task-date-fields read-mode"
-		role="group"
-		aria-label="Task dates"
-		draggable="false"
-	>
-		<button
-			class="add-date-button"
-			type="button"
-			title="Edit task dates"
-			on:mousedown|stopPropagation
-			on:mouseup|stopPropagation
-			on:click={openDateEditor}
-			on:keydown|stopPropagation
-		>
-			<span aria-hidden="true">+</span>
-			Date
-		</button>
-	</div>
-{:else if showDateInputs}
+{#if showDateInputs}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 	<div
 		class="task-date-fields edit-mode"
@@ -126,35 +103,6 @@
 	.task-date-fields {
 		display: contents;
 		font-size: var(--font-ui-smaller);
-	}
-
-	.add-date-button {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--size-2-1);
-		height: auto;
-		min-height: 0;
-		padding: 0 var(--size-2-2);
-		margin: 0;
-		border: none;
-		border-radius: var(--radius-s);
-		background: transparent;
-		color: var(--text-accent);
-		box-shadow: none;
-		font-size: inherit;
-		font-weight: var(--font-medium);
-		line-height: inherit;
-	}
-
-	.add-date-button span {
-		font-size: inherit;
-		line-height: 1;
-	}
-
-	.add-date-button:hover {
-		background: transparent;
-		color: var(--text-accent-hover);
-		box-shadow: none;
 	}
 
 	.edit-mode {
