@@ -2,12 +2,13 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import moment from "moment";
 import { tick } from "svelte";
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 import TaskComponent from "../task.svelte";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
 import { TasksPluginSchema } from "../../../parsing/properties";
+import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
 
 vi.mock("obsidian", () => ({
 	moment, Platform: { isMobile: false }, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
@@ -34,7 +35,7 @@ async function parseRoot(contents: string, nested: boolean): Promise<Task> {
 	return [...tasks.values()][0]!;
 }
 
-async function mount(contents: string, { nested = true, readonly = false } = {}) {
+async function mount(contents: string, { nested = true, readonly = false, props = {} as Record<string, unknown> } = {}) {
 	const host = document.createElement("div");
 	document.body.append(host);
 	component = new TaskComponent({ target: host, props: {
@@ -47,6 +48,7 @@ async function mount(contents: string, { nested = true, readonly = false } = {})
 		displayColumn: "uncategorised",
 		displaySecondaryId: "",
 		treatNestedTasksAsSubtasks: nested,
+		...props,
 	} });
 	await tick();
 	return host;
@@ -94,13 +96,54 @@ it("folds sub-bullets and subtasks together from the progress row", async () => 
 	expect(nestedRows(host)).toBe(3);
 });
 
-// SPEC 0060: cards and subtask rows are draggable, so each shows a grip.
-it("gives the card and each subtask row a drag handle, except on read-only cards", async () => {
+// SPEC 0062: with a mouse, cards and subtask rows drag only from their grips.
+it("drags the card and each subtask row only from its grip, except on read-only cards", async () => {
 	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n    - [ ] Call hall");
-	expect(host.querySelectorAll(".task-line-drag-handle")).toHaveLength(3);
+	const draggable = Array.from(host.querySelectorAll("[draggable='true']"));
+	expect(draggable).toHaveLength(3);
+	expect(draggable.every((el) => el.classList.contains("task-line-drag-handle"))).toBe(true);
+	expect(host.querySelector(".task")?.getAttribute("draggable")).toBe("false");
 	component?.$destroy();
 	const readonlyHost = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
-	expect(readonlyHost.querySelector(".task-line-drag-handle")).toBeNull();
+	expect(readonlyHost.querySelector(".task-line-drag-handle, [draggable='true']")).toBeNull();
+});
+
+it("drags every selected card from a selected card's grip, and one subtask from its grip", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue", { props: {
+		isSelectionMode: true, isSelected: true, selectedTaskIds: ["a", "b"], displayColumn: "todo",
+	} });
+	const [cardGrip, rowGrip] = Array.from(host.querySelectorAll(".task-line-drag-handle"));
+	cardGrip!.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+	expect(get(isDraggingStore)).toMatchObject({ fromColumn: "todo", draggedTaskIds: ["a", "b"] });
+	cardGrip!.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+	expect(get(isDraggingStore)).toBeNull();
+
+	rowGrip!.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+	expect(get(subtaskDraggingStore)).toMatchObject({ draggedRowIndex: 1 });
+	expect(get(isDraggingStore)).toBeNull();
+	rowGrip!.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+});
+
+it("opens the editor on a click but not when the mouseup ends a text selection", async () => {
+	const host = await mount("- [ ] Plan launch");
+	const preview = host.querySelector<HTMLElement>(".content-preview")!;
+	preview.append("Plan launch");
+	const range = document.createRange();
+	range.setStart(preview.firstChild!, 0);
+	range.setEnd(preview.firstChild!, 4);
+	document.getSelection()!.removeAllRanges();
+	document.getSelection()!.addRange(range);
+	// Past the 28px marker zone that counts as a control.
+	preview.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: 100 }));
+	await tick();
+	expect(host.querySelector("textarea")).toBeNull();
+
+	document.getSelection()!.removeAllRanges();
+	preview.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: 100 }));
+	await tick();
+	expect(host.querySelector("textarea")).not.toBeNull();
+	// An editing card keeps its grip's space but can't be dragged.
+	expect(host.querySelector(".task-line-drag-handle")?.getAttribute("draggable")).toBe("false");
 });
 
 // SPEC 0061 #222: with nested tasks as their own cards, the parent doesn't repeat them.

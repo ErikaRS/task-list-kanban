@@ -18,6 +18,7 @@
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import Icon from "./icon.svelte";
 	import { subtaskDraggingStore } from "../dnd/store";
+	import { dragsFromWholeRow, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 
 	export let app: App;
 	export let task: Task;
@@ -36,6 +37,10 @@
 	let draftContent = "";
 
 	let isDragging = false;
+	let rowEl: HTMLDivElement | undefined;
+	// SPEC 0062: with a mouse only the grip drags (see task.svelte).
+	const wholeRowDrag = dragsFromWholeRow(Platform.isMobile);
+	$: dragEnabled = !editTarget && !readonly;
 	let isDraggedOver = false;
 	let dropBefore = false;
 	let dropAfter = false;
@@ -96,6 +101,10 @@
 
 	function handleFocus(e?: Event) {
 		if (eventHasInteractiveTarget(e)) {
+			return;
+		}
+		// A mouseup that finishes selecting the row's text leaves it for copying.
+		if (e?.type === "mouseup" && hasTextSelectionWithin(rowEl)) {
 			return;
 		}
 
@@ -285,12 +294,20 @@
 		}).open();
 	}
 
+	// The row root only starts drags when the whole row is the drag source. On
+	// desktop, drags of selected text or links pass through to the card, which
+	// ignores them too.
+	function handleRowDragStart(e: DragEvent) {
+		if (wholeRowDrag) handleDragStart(e);
+	}
+
 	function handleDragStart(e: DragEvent) {
 		e.stopPropagation();
 		if (editTarget || readonly) {
 			e.preventDefault();
 			return;
 		}
+		setRowDragImage(e, rowEl);
 		isDragging = true;
 		subtaskDraggingStore.set({
 			taskId: task.id,
@@ -325,8 +342,11 @@
 		const mouseX = e.clientX - rect.left;
 		const hoveredRowDepth = depth;
 		const maxDepth = dropBefore ? hoveredRowDepth : hoveredRowDepth + 1;
-		// Base padding (20px) + indentation steps (26px each)
-		dragIndicatorDepth = Math.min(maxDepth, Math.max(1, Math.floor((mouseX - 20) / 26)));
+		// Depth steps are 26px from the left padding, which is wider when the
+		// card shows drag grips (SPEC 0062); measure it from this row's marker.
+		const marker = rowEl?.querySelector(":scope > .task-line-row > .task-line-marker");
+		const markerLeft = marker ? marker.getBoundingClientRect().left - rect.left - depth * 26 : 16;
+		dragIndicatorDepth = Math.min(maxDepth, Math.max(1, Math.floor((mouseX - markerLeft - 4) / 26)));
 	}
 
 	function handleDragLeave(e: DragEvent) {
@@ -371,14 +391,16 @@
 	class:drop-before={isDraggedOver && dropBefore}
 	class:drop-after={isDraggedOver && dropAfter}
 	style:--drag-indicator-depth={dragIndicatorDepth}
-	draggable={!editTarget && !readonly}
-	on:dragstart={handleDragStart}
+	bind:this={rowEl}
+	draggable={wholeRowDrag && dragEnabled}
+	on:dragstart={handleRowDragStart}
 	on:dragend={handleDragEnd}
 	on:dragover={handleDragOver}
 	on:dragleave={handleDragLeave}
 	on:drop={handleDrop}
 >
-	<TaskLineRow {depth} hasActions={true} dragHandle={!editTarget && !readonly}>
+	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
+		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
 			{#if !editTarget && node.kind === "task" && taskActions}
 				<TaskSourceStatusButton

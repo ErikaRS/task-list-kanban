@@ -22,7 +22,7 @@
 	import { toDisplayProperties, stripDisplayedPropertiesFromContent } from "../../parsing/properties/display";
 	import { renderTaskMarkdownSource } from "./task_markdown";
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
-	import { canStartTaskDrag } from "./task_drag";
+	import { canStartTaskDrag, dragsFromWholeRow, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -80,6 +80,11 @@
 	let isEditing = false;
 	let isMobileEditing = false;
 	let isDragging = false;
+	let cardEl: HTMLDivElement | undefined;
+	// SPEC 0062: with a mouse only the grip drags; mobile keeps whole-card drag
+	// until the touch-drag controller lands.
+	const wholeCardDrag = dragsFromWholeRow(Platform.isMobile);
+	$: dragEnabled = !readonly && canStartTaskDrag({ isEditing, isMobileEditing });
 	// SPEC 0059: the chevron folds everything nested under the card, on any
 	// card with nested content.
 	let folded = false;
@@ -112,10 +117,18 @@
 		}
 	}
 
+	// The card root only starts drags when the whole card is the drag source.
+	// On desktop it still sees drags of selected text or links bubble up.
+	function handleCardDragStart(e: DragEvent) {
+		if (wholeCardDrag) handleDragStart(e);
+	}
+
 	function handleDragStart(e: DragEvent) {
 		// Selected text in an editor can emit a native drag event which bubbles
 		// to this card. Do not interpret it as a task move.
 		if (!canStartTaskDrag({ isEditing, isMobileEditing })) return;
+		// The grip's own dragstart must not reach the card root's handler too.
+		e.stopPropagation();
 
 		isDragging = true;
 
@@ -138,7 +151,9 @@
 		}
 
 		// Create a custom drag image for multi-task drag
-		if (taskIds.length > 1 && e.dataTransfer) {
+		if (taskIds.length === 1) {
+			setRowDragImage(e, cardEl);
+		} else if (e.dataTransfer) {
 			const ghost = document.body.createDiv();
 			ghost.textContent = `Moving ${taskIds.length} tasks`;
 			ghost.setCssStyles({
@@ -222,6 +237,10 @@
 
 	function handleFocus(e?: Event) {
 		if (eventHasInteractiveTarget(e)) {
+			return;
+		}
+		// A mouseup that finishes selecting card text leaves it for copying.
+		if (e?.type === "mouseup" && hasTextSelectionWithin(cardEl)) {
 			return;
 		}
 
@@ -519,13 +538,16 @@
 		class:is-selection-mode={isSelectionMode}
 		class:dense
 		class:is-readonly={readonly}
+		class:has-drag-handle={!readonly}
+		class:grip-fine-pointer-only={Platform.isMobile}
+		bind:this={cardEl}
 		role={readonly ? "link" : "group"}
 		tabindex={readonly ? 0 : undefined}
-		draggable={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}
+		draggable={wholeCardDrag && dragEnabled}
 		style:--task-accent-color={accentColor}
 		style:--subtask-fade-hold="{FADE_HOLD_MS}ms"
 		style:--subtask-fade-duration="{FADE_OUT_MS}ms"
-		on:dragstart={handleDragStart}
+		on:dragstart={handleCardDragStart}
 		on:dragend={handleDragEnd}
 		on:click={(e) => { if (readonly) onOpenCard(e); }}
 		on:keydown={(e) => {
@@ -537,7 +559,8 @@
 >
 	<!-- Task row -->
 	<TaskLineRow variant="card" hasActions={!readonly}
-		dragHandle={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}>
+		dragHandle={!readonly} {dragEnabled}
+		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
 			{#if readonly}
 				<span class="static-status-marker" class:usesStatusMarker={displayStatusIsCustom}>
@@ -802,12 +825,22 @@
 		--task-content-line-height: 1.5rem;
 		--task-footer-line-height: 1.15;
 		--task-footer-block-padding: 2px;
+		// SPEC 0062: the color strip and the drag grip's clearance, shared with
+		// TaskLineRow so the grip can't drift back over the strip. The grip's hit
+		// area is gap + icon + gap; rows without a grip keep a plain 8px gap.
+		--task-strip-width: 8px;
+		--task-grip-gap-before: 6px;
+		--task-grip-icon-size: 16px;
+		--task-grip-gap-after: 4px;
+		--task-grip-hit-width: calc(
+			var(--task-grip-gap-before) + var(--task-grip-icon-size) + var(--task-grip-gap-after)
+		);
+		--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
 		position: relative;
 		overflow: hidden;
 		background: var(--background-primary);
 		border-radius: var(--radius-s);
 		border: var(--border-width) solid var(--background-modifier-border);
-		cursor: grab;
 		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 		transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 
@@ -815,8 +848,20 @@
 			content: "";
 			position: absolute;
 			inset: 0 auto 0 0;
-			width: 8px;
+			width: var(--task-strip-width);
 			background: var(--task-accent);
+		}
+
+		&.has-drag-handle {
+			--task-line-base-padding-left: calc(var(--task-strip-width) + var(--task-grip-hit-width));
+		}
+
+		// Phones have no grip (SPEC 0062); a tablet with a trackpad keeps it.
+		@media not all and (any-pointer: fine) {
+			&.has-drag-handle.grip-fine-pointer-only {
+				--task-grip-display: none;
+				--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
+			}
 		}
 
 		&:hover {
@@ -923,7 +968,7 @@
 		.task-footer {
 			border-top: var(--border-width) solid
 				var(--background-modifier-border);
-			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) calc(var(--size-4-2) + 8px);
+			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) var(--task-line-base-padding-left);
 			font-size: var(--font-ui-smaller);
 			line-height: var(--task-footer-line-height);
 			display: flex;
@@ -990,7 +1035,7 @@
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--size-2-1);
-			padding: 0 var(--size-4-2) var(--size-4-2) calc(var(--size-4-2) + 8px);
+			padding: 0 var(--size-4-2) var(--size-4-2) var(--task-line-base-padding-left);
 			margin-top: calc(-1 * var(--size-2-2));
 
 			span {
@@ -1022,7 +1067,7 @@
 		}
 
 		.task-properties-debug {
-			padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) calc(var(--size-4-2) + 8px);
+			padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) var(--task-line-base-padding-left);
 			border-top: var(--border-width) solid var(--background-modifier-border);
 			background-color: var(--background-secondary-alt);
 			font-size: var(--font-ui-smaller);
@@ -1037,7 +1082,7 @@
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--size-2-2);
-			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) calc(var(--size-4-2) + 8px);
+			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) var(--task-line-base-padding-left);
 			border-top: var(--border-width) solid var(--background-modifier-border);
 			font-size: var(--font-ui-smaller);
 			line-height: var(--task-footer-line-height);
@@ -1241,7 +1286,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--size-2-1);
-		padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) calc(var(--size-4-2) + 4px);
+		padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) calc(var(--task-line-base-padding-left) - 4px);
 	}
 
 	// Kept mounted so the single date editor can open in place.

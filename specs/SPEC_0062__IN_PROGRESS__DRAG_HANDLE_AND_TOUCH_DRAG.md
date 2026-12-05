@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (spec drafted; implementation not started)
+Status: IN_PROGRESS (Phase 1 implemented; Phase 1 manual checks and Phase 2 open)
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -222,17 +222,17 @@ Both phases ship in the same release, so the notes describe one change.
 **Goal:** With a mouse, cards and subtask rows drag only from a larger grip that
 sits clear of the color strip. Touch behavior is unchanged until Phase 2.
 
-1. [ ] Move `draggable` and the `dragstart` handlers from the card and row roots
+1. ✅ Move `draggable` and the `dragstart` handlers from the card and row roots
    to the grip in `TaskLineRow`. Set the whole card or row as the drag image.
    Keep multi-select dragging and the editing guard. Under
    `Platform.isMobile`, keep today's whole-card native drag until Phase 2
    replaces it.
-2. [ ] Lay the grip out in the row's left padding, with shared CSS variables
+2. ✅ Lay the grip out in the row's left padding, with shared CSS variables
    for the strip width and the gaps, per the clearance diagram. Draw it faintly
    at rest and fully on hover. Move `cursor: grab` from the card to the grip.
-3. [ ] Skip opening the editor on a mouseup that ends a text selection inside
+3. ✅ Skip opening the editor on a mouseup that ends a text selection inside
    the card.
-4. [ ] Update the component tests (`task_folding.tests.ts` and neighbors):
+4. ✅ Update the component tests (`task_folding.tests.ts` and neighbors):
    - the card root and subtask row aren't draggable, and their grips are;
    - `dragstart` on the grip records the dragged IDs, including selected
      cards;
@@ -245,6 +245,22 @@ sits clear of the color strip. Touch behavior is unchanged until Phase 2.
 
 **Deliverable:** On desktop, dragging works only from the grip, which is easy
 to hit and clear of the color strip.
+
+**Implementation notes:**
+
+- The grip stays inside the marker box, absolutely positioned to its left,
+  with its width set to the hit area (gap + icon + gap). Because the card's
+  left padding is now strip + hit width, the hit area starts exactly at the
+  strip's inner edge at depth 0 and moves with each subtask's indentation.
+- The card owns the shared variables (`--task-strip-width`,
+  `--task-grip-gap-before`, `--task-grip-icon-size`, `--task-grip-gap-after`,
+  `--task-line-base-padding-left`), so the tag, property, footer, and card
+  action rows and the subtask drop indicator move with the marker.
+- The phone rule from Phase 2 (no grip without a fine pointer) already ships
+  here as CSS, so phone List cards keep today's width at this checkpoint.
+- The card and row roots keep their `dragstart` listeners, but only act on
+  them when the whole row is the drag source (mobile, until Phase 2). On
+  desktop they ignore drags of selected text or links that bubble up.
 
 **Implemented by:**
 
