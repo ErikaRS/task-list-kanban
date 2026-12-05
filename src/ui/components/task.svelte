@@ -445,7 +445,7 @@
 
 	$: ({ closed: completedSubtasksCount, total: totalSubtasksCount, percentage: completionPercentage } = task.subtaskProgress);
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
-	$: canFold = !readonly && task.sourceChildren.length > 0;
+	$: canFold = !readonly && task.previewSourceChildren.length > 0;
 
 	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
 	let hideCompleted = false;
@@ -480,9 +480,9 @@
 	onDestroy(() => fadeTimers.forEach(clearTimeout));
 
 	$: renderedChildren = hidingCompleted
-		? filterCompletedSourceNodes(task.sourceChildren,
+		? filterCompletedSourceNodes(task.previewSourceChildren,
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
-		: task.sourceChildren;
+		: task.previewSourceChildren;
 </script>
 
 {#snippet cardActions()}
@@ -678,7 +678,7 @@
 	</TaskLineRow>
 
 	{#if !folded}
-		{#if task.sourceChildren.length > 0}
+		{#if renderedChildren.length > 0}
 			<TaskSourceRows
 				{app}
 				{task}

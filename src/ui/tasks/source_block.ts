@@ -94,6 +94,19 @@ export function filterCompletedSourceNodes(
 	});
 }
 
+/**
+ * The source tree to preview inside a card when nested tasks are their own
+ * cards (SPEC 0061). A nested task that gets a card of its own (visible or
+ * archived) is dropped with its whole subtree, so it is not shown twice. Raw
+ * and ignored-status rows have no card and stay. Kept nodes are copies with
+ * unchanged row indexes, as in `filterCompletedSourceNodes`.
+ */
+export function withoutSeparateCardNodes(nodes: SourceBlockNode[]): SourceBlockNode[] {
+	return nodes.flatMap((node) => node.kind === "task" && node.taskVisibility !== "ignored"
+		? []
+		: [{ ...node, sourceChildren: withoutSeparateCardNodes(node.sourceChildren) }]);
+}
+
 export function flattenSourceBlockNodes(nodes: SourceBlockNode[]): SourceBlockNode[] {
 	return nodes.flatMap((node) => [
 		node,

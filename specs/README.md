@@ -72,10 +72,11 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0057 — Embedded Boards (Read-Only)](complete/SPEC_0057__COMPLETE__EMBEDDED_BOARDS.md) — Owner confirmed all manual acceptance checks on 2026-11-29; Phase 2 superseded. Refs [#207](https://github.com/ErikaRS/task-list-kanban/issues/207).
 - [0059 — Subtask Folding: Sub-bullets and Completed Subtasks](complete/SPEC_0059__COMPLETE__SUBTASK_FOLDING.md) — Owner confirmed all manual acceptance checks on 2026-11-28; Refs [#215](https://github.com/ErikaRS/task-list-kanban/issues/215), [#216](https://github.com/ErikaRS/task-list-kanban/issues/216).
 - [0060 — Card Actions](complete/SPEC_0060__COMPLETE__CARD_ACTIONS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
+- [0061 — Hide Card-Owning Nested Tasks From Parent Cards](complete/SPEC_0061__COMPLETE__HIDE_NESTED_CARD_TASKS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
 
 ## Numbering and maintenance
 
-- Numbers are global across active and completed specs. The next unused number is **0061**. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across active and completed specs. The next unused number is **0062**. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.
