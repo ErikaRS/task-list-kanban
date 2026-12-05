@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phase 1 implemented; Phase 1 manual checks and Phase 2 open)
+Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 in progress)
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -217,7 +217,7 @@ Both phases ship in the same release, so the notes describe one change.
 
 ## Implementation Plan
 
-### Phase 1: Mouse drags only from the handle
+### Phase 1: Mouse drags only from the handle ✅ COMPLETE
 
 **Goal:** With a mouse, cards and subtask rows drag only from a larger grip that
 sits clear of the color strip. Touch behavior is unchanged until Phase 2.
@@ -238,7 +238,7 @@ sits clear of the color strip. Touch behavior is unchanged until Phase 2.
      cards;
    - a read-only or editing card has no draggable grip;
    - a mouseup after selecting text doesn't open the editor.
-5. [ ] Manually check desktop, in Table and List: moving between columns and
+5. ✅ Manually check desktop, in Table and List: moving between columns and
    lanes, manual-order reordering, multi-select drag, subtask reordering, text
    selection, and the gap between the strip and the grip at every subtask
    depth.
