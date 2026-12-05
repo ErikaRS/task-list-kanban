@@ -115,7 +115,7 @@ Table cards using an action row and an on-demand date row.
 
 **Deliverable:** Consistent card actions in Table and List.
 
-**Implemented by:** branch `feat/card-icon-actions` (link the PR once opened)
+**Implemented by:** [#231](https://github.com/ErikaRS/task-list-kanban/pull/231)
 
 ### Phase 2: Always-visible toolbar and left drag handles ✅ COMPLETE
 
@@ -133,7 +133,7 @@ a grip on hover.
 **Deliverable:** Always-visible list actions and hover grips on cards and
 subtasks.
 
-**Implemented by:** branch `feat/card-icon-actions` (link the PR once opened)
+**Implemented by:** [#231](https://github.com/ErikaRS/task-list-kanban/pull/231)
 
 ### Manual acceptance checks
 
