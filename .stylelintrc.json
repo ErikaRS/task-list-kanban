@@ -1,3 +1,13 @@
 {
-	"extends": ["stylelint-config-obsidianmd"]
+	"extends": ["stylelint-config-obsidianmd"],
+	"rules": {
+		"plugin/no-unsupported-browser-features": [
+			true,
+			{
+				"severity": "warning",
+				"browsers": ["electron >= 39"],
+				"ignore": ["css-nesting", "css-cascade-layers"]
+			}
+		]
+	}
 }
