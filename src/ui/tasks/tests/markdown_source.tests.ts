@@ -13,6 +13,11 @@ describe("Markdown item source", () => {
 		expect(note.children).toEqual([]);
 	});
 
+	it("preserves checkbox-like text in a non-list Markdown block", () => {
+		const item = parseMarkdownSource("- [ ] Parent\n\n  [ ] Literal\n  continuation")[0]!;
+		expect(markdownBody(item.children[0]!)).toBe("[ ] Literal\ncontinuation");
+	});
+
 	it.each([
 		["  - Note", "- [ ] Note", "  - [ ] Note"],
 		["  - [/] Task", "- Note", "  - Note"],
