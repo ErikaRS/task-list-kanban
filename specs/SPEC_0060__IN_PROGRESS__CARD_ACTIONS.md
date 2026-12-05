@@ -22,15 +22,16 @@ content, because a card has more vertical room than horizontal room.
 
 It supersedes the "+ Date" and "+ Subtask" placement in SPEC 0025 (subtask
 button at the bottom of the card), SPEC 0055 (dense list toolbar contents and
-the Table card mockup), and SPEC 0059 rule 2 (folding hides "+ Subtask").
+the Table card mockup, and its hover-only toolbar), SPEC 0059 rule 2 (folding
+hides "+ Subtask"), and the manual-order drag handle position from SPEC 0020.
 
 ## User Requirements
 
 1. Edit task dates and Add subtask are icon buttons that look the same in Table
    and List, with the same accessible names and tooltips.
 2. List cards show both buttons on the task line, before go to file and the task
-   menu, with the toolbar's existing hover/focus visibility (desktop) and
-   always-visible behavior (mobile).
+   menu. The toolbar is always visible: it takes the space either way, and
+   hiding it left a gap that looked like broken spacing.
 3. Table cards show both buttons in an action row where "+ Subtask" used to be,
    below the task content and nested rows. The action row is not on the task
    line.
@@ -41,16 +42,20 @@ the Table card mockup), and SPEC 0059 rule 2 (folding hides "+ Subtask").
 6. Each button appears only when it applies: Edit task dates when the property
    schema can write dates, Add subtask when nested tasks are treated as
    subtasks. A Table card with neither has no action row.
-
-**Embedded board impact:** both buttons and the action row render only when
-`taskActions` is defined, so read-only embedded boards (SPEC 0057) show neither.
+7. Cards and subtask rows show a drag handle (grip) just left of their checkbox
+   while the row is hovered, because both can be dragged. A row shows it only
+   when it can be dragged: not on read-only cards or while it is being edited.
+   The grip no longer sits in the card's action slot in manual order.
+**Embedded board impact:** both buttons, the action row, and the drag handles
+render only when `taskActions` is defined, so read-only embedded boards
+(SPEC 0057) show none of them.
 
 ## High-Level Design
 
 ```text
 Table card                            Dense list card
 ┌───────────────────────────┐         ○ Task text          [📅+] [☰+] [↗] [⋯]
-│ ○ Task text        ⠿  [⋯] │         ○ Other task  📅 Nov 24  [📅+] [☰+] [↗] [⋯]
+│⠿○ Task text      📌  [⋯] │  ← grip on hover; pin in manual order         ○ Other task  📅 Nov 24  [📅+] [☰+] [↗] [⋯]
 │   nested rows…            │           (date chips: second line only if set)
 │ [📅+] [☰+]                │
 ├───────────────────────────┤
@@ -69,6 +74,11 @@ Table card                            Dense list card
   persistent editor instance.
 - The date row stays mounted and is hidden with `.is-empty` when there are no
   dates and the editor is closed, so the editor can open in place.
+
+- `TaskLineRow.svelte` takes a `dragHandle` flag and draws the grip in the
+  row's left padding, positioned against the marker so it follows subtask
+  indentation. `.task-line-row:hover` reveals only the hovered row's grip, not
+  its parent's or children's.
 
 ## Detailed Behavior
 
@@ -107,13 +117,33 @@ Table cards using an action row and an on-demand date row.
 
 **Implemented by:** branch `feat/card-icon-actions` (link the PR once opened)
 
+### Phase 2: Always-visible toolbar and left drag handles ✅ COMPLETE
+
+**Goal:** List toolbars stop leaving hover gaps, and every draggable row shows
+a grip on hover.
+
+1. ✅ Remove the list toolbar's hover/focus visibility rule and the
+   `dense-toolbar-visible` state.
+2. ✅ Add the `dragHandle` flag to `TaskLineRow`; pass it from cards and
+   subtask rows; remove the action-slot grip and `showDragHandle`.
+3. ✅ Test (`task_folding.tests.ts`): a card and each subtask row get a grip;
+   a read-only card gets none.
+4. ✅ Update the README.
+
+**Deliverable:** Always-visible list actions and hover grips on cards and
+subtasks.
+
+**Implemented by:** branch `feat/card-icon-actions` (link the PR once opened)
+
 ### Manual acceptance checks
 
 - ☐ Table card with no dates: action row shows both icons; no date row; Edit
   task dates opens the editor below and Done closes it.
 - ☐ Table card with dates: date chips show in their own row.
-- ☐ List card on desktop: icons appear on hover and keyboard focus; on mobile
-  they are always visible.
+- ☐ List card: toolbar icons are always visible, with no gap on the right.
+- ☐ Hovering a card or subtask row shows its grip left of the checkbox, only
+  for that row; dragging still moves cards and reorders subtasks. The grip does
+  not overlap the column accent strip.
 - ☐ Folded card (both layouts): Add subtask unfolds it and adds a row.
 - ☐ Schema set to None and nested-as-subtasks off: no action row on Table
   cards, no extra toolbar buttons in List.

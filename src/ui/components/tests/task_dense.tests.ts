@@ -72,7 +72,6 @@ it("puts date, subtask, and file actions on the task line and opens the date edi
 	await tick();
 	expect(host.querySelector(".task-date-fields.edit-mode")).not.toBeNull();
 	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
-	expect(host.querySelector(".task")?.classList.contains("dense-toolbar-visible")).toBe(true);
 });
 
 // #225: Table cards put the same date and subtask actions on their own row,

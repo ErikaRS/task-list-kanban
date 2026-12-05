@@ -57,13 +57,12 @@
 	// Manual ordering (SPEC 0020 Phase 4).
 	export let isManualOrder: boolean = false;
 	export let isPinned: boolean = false;
-	export let showDragHandle: boolean = false;
 	export let onUnpin: () => void = () => {};
 	export let treatNestedTasksAsSubtasks: boolean = false;
 	/**
 	 * Dense list card (SPEC 0055): one line with the card actions, go to file
-	 * and menu as a toolbar, revealed on hover/focus on desktop and always on
-	 * mobile. Table cards put the card actions on their own row instead.
+	 * and menu as an always-visible toolbar (SPEC 0060). Table cards put the
+	 * card actions on their own row instead.
 	 */
 	export let dense = false;
 	const toolbarAlwaysVisible = Platform.isMobile;
@@ -520,7 +519,6 @@
 		class:is-selected={isSelectionMode && isSelected}
 		class:is-selection-mode={isSelectionMode}
 		class:dense
-		class:dense-toolbar-visible={dense && (toolbarAlwaysVisible || isEditingDates)}
 		class:is-readonly={readonly}
 		role={readonly ? "link" : "group"}
 		tabindex={readonly ? 0 : undefined}
@@ -539,7 +537,8 @@
 		}}
 >
 	<!-- Task row -->
-	<TaskLineRow variant="card" hasActions={!readonly}>
+	<TaskLineRow variant="card" hasActions={!readonly}
+		dragHandle={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}>
 		<svelte:fragment slot="marker">
 			{#if readonly}
 				<span class="static-status-marker" class:usesStatusMarker={displayStatusIsCustom}>
@@ -655,11 +654,6 @@
 				>
 					<Icon name="lucide-pin" size={16} opacity={0.9} />
 				</button>
-			{/if}
-			{#if isManualOrder && showDragHandle}
-				<span class="drag-handle" title="Drag to reorder" aria-hidden="true">
-					<Icon name="lucide-grip-vertical" size={16} opacity={0.5} />
-				</span>
 			{/if}
 			{#if dense}
 				<div class="dense-toolbar">
@@ -925,15 +919,6 @@
 				color: var(--text-normal);
 			}
 
-		}
-
-		.drag-handle {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 22px;
-			height: 22px;
-			cursor: grab;
 		}
 
 		.task-footer {
@@ -1278,7 +1263,6 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--size-2-1);
-		transition: opacity 0.12s ease;
 	}
 
 	.card-action {
@@ -1306,11 +1290,5 @@
 			outline: 2px solid var(--background-modifier-border-focus);
 			outline-offset: 1px;
 		}
-	}
-
-	// Desktop reveals the toolbar on hover or keyboard focus. Opacity, not
-	// visibility, so the controls stay in the tab order.
-	.task.dense:not(.dense-toolbar-visible):not(:hover):not(:focus-within) .dense-toolbar {
-		opacity: 0;
 	}
 </style>

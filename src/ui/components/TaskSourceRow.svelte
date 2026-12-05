@@ -378,7 +378,7 @@
 	on:dragleave={handleDragLeave}
 	on:drop={handleDrop}
 >
-	<TaskLineRow {depth} hasActions={true}>
+	<TaskLineRow {depth} hasActions={true} dragHandle={!editTarget && !readonly}>
 		<svelte:fragment slot="marker">
 			{#if !editTarget && node.kind === "task" && taskActions}
 				<TaskSourceStatusButton
