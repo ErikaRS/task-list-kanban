@@ -1,12 +1,12 @@
 # Specification index
 
-Reviewed: 2026-11-29
+Reviewed: 2026-12-05
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-- [0060 — Card Actions](SPEC_0060__IN_PROGRESS__CARD_ACTIONS.md) — Implemented; manual acceptance checks open. Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
+None.
 
 ## Completed and historical specs
 
@@ -71,6 +71,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0054 — Today's daily note as a new task destination](complete/SPEC_0054__COMPLETE__TODAYS_DAILY_NOTE_DESTINATION.md) — Owner confirmed all remaining manual checks, including Templater, midnight rollover, and mobile/Add card, complete on 2026-11-01; Refs [#208](https://github.com/ErikaRS/task-list-kanban/issues/208).
 - [0057 — Embedded Boards (Read-Only)](complete/SPEC_0057__COMPLETE__EMBEDDED_BOARDS.md) — Owner confirmed all manual acceptance checks on 2026-11-29; Phase 2 superseded. Refs [#207](https://github.com/ErikaRS/task-list-kanban/issues/207).
 - [0059 — Subtask Folding: Sub-bullets and Completed Subtasks](complete/SPEC_0059__COMPLETE__SUBTASK_FOLDING.md) — Owner confirmed all manual acceptance checks on 2026-11-28; Refs [#215](https://github.com/ErikaRS/task-list-kanban/issues/215), [#216](https://github.com/ErikaRS/task-list-kanban/issues/216).
+- [0060 — Card Actions](complete/SPEC_0060__COMPLETE__CARD_ACTIONS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
 
 ## Numbering and maintenance
 

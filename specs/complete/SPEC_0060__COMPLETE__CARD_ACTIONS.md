@@ -1,6 +1,6 @@
 # SPEC 0060 — Card Actions
 
-Status: IN_PROGRESS (implemented; manual acceptance checks open)
+Status: COMPLETE
 
 Implemented: 2026-12
 
@@ -135,17 +135,19 @@ subtasks.
 
 **Implemented by:** [#231](https://github.com/ErikaRS/task-list-kanban/pull/231)
 
-### Manual acceptance checks
+### Manual acceptance checks ✅ COMPLETE
 
-- ☐ Table card with no dates: action row shows both icons; no date row; Edit
+Confirmed by the owner in Obsidian on 2026-12-05.
+
+- ✅ Table card with no dates: action row shows both icons; no date row; Edit
   task dates opens the editor below and Done closes it.
-- ☐ Table card with dates: date chips show in their own row.
-- ☐ List card: toolbar icons are always visible, with no gap on the right.
-- ☐ Hovering a card or subtask row shows its grip left of the checkbox, only
+- ✅ Table card with dates: date chips show in their own row.
+- ✅ List card: toolbar icons are always visible, with no gap on the right.
+- ✅ Hovering a card or subtask row shows its grip left of the checkbox, only
   for that row; dragging still moves cards and reorders subtasks. The grip does
   not overlap the column accent strip.
-- ☐ Folded card (both layouts): Add subtask unfolds it and adds a row.
-- ☐ Schema set to None and nested-as-subtasks off: no action row on Table
+- ✅ Folded card (both layouts): Add subtask unfolds it and adds a row.
+- ✅ Schema set to None and nested-as-subtasks off: no action row on Table
   cards, no extra toolbar buttons in List.
-- ☐ Embedded board: no action row or toolbar buttons.
-- ☐ Light and dark themes: icons and hover states are legible.
+- ✅ Embedded board: no action row or toolbar buttons.
+- ✅ Light and dark themes: icons and hover states are legible.
