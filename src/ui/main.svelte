@@ -1220,7 +1220,11 @@
 				$todayStore,
 			);
 			const assignGroupId = createGroupAssigner(groupBuckets, groupSource, $settingsStore.excludedTags ?? [], $todayStore);
-			taskActions.pruneManualOrder(collectPresentManualOrderKeys($tasksStore, assignGroupId));
+			taskActions.pruneManualOrder(collectPresentManualOrderKeys(
+				$tasksStore,
+				assignGroupId,
+				groupBuckets.map((bucket) => bucket.id),
+			));
 		}, 500);
 	}
 

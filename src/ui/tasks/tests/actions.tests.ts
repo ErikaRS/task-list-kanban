@@ -8,6 +8,7 @@ import { TasksPluginSchema } from "../../../parsing/properties/tasks_schema";
 import { createColumnData, type ColumnDefinition, type ColumnTag } from "../../columns/columns";
 import { createTaskActions, type TaskActions } from "../actions";
 import type { DailyNoteSource } from "../daily_note";
+import { collectPresentManualOrderKeys, manualOrderKey, type ManualOrderStore } from "../manual_order";
 import { updateMapsFromFile, type Metadata } from "../tasks";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
@@ -16,6 +17,7 @@ import {
 	type Task,
 } from "../task";
 import { createTaskLine } from "../task_creation";
+import { createGroupAssigner, DEFAULT_GROUP_BUCKET_ID, deriveGroupBuckets, type GroupSource } from "../task_grouping";
 import { createNameModeColumns, createPriorityModeColumns, parseTask } from "./task_test_helpers";
 
 import { TFile } from "obsidian";
@@ -45,6 +47,64 @@ vi.mock("../../components/file_picker_menu", () => ({
 }));
 
 describe("task actions", () => {
+	describe("manual-order cleanup", () => {
+		it("preserves ungrouped pins when a source edit refreshes tasks in a folder view", () => {
+			const path = "Projects/tasks.md";
+			const updatedContents = "- [ ] First ^first\n- [ ] Second ^second\n- [ ] New task";
+			const tasks = updatedContents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
+			const ungroupedPins = [manualOrderKey(path, "second"), manualOrderKey(path, "first")];
+			const { actions, getManualOrder } = setupActions(
+				updatedContents, PropertySchemaOption.None, undefined, undefined, { path }, [],
+				{ initialManualOrder: { [DEFAULT_GROUP_BUCKET_ID]: { uncategorised: ungroupedPins } } },
+			);
+
+			// The pending cleanup runs after the view has switched to folder grouping.
+			const groupSource = { kind: "folder" } as const;
+			const buckets = deriveGroupBuckets(tasks, groupSource);
+			const assignGroupId = createGroupAssigner(buckets, groupSource);
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+
+			expect(getManualOrder()[DEFAULT_GROUP_BUCKET_ID]?.uncategorised).toEqual(ungroupedPins);
+		});
+
+		it("removes deleted and moved cards from inactive groups", () => {
+			const path = "Projects/tasks.md";
+			const contents = "- [ ] Kept ^kept\n- [ ] Moved #column ^moved";
+			const tasks = contents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
+			const entries = ["kept", "deleted", "moved"].map((id) => manualOrderKey(path, id));
+			const { actions, getManualOrder } = setupActions(
+				contents, PropertySchemaOption.None, undefined, undefined, { path }, [],
+				{ initialManualOrder: { [DEFAULT_GROUP_BUCKET_ID]: { uncategorised: entries } } },
+			);
+
+			const groupSource = { kind: "folder" } as const;
+			const buckets = deriveGroupBuckets(tasks, groupSource);
+			const assignGroupId = createGroupAssigner(buckets, groupSource);
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+
+			expect(getManualOrder()).toEqual({
+				[DEFAULT_GROUP_BUCKET_ID]: { uncategorised: [manualOrderKey(path, "kept")] },
+			});
+		});
+
+		it("removes a pin when its card leaves an active lane without changing column", () => {
+			const path = "Projects/tasks.md";
+			const contents = "- [ ] Task @new ^moved";
+			const tasks = [parseTask(contents, { path })];
+			const { actions, getManualOrder } = setupActions(
+				contents, PropertySchemaOption.None, undefined, undefined, { path }, [],
+				{ initialManualOrder: { "text:@old": { uncategorised: [manualOrderKey(path, "moved")] } } },
+			);
+
+			const groupSource: GroupSource = { kind: "text", literals: ["@old", "@new"] };
+			const buckets = deriveGroupBuckets(tasks, groupSource);
+			const assignGroupId = createGroupAssigner(buckets, groupSource);
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+
+			expect(getManualOrder()).toEqual({});
+		});
+	});
+
 	describe("createTaskLine", () => {
 		it("adds both column placement tags and tag swimlane tags", () => {
 			expect(createTaskLine("Ship it", ["status/active"], ["Project-Alpha"])).toBe(
@@ -1651,9 +1711,12 @@ function setupActions(
 		keepColumnTagOnCompletion?: boolean;
 		getTaskInsertionSettings?: Parameters<typeof createTaskActions>[0]["getTaskInsertionSettings"];
 		prepareFileContentsForWrite?: Parameters<typeof createTaskActions>[0]["prepareFileContentsForWrite"];
+		initialManualOrder?: ManualOrderStore;
 	} = {},
 ) {
 	let fileContents = initialContents;
+	let manualOrder = options.initialManualOrder ?? {};
+	const getManualOrder = () => manualOrder;
 	const placementTags = createColumnData(columnDefinitions).columnPlacementTagTable;
 	const actions = createTaskActions({
 		tasksByTaskId: tasksByTaskId as never,
@@ -1677,8 +1740,8 @@ function setupActions(
 		getStatusMarkerOrder: () => options.statusMarkerOrder ?? "",
 		getKeepColumnTagOnCompletion: () => options.keepColumnTagOnCompletion ?? false,
 		getCurrentDate: () => new Date(2026, 5, 15, 12),
-		getManualOrder: () => ({}),
-		setManualOrder: () => undefined,
+		getManualOrder,
+		setManualOrder: (next) => { manualOrder = next; },
 		getTaskInsertionSettings: options.getTaskInsertionSettings,
 		prepareFileContentsForWrite: options.prepareFileContentsForWrite,
 	});
@@ -1687,6 +1750,7 @@ function setupActions(
 		actions,
 		fileHandle,
 		contents: () => fileContents,
+		getManualOrder,
 	};
 }
 

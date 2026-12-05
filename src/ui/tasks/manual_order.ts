@@ -217,8 +217,15 @@ export function removeEntry(
 	return next.length === entries.length ? entries : next;
 }
 
+type PresentKeysByColumn = Record<string, Set<ManualOrderKey>>;
+
+export interface PresentManualOrderKeys {
+	byColumn: PresentKeysByColumn;
+	byGroupAndColumn: Record<string, PresentKeysByColumn>;
+}
+
 /**
- * Builds the present-key map used to prune stale manual-order entries.
+ * Indexes present pins by column and by cell in the active grouping.
  *
  * This intentionally uses the full task set, not the currently filtered/rendered
  * board matrix, so temporary content/tag/file filters cannot delete valid pins.
@@ -226,28 +233,31 @@ export function removeEntry(
 export function collectPresentManualOrderKeys<T extends ManualOrderPruneTask>(
 	tasks: T[],
 	assignGroupId: (task: T) => string | undefined,
-): Record<string, Record<string, Set<ManualOrderKey>>> {
-	const presentKeysByGroupAndColumn: Record<string, Record<string, Set<ManualOrderKey>>> = {};
+	activeGroupIds: string[],
+): PresentManualOrderKeys {
+	const byColumn: PresentKeysByColumn = {};
+	// A known empty lane must still be distinguishable from an inactive lane.
+	const byGroupAndColumn: PresentManualOrderKeys["byGroupAndColumn"] = Object.fromEntries(
+		activeGroupIds.map((id) => [id, {}]),
+	);
 	for (const task of tasks) {
 		if (!task.blockLink || task.column === "archived") {
-			continue;
-		}
-
-		const groupId = assignGroupId(task);
-		if (!groupId) {
 			continue;
 		}
 
 		const columnTag = task.done || task.column === "done"
 			? "done"
 			: task.column ?? "uncategorised";
-		const keysByColumn = presentKeysByGroupAndColumn[groupId] ?? {};
-		const keys = keysByColumn[columnTag] ?? new Set<ManualOrderKey>();
-		keys.add(manualOrderKey(task.path, task.blockLink));
-		keysByColumn[columnTag] = keys;
-		presentKeysByGroupAndColumn[groupId] = keysByColumn;
+		const key = manualOrderKey(task.path, task.blockLink);
+		(byColumn[columnTag] ??= new Set()).add(key);
+
+		const groupId = assignGroupId(task);
+		if (groupId !== undefined) {
+			const groupColumns = byGroupAndColumn[groupId] ??= {};
+			(groupColumns[columnTag] ??= new Set()).add(key);
+		}
 	}
-	return presentKeysByGroupAndColumn;
+	return { byColumn, byGroupAndColumn };
 }
 
 const BLOCK_LINK_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
