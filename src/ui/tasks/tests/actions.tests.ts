@@ -17,7 +17,7 @@ import {
 	type Task,
 } from "../task";
 import { createTaskLine } from "../task_creation";
-import { createGroupAssigner, DEFAULT_GROUP_BUCKET_ID, deriveGroupBuckets, type GroupSource } from "../task_grouping";
+import { DEFAULT_GROUP_BUCKET_ID } from "../task_grouping";
 import { createNameModeColumns, createPriorityModeColumns, parseTask } from "./task_test_helpers";
 
 import { TFile } from "obsidian";
@@ -48,60 +48,60 @@ vi.mock("../../components/file_picker_menu", () => ({
 
 describe("task actions", () => {
 	describe("manual-order cleanup", () => {
-		it("preserves ungrouped pins when a source edit refreshes tasks in a folder view", () => {
+		it("keeps pins saved by views with other groupings, even where lane ids are shared", () => {
 			const path = "Projects/tasks.md";
-			const updatedContents = "- [ ] First ^first\n- [ ] Second ^second\n- [ ] New task";
-			const tasks = updatedContents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
-			const ungroupedPins = [manualOrderKey(path, "second"), manualOrderKey(path, "first")];
+			const contents = "- [ ] First @a ^first\n- [ ] Second ^second\n- [ ] New task";
+			const tasks = contents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
+			// The ungrouped board, and a view grouped by [@c] whose "Unassigned" lane
+			// holds First. A view grouped by [@a, @b] shares the "text-unassigned" id
+			// but puts First in its @a lane, which used to get this pin deleted.
+			const initialManualOrder: ManualOrderStore = {
+				[DEFAULT_GROUP_BUCKET_ID]: { uncategorised: [manualOrderKey(path, "second"), manualOrderKey(path, "first")] },
+				"text-unassigned": { uncategorised: [manualOrderKey(path, "first"), manualOrderKey(path, "second")] },
+			};
 			const { actions, getManualOrder } = setupActions(
-				updatedContents, PropertySchemaOption.None, undefined, undefined, { path }, [],
-				{ initialManualOrder: { [DEFAULT_GROUP_BUCKET_ID]: { uncategorised: ungroupedPins } } },
+				contents, PropertySchemaOption.None, undefined, undefined, { path }, [],
+				{ initialManualOrder },
 			);
 
-			// The pending cleanup runs after the view has switched to folder grouping.
-			const groupSource = { kind: "folder" } as const;
-			const buckets = deriveGroupBuckets(tasks, groupSource);
-			const assignGroupId = createGroupAssigner(buckets, groupSource);
-			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks));
 
-			expect(getManualOrder()[DEFAULT_GROUP_BUCKET_ID]?.uncategorised).toEqual(ungroupedPins);
+			expect(getManualOrder()).toEqual(initialManualOrder);
 		});
 
-		it("removes deleted and moved cards from inactive groups", () => {
+		it("removes deleted and moved cards from every group", () => {
 			const path = "Projects/tasks.md";
 			const contents = "- [ ] Kept ^kept\n- [ ] Moved #column ^moved";
 			const tasks = contents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
 			const entries = ["kept", "deleted", "moved"].map((id) => manualOrderKey(path, id));
 			const { actions, getManualOrder } = setupActions(
 				contents, PropertySchemaOption.None, undefined, undefined, { path }, [],
-				{ initialManualOrder: { [DEFAULT_GROUP_BUCKET_ID]: { uncategorised: entries } } },
+				{ initialManualOrder: { [DEFAULT_GROUP_BUCKET_ID]: { uncategorised: entries }, "folder:Projects": { uncategorised: entries } } },
 			);
 
-			const groupSource = { kind: "folder" } as const;
-			const buckets = deriveGroupBuckets(tasks, groupSource);
-			const assignGroupId = createGroupAssigner(buckets, groupSource);
-			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks));
 
 			expect(getManualOrder()).toEqual({
 				[DEFAULT_GROUP_BUCKET_ID]: { uncategorised: [manualOrderKey(path, "kept")] },
+				"folder:Projects": { uncategorised: [manualOrderKey(path, "kept")] },
 			});
 		});
 
-		it("removes a pin when its card leaves an active lane without changing column", () => {
+		it("keeps a pin when its card changes lane but not column", () => {
 			const path = "Projects/tasks.md";
 			const contents = "- [ ] Task @new ^moved";
 			const tasks = [parseTask(contents, { path })];
+			const initialManualOrder: ManualOrderStore = { "text:@old": { uncategorised: [manualOrderKey(path, "moved")] } };
 			const { actions, getManualOrder } = setupActions(
 				contents, PropertySchemaOption.None, undefined, undefined, { path }, [],
-				{ initialManualOrder: { "text:@old": { uncategorised: [manualOrderKey(path, "moved")] } } },
+				{ initialManualOrder },
 			);
 
-			const groupSource: GroupSource = { kind: "text", literals: ["@old", "@new"] };
-			const buckets = deriveGroupBuckets(tasks, groupSource);
-			const assignGroupId = createGroupAssigner(buckets, groupSource);
-			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks, assignGroupId, buckets.map((bucket) => bucket.id)));
+			actions.pruneManualOrder(collectPresentManualOrderKeys(tasks));
 
-			expect(getManualOrder()).toEqual({});
+			// Display ignores it while the card is elsewhere; if the card returns to
+			// the @old lane, it gets its old position back.
+			expect(getManualOrder()).toEqual(initialManualOrder);
 		});
 	});
 

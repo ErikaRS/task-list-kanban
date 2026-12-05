@@ -25,8 +25,6 @@
 	import { boardDisplayProps, presentBoard, resolveBoardFilter } from "./board/board_presentation";
 	import ViewEditor from "./view_editor.svelte";
 	import {
-		createGroupAssigner,
-		deriveGroupBuckets,
 		normalizeTagIncludeList,
 		type GroupSource,
 	} from "./tasks/task_grouping";
@@ -1191,7 +1189,9 @@
 	$: reorderEnabled = isManualOrder;
 
 	// Prune stale manual-order entries when the full task set changes (tasks
-	// deleted or moved out of a column). Display already ignores stale entries, so
+	// deleted, archived, or moved out of a column). Pins are checked by column
+	// only, never against the grouping on screen: other saved views' groupings
+	// can share group ids (SPEC 0021). Display already ignores stale entries, so
 	// this is purely persistence cleanup — never load-bearing for rendering.
 	//
 	// It MUST be debounced. A reorder writes block links to files and then sets the
@@ -1209,22 +1209,7 @@
 		}
 		pruneTimer = window.setTimeout(() => {
 			pruneTimer = undefined;
-			const groupSource = $settingsStore.groupSource ?? { kind: "none" };
-			const groupBuckets = deriveGroupBuckets(
-				$tasksStore,
-				groupSource,
-				$settingsStore.excludedTags ?? [],
-				$settingsStore.statusMarkerOrder ?? "",
-				$settingsStore.doneStatusMarkers ?? "",
-				$settingsStore.groupDirection ?? "asc",
-				$todayStore,
-			);
-			const assignGroupId = createGroupAssigner(groupBuckets, groupSource, $settingsStore.excludedTags ?? [], $todayStore);
-			taskActions.pruneManualOrder(collectPresentManualOrderKeys(
-				$tasksStore,
-				assignGroupId,
-				groupBuckets.map((bucket) => bucket.id),
-			));
+			taskActions.pruneManualOrder(collectPresentManualOrderKeys($tasksStore));
 		}, 500);
 	}
 

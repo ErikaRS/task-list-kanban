@@ -212,21 +212,17 @@ describe("removeEntry", () => {
 });
 
 describe("collectPresentManualOrderKeys", () => {
-	it("collects present keys from the full task set by group and primary column", () => {
-		const { byColumn, byGroupAndColumn } = collectPresentManualOrderKeys([
-			{ done: false, column: "todo", path: "a.md", blockLink: "aa", group: "g1" },
-			{ done: true, column: "todo", path: "b.md", blockLink: "bb", group: "g1" },
-			{ done: false, column: undefined, path: "c.md", blockLink: "cc", group: "g2" },
-			{ done: false, column: "archived", path: "d.md", blockLink: "dd", group: "g2" },
-			{ done: false, column: "todo", path: "e.md", blockLink: undefined, group: "g1" },
-			{ done: false, column: "todo", path: "f.md", blockLink: "ff", group: undefined },
-		], (task) => task.group, ["g1", "g2"]);
+	it("collects present keys from the full task set by primary column", () => {
+		const present = collectPresentManualOrderKeys([
+			{ done: false, column: "todo", path: "a.md", blockLink: "aa" },
+			{ done: true, column: "todo", path: "b.md", blockLink: "bb" },
+			{ done: false, column: undefined, path: "c.md", blockLink: "cc" },
+			{ done: false, column: "archived", path: "d.md", blockLink: "dd" },
+			{ done: false, column: "todo", path: "e.md", blockLink: undefined },
+			{ done: false, column: "todo", path: "f.md", blockLink: "ff" },
+		]);
 
-		expect(byGroupAndColumn).toEqual({
-			g1: { todo: new Set(["a.md::aa"]), done: new Set(["b.md::bb"]) },
-			g2: { uncategorised: new Set(["c.md::cc"]) },
-		});
-		expect(byColumn).toEqual({
+		expect(present).toEqual({
 			todo: new Set(["a.md::aa", "f.md::ff"]),
 			done: new Set(["b.md::bb"]),
 			uncategorised: new Set(["c.md::cc"]),
