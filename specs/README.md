@@ -7,6 +7,7 @@ Active specs stay here until their required implementation is complete and accep
 ## Active work and remaining validation
 
 - [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Spec drafted; implementation not started. Behavior change for the release notes.
+- [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; depends on SPEC 0062. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
 
 ## Completed and historical specs
 
@@ -76,7 +77,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across active and completed specs. The next unused number is **0063**. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across active and completed specs. The next unused number is **0064**. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.
