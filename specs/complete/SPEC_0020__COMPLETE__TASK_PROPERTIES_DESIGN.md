@@ -228,9 +228,14 @@ isn't pinned, in file order," there is no way to represent a pinned task sitting
 *below* an unpinned one. Every drag operation must preserve the prefix.
 
 This is also why a drag pins **the dropped task plus every task above its drop
-position** — that is the minimal set of pins that keeps the prefix contiguous.
-Tasks already pinned in that prefix are reused (no new block link); only tasks
-that lack one are written.
+position** — that is the minimal set of *new* pins that keeps the prefix
+contiguous. Tasks already pinned in that prefix are reused (no new block link);
+only tasks that lack one are written.
+
+A drag **never unpins** other tasks. Tasks that were already pinned stay pinned
+and keep their relative order, whether they sit below the drop position or are
+hidden by a filter; only the dragged task's position changes. Unpinning happens
+only through the pin marker (see Unpinning).
 
 **Cost.** Writes scale with the *drop index*, not the move distance: dropping at
 the top is one write; dropping at position _n_ assigns up to _n_ block links.
@@ -445,14 +450,21 @@ When a task is dropped at display index `dropIndex` within a column (`Manual`
 mode):
 
 1. **Compute the target prefix.** Take the column's current display order, apply
-   the move, and slice `[0 .. dropIndex]` — the dropped task plus every task above
-   it. These are the tasks that must be pinned to hold the new position.
+   the move, and slice from the top through whichever comes later: the dropped
+   task, or the last task that was already pinned. Below the dropped task, that
+   slice contains only already-pinned tasks, so the only newly pinned tasks are
+   the dropped task and any unpinned tasks above it.
 2. **Assign missing block links.** For each prefix task without a block link,
    auto-assign one. Group assignments by file and write each file once. Tasks in
    the prefix that are already pinned keep their existing block link (no write).
-3. **Rewrite the store entry.** Set `manualOrder[columnTag]` to the prefix in its
-   new order, expressed as `path + "::" + blockLink` keys. Tasks below the prefix
-   are left unpinned and fall back to file order.
+3. **Update the store entry in place.** Start from the existing
+   `manualOrder[columnTag]` rather than rebuilding it from the displayed tasks,
+   because the display may omit pinned tasks hidden by a filter. Remove the
+   dragged task's key, append keys for newly pinned tasks, then insert the dragged
+   task's key just before its new display neighbour below (or at the end if
+   nothing pinned follows it). Keys are `path + "::" + blockLink`. Every other
+   entry, visible or hidden, keeps its position; tasks outside the prefix stay
+   unpinned and follow file order.
 4. **Reconcile once.** The block-link writes trigger a re-parse; suppress the
    matching refresh-side reset so the just-set order is not clobbered (see
    Architectural Concern #2).
@@ -464,6 +476,8 @@ Properties of the algorithm:
 - the prefix invariant is preserved by construction: everything above the drop is
   pinned, so no unpinned task is ever above a pinned task.
 - the unpinned tail is never written; it continues to follow live file order.
+- a drag never removes another task's pin, including pins on tasks hidden by a
+  filter (#218).
 
 #### Unpin operation
 
