@@ -248,12 +248,22 @@ order array with its **own** contiguous-prefix invariant. Then:
   ungrouped guard is removed; `reorderEnabled` becomes just `isManualOrder`.
 - **Identity is untouched.** Keys remain `path::blockLink`; block links are still
   assigned lazily on first pin. Switching group-by does not rewrite any file.
-- **Regrouping orphans entries.** Order is tied to the active grouping dimension,
-  so changing `groupSource` (or a task changing groups) leaves entries under
-  stale `GroupBucketId`s. These are pruned the same way `SPEC 0020` prunes stale
-  column entries: keys absent from a cell's present-task set are dropped; an
-  emptied cell/group record is deleted. Display already ignores stale entries, so
-  pruning is cleanup, not correctness.
+- **Pruning is scoped to what the active grouping can see.** Order is tied to a
+  grouping dimension, so entries under `GroupBucketId`s outside the active
+  grouping (another saved view's grouping, or the ungrouped default bucket) are
+  kept, not treated as orphans. Pruning works on two levels:
+  - *Active buckets* (every bucket the current `groupSource` derives, including
+    empty ones) are pruned per cell, the same way `SPEC 0020` prunes stale column
+    entries: keys absent from the cell's present-task set are dropped. This covers
+    a task leaving a lane without changing column.
+  - *Inactive buckets* are pruned per column only: a key is dropped when its task
+    is deleted, archived, or no longer in that column anywhere on the board. Lane
+    membership is not checked, because it cannot be judged without that
+    grouping's buckets.
+
+  An emptied cell/group record is deleted. Display already ignores stale entries,
+  so pruning is cleanup, not correctness; it must never cost a user their order
+  just because a different view was on screen when cleanup ran (#224).
 - **Ungrouped ↔ grouped are distinct keys** by design (the default bucket vs. a
   real group bucket). They are not merged: a global drag and a per-group drag
   describe different intents, and reconciling them would require a merge rule with
@@ -423,8 +433,9 @@ ordering algorithms are reused as-is.
 4. ✅ Compute `computePinnedIds` per cell from the nested record and keep the
    pin-marker / drag-handle UI unchanged.
 5. ✅ Extend `pruneManualOrder` to nested storage: prune keys absent from each
-   cell's present-task set, and delete emptied cell/group records (covers task
-   removal, column change, and regrouping).
+   active cell's present-task set, prune inactive groups by column only, and
+   delete emptied cell/group records (covers task removal, column change, and
+   lane changes in the active grouping; see #224).
 
 **Deliverable:** Manual ordering works inside grouped cells; ungrouped order
 survives a round trip through grouping, and switching group-by writes no files.
