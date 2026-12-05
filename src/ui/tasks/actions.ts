@@ -180,9 +180,10 @@ export type TaskActions = {
 	/** Unpins a task: removes its store entry, leaving the block link in place. */
 	unpinTask: (groupId: string, columnTag: string, taskId: string) => Promise<void>;
 	/**
-	 * Prunes stale order entries by cell for active groups and by column elsewhere.
+	 * Prunes stale order entries in every group: a key is dropped when its task
+	 * is deleted, archived, or no longer in that column.
 	 */
-	pruneManualOrder: (present: PresentManualOrderKeys) => void;
+	pruneManualOrder: (presentByColumn: PresentManualOrderKeys) => void;
 };
 
 export function createTaskActions({
@@ -601,13 +602,12 @@ export function createTaskActions({
 			setManualOrder(nextStore);
 		},
 
-		pruneManualOrder({ byColumn, byGroupAndColumn }) {
+		pruneManualOrder(presentByColumn) {
 			const current = getManualOrder();
 			let changed = false;
 			const next: ManualOrderStore = { ...current };
 
 			for (const [groupId, entriesByColumn] of Object.entries(current)) {
-				const presentByColumn = byGroupAndColumn[groupId] ?? byColumn;
 				const nextGroup = { ...entriesByColumn };
 
 				for (const [columnTag, entries] of Object.entries(entriesByColumn)) {

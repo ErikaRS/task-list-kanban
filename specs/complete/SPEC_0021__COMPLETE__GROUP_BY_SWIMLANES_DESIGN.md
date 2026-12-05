@@ -248,22 +248,23 @@ order array with its **own** contiguous-prefix invariant. Then:
   ungrouped guard is removed; `reorderEnabled` becomes just `isManualOrder`.
 - **Identity is untouched.** Keys remain `path::blockLink`; block links are still
   assigned lazily on first pin. Switching group-by does not rewrite any file.
-- **Pruning is scoped to what the active grouping can see.** Order is tied to a
-  grouping dimension, so entries under `GroupBucketId`s outside the active
-  grouping (another saved view's grouping, or the ungrouped default bucket) are
-  kept, not treated as orphans. Pruning works on two levels:
-  - *Active buckets* (every bucket the current `groupSource` derives, including
-    empty ones) are pruned per cell, the same way `SPEC 0020` prunes stale column
-    entries: keys absent from the cell's present-task set are dropped. This covers
-    a task leaving a lane without changing column.
-  - *Inactive buckets* are pruned per column only: a key is dropped when its task
-    is deleted, archived, or no longer in that column anywhere on the board. Lane
-    membership is not checked, because it cannot be judged without that
-    grouping's buckets.
+- **Pruning checks columns, never lanes.** Order is tied to a grouping
+  dimension, but the store does not record which grouping wrote an entry, and
+  saved views with different settings for the same kind of grouping share
+  `GroupBucketId`s (`text:<literal>`, `text-unassigned`, the tag-prefix
+  unassigned bucket, …) while assigning tasks to them differently. Judging lane
+  membership by the grouping on screen would therefore delete another view's
+  pins. So pruning works the same in every group, whatever is on screen: a key is
+  dropped when its task is deleted, archived, or no longer in that column. An
+  emptied cell/group record is deleted.
 
-  An emptied cell/group record is deleted. Display already ignores stale entries,
-  so pruning is cleanup, not correctness; it must never cost a user their order
-  just because a different view was on screen when cleanup ran (#224).
+  Consequences: a task that changes lane without changing column keeps its
+  entry under the old lane. Display ignores it there (display only pins tasks
+  present in the cell), and if the task returns to that lane it gets its old
+  position back. Entries for groupings no longer in use persist until their
+  tasks are deleted, archived, or change column. Display already ignores stale
+  entries, so pruning is cleanup, not correctness; it must never cost a user
+  their order because a different view was on screen when cleanup ran (#224).
 - **Ungrouped ↔ grouped are distinct keys** by design (the default bucket vs. a
   real group bucket). They are not merged: a global drag and a per-group drag
   describe different intents, and reconciling them would require a merge rule with
@@ -432,10 +433,10 @@ ordering algorithms are reused as-is.
    isManualOrder`.
 4. ✅ Compute `computePinnedIds` per cell from the nested record and keep the
    pin-marker / drag-handle UI unchanged.
-5. ✅ Extend `pruneManualOrder` to nested storage: prune keys absent from each
-   active cell's present-task set, prune inactive groups by column only, and
-   delete emptied cell/group records (covers task removal, column change, and
-   lane changes in the active grouping; see #224).
+5. ✅ Extend `pruneManualOrder` to nested storage: in every group, prune keys
+   whose task is no longer present in that column, and delete emptied cell/group
+   records (covers task removal, archiving, and column change; lanes are not
+   checked, see #224).
 
 **Deliverable:** Manual ordering works inside grouped cells; ungrouped order
 survives a round trip through grouping, and switching group-by writes no files.
