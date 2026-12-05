@@ -92,7 +92,7 @@ Moving **Plan launch** still moves all six lines, as before.
 
 **Deliverable:** Nested-off boards show each nested task once.
 
-**Implemented by:** _pending_
+**Implemented by:** [#233](https://github.com/ErikaRS/task-list-kanban/pull/233)
 
 ### Manual acceptance checks — owner confirmed 2026-12-05
 
