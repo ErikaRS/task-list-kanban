@@ -141,9 +141,12 @@ nested item editors expose their own list/checkbox markers through
 `markdownBlock` and write them literally through `replaceMarkdownBlock`.
 Desktop fields share `MarkdownBodyEditor`; mobile fields share
 `MobileEditorSheet`, with the parent wrapper adding date controls.
-`TaskSourceRows` renders all nested nodes in either board mode. The nested-task
-setting controls independent card extraction, rather than removing rows from
-the parent's source preview. A generated outer list wrapper is unwrapped
+`TaskSourceRows` renders the card's `Task.previewSourceChildren`. With nested
+mode on that is every nested node. With it off, nested tasks are their own
+cards, so `withoutSeparateCardNodes` leaves out each non-ignored nested task
+and its subtree (SPEC 0061); raw and ignored-status rows stay. This is display
+only: row actions, writes, and filters still use `sourceChildren`. The archive
+column previews the same children. A generated outer list wrapper is unwrapped
 because the row supplies its own marker; inner Markdown retains its formatting.
 
 ### Key Design Patterns

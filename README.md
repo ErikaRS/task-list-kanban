@@ -273,8 +273,9 @@ HTML break spellings receive normal Markdown/HTML handling.
 Enable **Treat nested tasks as subtasks** to show only the root task as a card
 while keeping nested tasks and notes inside that card. Subtask checkboxes can
 cycle status directly; nested items can be edited, added, deleted, and reordered
-from the card. Nested Markdown stays visible and interactive in either mode;
-when this setting is off, nested tasks also have their own board cards.
+from the card. When this setting is off, nested tasks get their own board
+cards instead, so a card shows its nested notes and bullets but not the nested
+tasks (or anything nested under them), and no task appears twice.
 Add a subtask with the card's **Add subtask** button: in the action row below the
 task text on Table cards, or on the task line in the List layout. It works on a
 folded card too, and unfolds the card to show the new subtask. Hover over a card
@@ -292,8 +293,8 @@ and reset when the card remounts.
 
 Notes stay attached in either mode. Moving, duplicating, or deleting a card
 operates on its complete Markdown list item, including nested content and
-paragraphs separated by blank lines. With nested-task mode off, nested tasks
-also have their own cards. Moving a selected parent and child together copies
+paragraphs separated by blank lines, even when nested tasks are their own
+cards and so not shown inside it. Moving a selected parent and child together copies
 the item once. Status, column, property, and archive actions change only the
 selected task header and preserve the attached Markdown.
 

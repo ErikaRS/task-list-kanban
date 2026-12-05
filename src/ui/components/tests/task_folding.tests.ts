@@ -103,6 +103,14 @@ it("gives the card and each subtask row a drag handle, except on read-only cards
 	expect(readonlyHost.querySelector(".task-line-drag-handle")).toBeNull();
 });
 
+// SPEC 0061 #222: with nested tasks as their own cards, the parent doesn't repeat them.
+it("leaves nested tasks out of the card when they are their own cards", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - venue shortlist", { nested: false });
+	expect(nestedRows(host)).toBe(1);
+	component?.$destroy();
+	expect(chevron(await mount("- [ ] Plan launch\n  - [ ] Book venue", { nested: false }))).toBeNull();
+});
+
 it("shows no chevron without nested content or on a read-only card", async () => {
 	expect(chevron(await mount("- [ ] Alone"))).toBeNull();
 	component?.$destroy();

@@ -25,6 +25,7 @@ import {
 	parseSourceTaskLine,
 	type SourceBlockNode,
 	type SourceTaskNode,
+	withoutSeparateCardNodes,
 } from "./source_block";
 
 /**
@@ -564,6 +565,18 @@ export class Task {
 			.join("")
 			.trimEnd();
 	}
+
+	/**
+	 * The nested source the card previews. With nested tasks treated as
+	 * subtasks this is everything; otherwise nested tasks are their own cards
+	 * and are left out (SPEC 0061). Display only: writes use `sourceChildren`.
+	 */
+	get previewSourceChildren(): SourceBlockNode[] {
+		return this._previewSourceChildren ??= this.includeDescendantsInFilters
+			? this.sourceChildren
+			: withoutSeparateCardNodes(this.sourceChildren);
+	}
+	private _previewSourceChildren?: SourceBlockNode[];
 
 	get sourceBlockLineCount(): number {
 		if (this.source) return this.source.endRowIndex - this.source.rowIndex;

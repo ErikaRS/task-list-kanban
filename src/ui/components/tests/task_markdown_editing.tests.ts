@@ -67,22 +67,25 @@ function enter(textarea: HTMLTextAreaElement, value: string) {
 	textarea.value = value; textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-it.each([false, true])("keeps checkbox children visible and usable during parent edits with nested mode %s", async (nested) => {
+it.each([false, true])("keeps nested rows through parent edits with nested mode %s", async (nested) => {
 	const h = await fixture("- [ ] Parent\n  - Note\n  - [ ] Child", nested);
 	const textarea = await openDesktop(h);
 	expect(textarea.value).toBe("Parent");
-	expect(h.host.querySelectorAll(".source-row-preview")).toHaveLength(2);
-	let toggled!: Promise<void>;
-	const toggle = h.actions.toggleSourceTaskStatus;
-	vi.spyOn(h.actions, "toggleSourceTaskStatus").mockImplementation((...args) => toggled = toggle(...args));
-	h.host.querySelector<HTMLButtonElement>('[aria-label="Advance subtask status"]')!.click();
-	await toggled;
+	// SPEC 0061: with nested mode off, Child is its own card and not repeated here.
+	expect(h.host.querySelectorAll(".source-row-preview")).toHaveLength(nested ? 2 : 1);
+	if (nested) {
+		let toggled!: Promise<void>;
+		const toggle = h.actions.toggleSourceTaskStatus;
+		vi.spyOn(h.actions, "toggleSourceTaskStatus").mockImplementation((...args) => toggled = toggle(...args));
+		h.host.querySelector<HTMLButtonElement>('[aria-label="Advance subtask status"]')!.click();
+		await toggled;
+	}
 	enter(textarea, "Changed");
 	let saved!: Promise<void>;
 	const actual = h.actions.updateContent;
 	vi.spyOn(h.actions, "updateContent").mockImplementation((...args) => saved = actual(...args));
 	textarea.blur(); await saved; await tick();
-	expect(h.contents()).toBe("- [ ] Changed\n  - Note\n  - [x] Child ✅ 2026-11-22");
+	expect(h.contents()).toBe(`- [ ] Changed\n  - Note\n  - [${nested ? "x" : " "}] Child${nested ? " ✅ 2026-11-22" : ""}`);
 });
 
 it("keeps quoted Markdown checkboxes visible and inert without attaching task actions", async () => {
@@ -176,7 +179,6 @@ it("cancels a mobile item draft without migration, then saves an editable marker
 	await tick();
 	expect(document.querySelectorAll("textarea")).toHaveLength(1);
 	expect(document.querySelector("textarea")!.value).toBe("- Note\n  second");
-	expect(h.host.querySelector('[aria-label="Advance subtask status"]')).not.toBeNull();
 	Array.from(document.querySelectorAll("button")).find(button => button.textContent === "Cancel")!.click();
 	await tick();
 	expect(document.querySelector("textarea")).toBeNull();
@@ -192,7 +194,8 @@ it("cancels a mobile item draft without migration, then saves an editable marker
 	await saved; await tick();
 	expect(h.contents()).toBe("- [ ] Title\n  - [ ] Note\n    second\n  - [ ] Child");
 	await mountTask(h, await h.reload());
-	expect(h.host.querySelectorAll('[aria-label="Advance subtask status"]')).toHaveLength(2);
+	// Note is now a task, so with nested mode off it is its own card (SPEC 0061).
+	expect(h.host.querySelectorAll(".source-row")).toHaveLength(0);
 });
 
 it("keeps subtask checkboxes independent of the text editor", async () => {

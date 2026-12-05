@@ -242,6 +242,35 @@ describe("filterCompletedSourceNodes", () => {
 	});
 });
 
+// SPEC 0061 #222: a nested task with its own card is not also shown inside its parent.
+describe("previewSourceChildren", () => {
+	const source = [
+		"- [ ] Plan launch",
+		"  - [ ] Book venue",
+		"    - ask about parking",
+		"  - notes from kickoff",
+		"    - [ ] Send invite",
+		"  - [x] Old draft #archived",
+		"  - [?] Question",
+		"    - [ ] Follow up",
+	].join("\n");
+
+	it("leaves out nested tasks that are their own cards and keeps other nested content", async () => {
+		const { tasks } = await parseFileTasks(source, { ignoredStatusMarkers: "?" });
+		const parent = tasks.find(task => task.content === "Plan launch")!;
+		expect(flattenSourceBlockNodes(parent.previewSourceChildren).map(node => node.rawLine.trim())).toEqual([
+			"- notes from kickoff",
+			"- [?] Question",
+		]);
+		expect(flattenSourceBlockNodes(parent.sourceChildren)).toHaveLength(7); // writes still see everything
+	});
+
+	it("previews every nested row when nested tasks are subtasks", async () => {
+		const { tasks } = await parseFileTasks(source, { ignoredStatusMarkers: "?", treatNestedTasksAsSubtasks: true });
+		expect(tasks[0]!.previewSourceChildren).toBe(tasks[0]!.sourceChildren);
+	});
+});
+
 async function parseFileTasks(
 	contents: string,
 	options: {
