@@ -10,12 +10,12 @@
   - Some notes
 - [ ] Avoid hyphen suffix @home-office ^wom2gj
 - [ ] Avoid path suffix @home/garage
-- [ ] Fix sink (@home).
+- [ ] Fix sink (@home). [[Project B]]
 - [ ] Call Bob @phone about invoices
 - [ ] Draft plan [[Project A]]
 - [x] Review [[Project B]] and [[Project A]] #archived 
 - [/] Draft plan @home [[Project B]]
-- [ ] Fix sink @home @office
+- [ ] Fix sink @home @office [[Project B]]
 - [ ] Buy milk
 - [ ] Preserve priority @office 🔼 📅 2026-11-15 ^spec53-priority
 - [ ] Later task #later [[Project B]]

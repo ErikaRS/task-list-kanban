@@ -1,7 +1,8 @@
 ---
-kanban_plugin: '{"scope":"everywhere","lastFilter":"","showArchivedColumn":false,"layout":"list","newTaskPosition":"top","lastUsedTaskFile":"$DAILY_NOTE","dailyNotePath":"{{YYYY-MM}}.md","scopeFolders":["tasks","snippets"],"groupSource":{"kind":"text","literals":["[[Project
+kanban_plugin: '{"scope":"everywhere","lastFilter":"","showArchivedColumn":false,"layout":"list","collapseEmptySections":true,"collapsedCells":["[\"text:[[Project
+  B]]\",\"column-new-column-3\"]","[\"text-unassigned\",\"uncategorised\"]"],"newTaskPosition":"top","lastUsedTaskFile":"$DAILY_NOTE","dailyNotePath":"{{YYYY-MM}}.md","scopeFolders":["tasks","snippets"],"groupSource":{"kind":"text","literals":["[[Project
   B]]"]},"columns":[{"id":"column-new-column","label":"@home","matchMode":"text","matchTags":[]},{"id":"column-new-column-2","label":"Office","matchMode":"text","matchTags":[]},{"id":"column-new-column-3","label":"[[Project
-  A]]","matchMode":"text","matchTags":[]}]}'
+  A]]","matchMode":"text","matchTags":[]}],"expandedSections":[]}'
 ---
 
 # Legacy Selected Folders
