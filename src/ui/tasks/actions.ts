@@ -214,6 +214,7 @@ export function createTaskActions({
 	getPropertySchemaOption,
 	getStatusMarkerOrder,
 	getStatusChoiceSettings,
+	getKnownStatusMarkers,
 	getKeepColumnTagOnCompletion = () => false,
 	getCurrentDate,
 	getManualOrder,
@@ -239,6 +240,8 @@ export function createTaskActions({
 	getStatusMarkerOrder: () => string;
 	/** The board's effective status settings; without them the picker offers only the tasks' own statuses. */
 	getStatusChoiceSettings?: () => StatusChoiceSettings;
+	/** SPEC 0063: statuses used on any task line in scope. */
+	getKnownStatusMarkers?: () => Iterable<string>;
 	getKeepColumnTagOnCompletion?: () => boolean;
 	getCurrentDate?: () => Date;
 	getManualOrder: () => ManualOrderStore;
@@ -715,7 +718,7 @@ export function createTaskActions({
 				statusMarkerOrder: getStatusMarkerOrder(),
 				columnDefinitions: getColumnDefinitions(),
 			};
-			return getStatusChoices(settings, tasks.map((task) => task.displayStatus));
+			return getStatusChoices(settings, [...getKnownStatusMarkers?.() ?? [], ...tasks.map((task) => task.displayStatus)]);
 		},
 
 		async updateContent(id, content, dateEdits = [], expectedSource) {

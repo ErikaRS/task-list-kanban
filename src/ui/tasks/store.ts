@@ -28,6 +28,7 @@ export function createTasksStore(
 	tasksStore: Writable<Task[]>;
 	taskActions: TaskActions;
 	initialise: () => void;
+	knownStatusMarkers: () => Set<string>;
 } {
 	const tasksStore = writable<Task[]>([]);
 	let timer: number | undefined;
@@ -35,6 +36,17 @@ export function createTasksStore(
 	const tasksByTaskId = new Map<string, Task>();
 	const metadataByTaskId = new Map<string, Metadata>();
 	const taskIdsByFileHandle = new Map<TFile, Set<string>>();
+	/** SPEC 0063: how often each status marker occurs on each file's task lines. */
+	const statusMarkersByFileHandle = new Map<TFile, Map<string, number>>();
+
+	/** Every status used on a task line in scope, read when the picker opens. */
+	function knownStatusMarkers(): Set<string> {
+		const markers = new Set<string>();
+		for (const counts of statusMarkersByFileHandle.values()) {
+			for (const [marker, count] of counts) if (count > 0) markers.add(marker);
+		}
+		return markers;
+	}
 
 	function publishTasks() {
 		tasksStore.set(
@@ -76,6 +88,7 @@ export function createTasksStore(
 			tasksByTaskId,
 			metadataByTaskId,
 			taskIdsByFileHandle,
+			statusMarkersByFileHandle,
 			vault,
 			columnDefinitionsStore,
 			columnPlacementTagTableStore,
@@ -94,6 +107,7 @@ export function createTasksStore(
 		tasksByTaskId.clear();
 		metadataByTaskId.clear();
 		taskIdsByFileHandle.clear();
+		statusMarkersByFileHandle.clear();
 		publishTasksImmediately();
 
 		for (const fileHandle of vault.getMarkdownFiles()) {
@@ -124,6 +138,7 @@ export function createTasksStore(
 	registerEvent(
 		vault.on("delete", (fileHandle) => {
 			if (fileHandle instanceof TFile) {
+				statusMarkersByFileHandle.delete(fileHandle);
 				const tasksToDelete = taskIdsByFileHandle.get(fileHandle);
 				if (!tasksToDelete) return;
 
@@ -174,6 +189,7 @@ export function createTasksStore(
 				doneColumnName: settings.doneColumnName,
 			};
 		},
+		getKnownStatusMarkers: knownStatusMarkers,
 		getKeepColumnTagOnCompletion: () => get(settingsStore).keepColumnTagOnCompletion ?? false,
 		getManualOrder: () => get(settingsStore).manualOrder ?? {},
 		setManualOrder: (next) => {
@@ -186,5 +202,5 @@ export function createTasksStore(
 		prepareFileContentsForWrite,
 	});
 
-	return { tasksStore, taskActions, initialise };
+	return { tasksStore, taskActions, initialise, knownStatusMarkers };
 }

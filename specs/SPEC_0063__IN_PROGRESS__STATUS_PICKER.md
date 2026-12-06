@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phase 1 in progress)
+Status: IN_PROGRESS (Phases 1 and 2 awaiting manual checks)
 
 # SPEC 0063: Status Picker on the Status Marker
 
@@ -160,8 +160,9 @@ reads and no second parse:
 - `store.ts` keeps this map next to `taskIdsByFileHandle`. It deletes a file's
   entry on vault `delete`, moves it on `rename`, and clears it on a full
   re-parse, such as after a change to scope or settings.
-- The store exposes `knownStatusMarkers`, a readable set: the union of all the
-  per-file markers.
+- The store exposes `knownStatusMarkers()`, the union of all the per-file
+  markers. It is a function read when the picker opens, not a Svelte store,
+  so it is never a publish debounce behind an edit.
 
 The dashboard and embed callers don't pass the map, so nothing changes for
 them.
@@ -425,23 +426,25 @@ click still cycles.
 
 **Implemented by:**
 
-### Phase 2: Statuses discovered in scope
+### Phase 2: Statuses discovered in scope 🚧 IN PROGRESS
 
 **Goal:** Statuses used anywhere in the board's scope appear in the grid, and
 the limitations are documented.
 
-1. [ ] Collect per-file marker counts in `updateMapsFromFile` (optional map), and
+1. ✅ Collect per-file marker counts in `updateMapsFromFile` (optional map), and
    maintain them in `store.ts` on modify, delete, rename, and full re-parse.
-2. [ ] Expose `knownStatusMarkers` from the store and pass it to
+2. ✅ Expose `knownStatusMarkers` from the store and pass it to
    `getStatusChoices`.
-3. [ ] Test at the parser level that ignored, archived, excluded-tag, and nested
+3. ✅ Test at the parser level that ignored, archived, excluded-tag, and nested
    task markers are collected, and that non-list-item task text isn't. Test at
    the store level that deleting or editing the last `[?]` removes `?`.
-4. [ ] Document the picker gesture, the ⋯ menu item, the discovery rules, and
+4. ✅ Document the picker gesture, the ⋯ menu item, the discovery rules, and
    every item in [Limitations](#limitations) in the README's Task Actions and
    Task Status Settings sections.
 5. [ ] Add `[?]` and `[>]` tasks to the test vault, including one in a
-   filtered-out note. Manually check that they appear.
+   filtered-out note. Manually check that they appear. (Notes added in
+   `tasks/Status picker.md` and `tasks/Status picker deferred.md`; the manual
+   check is pending.)
 
 **Deliverable:** A `[?]` task anywhere in scope makes `[?]` available in every
 card's picker. The README explains the gesture and what is and isn't

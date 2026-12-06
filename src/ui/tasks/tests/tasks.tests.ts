@@ -29,6 +29,32 @@ describe("updateMapsFromFile", () => {
 		expect(tasks[0]?.sourceBlockLineCount).toBe(2);
 	});
 
+	it("counts the status of every task line, card or not, and nothing that only looks like one (SPEC 0063)", async () => {
+		const source = [
+			"- [?] Question",
+			"- [~] Ignored",
+			"- [d] Archived by status",
+			"- [x] Archived by tag #archived",
+			"- [>] Excluded #private",
+			"- [ ] Parent",
+			"  - [?] Nested question",
+			"",
+			"```md",
+			"- [;] In a code block",
+			"```",
+			"> - [@] In a blockquote",
+			"[q] Not a list item",
+		].join("\n");
+		const { statusMarkers } = await parseFileTasks(source, {
+			treatNestedTasksAsSubtasks: true,
+			ignoredStatusMarkers: "~",
+			replaceArchiveTagWithStatus: false,
+			archiveStatusMarkers: "d",
+			excludedTaskTags: new Set(["private"]),
+		});
+		expect(Object.fromEntries(statusMarkers ?? [])).toEqual({ "?": 2, "~": 1, d: 1, x: 1, ">": 1, " ": 1 });
+	});
+
 	it("logs file-specific read or parse failures", async () => {
 		const error = new Error("read failed");
 		const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -285,12 +311,14 @@ async function parseFileTasks(
 	const tasksByTaskId = new Map();
 	const metadataByTaskId = new Map();
 	const taskIdsByFileHandle = new Map();
+	const statusMarkersByFileHandle = new Map<unknown, Map<string, number>>();
 
 	await updateMapsFromFile({
 		fileHandle: fileHandle as never,
 		tasksByTaskId,
 		metadataByTaskId,
 		taskIdsByFileHandle,
+		statusMarkersByFileHandle: statusMarkersByFileHandle as never,
 		vault: {
 			read: vi.fn(async () => contents),
 		} as never,
@@ -311,5 +339,6 @@ async function parseFileTasks(
 		tasks: Array.from(tasksByTaskId.values()).sort((a, b) => a.rowIndex - b.rowIndex),
 		metadataByTaskId,
 		taskIdsByFileHandle,
+		statusMarkers: statusMarkersByFileHandle.get(fileHandle),
 	};
 }

@@ -388,7 +388,7 @@ describe("task actions", () => {
 
 		function setupStatusActions(
 			line: string,
-			options: { keepColumnTagOnCompletion?: boolean; onArchiveWrite?: (path: string) => void; prepareFileContentsForWrite?: (file: unknown, contents: string) => string } = {},
+			options: { keepColumnTagOnCompletion?: boolean; onArchiveWrite?: (path: string) => void; prepareFileContentsForWrite?: (file: unknown, contents: string) => string; getKnownStatusMarkers?: () => Iterable<string> } = {},
 		) {
 			const fileHandle = { path: "tasks.md" };
 			const task = parseTask(line, { columns, propertySchema: new TasksPluginSchema(), ...markers });
@@ -404,6 +404,13 @@ describe("task actions", () => {
 			const reparse = () => parseTask(contents(), { columns, propertySchema: new TasksPluginSchema(), ...markers });
 			return { actions, taskId: task.id, contents, reparse };
 		}
+
+		it("offers statuses used in scope next to the task's own", () => {
+			const { actions, taskId } = setupStatusActions("- [!] Task #todo", { getKnownStatusMarkers: () => ["?", "x"] });
+			const open = actions.getStatusChoices([taskId]).find((section) => section.kind === "open");
+			// "/" is the Doing column's status; "x" stays in the closed row.
+			expect(open?.choices.map((choice) => choice.marker)).toEqual([" ", "!", "?", "/"]);
+		});
 
 		it("replaces only the marker for an open status, leaving a status column for Uncategorized", async () => {
 			const { actions, taskId, contents, reparse } = setupStatusActions("- [/] Write  #note 📅 2026-06-20 ^abc");
@@ -1819,6 +1826,7 @@ function setupActions(
 		prepareFileContentsForWrite?: Parameters<typeof createTaskActions>[0]["prepareFileContentsForWrite"];
 		initialManualOrder?: ManualOrderStore;
 		onArchiveWrite?: (path: string) => void;
+		getKnownStatusMarkers?: () => Iterable<string>;
 	} = {},
 ) {
 	let fileContents = initialContents;
@@ -1852,6 +1860,7 @@ function setupActions(
 		getTaskInsertionSettings: options.getTaskInsertionSettings,
 		prepareFileContentsForWrite: options.prepareFileContentsForWrite,
 		onArchiveWrite: options.onArchiveWrite,
+		getKnownStatusMarkers: options.getKnownStatusMarkers,
 	});
 
 	return {
