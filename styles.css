@@ -17,14 +17,13 @@ If your plugin does not need CSS, delete this file.
 }
 
 /* Source rows supply one marker beside the rendered item. Their generated
-   list wrapper is unwrapped, so paragraph/theme indentation must not add
+   list wrapper is unwrapped, so paragraph/theme margins and padding must not add
    another gap between that marker and the text. Inner Markdown keeps its
    normal list and paragraph styling. */
 .task-list-kanban-view .source-row.is-source-list-item > .task-line-row > .task-line-content > .source-row-preview > p,
 .task-list-kanban-embed .source-row.is-source-list-item > .task-line-row > .task-line-content > .source-row-preview > p {
 	margin: 0;
 	padding: 0;
-	text-indent: 0;
 }
 
 /* Kanban filter surface
@@ -2550,9 +2549,6 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	opacity: 0;
 }
 
-/* Status picker (SPEC 0063). Mounted on document.body, outside the board, so
-   it is scoped by its own portal class. Theme status CSS reaches the cells'
-   TaskStatusMarker through the classes that component supplies. */
 /* SPEC 0063: a control a long-press opens the status picker from (card
    markers, selection circles, subtask markers). No iOS callout, selection,
    or double-tap zoom; touch gets a 44×32 hit area without moving it. */
@@ -2560,6 +2556,7 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	position: relative;
 	-webkit-touch-callout: none;
 	user-select: none;
+	/* stylelint-disable-next-line property-no-vendor-prefix -- Preserve iOS long-press selection suppression. */
 	-webkit-user-select: none;
 	touch-action: manipulation;
 }
@@ -2572,6 +2569,9 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	}
 }
 
+/* Status picker (SPEC 0063). Mounted on document.body, outside the board, so
+   it is scoped by its own portal class. Theme status CSS reaches the cells'
+   TaskStatusMarker through the classes that component supplies. */
 .tlk-status-picker-portal .tlk-status-picker-backdrop {
 	position: fixed;
 	inset: 0;
@@ -2598,8 +2598,15 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 }
 
 @keyframes tlk-status-picker-in {
-	from { opacity: 0; transform: translateY(-4px); }
-	to { opacity: 1; transform: none; }
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

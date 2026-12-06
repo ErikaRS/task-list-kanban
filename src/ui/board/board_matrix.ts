@@ -181,7 +181,8 @@ export function deriveBoardMatrix(
 
 	for (const primaryBucket of primaryAxis) {
 		const pId = primaryBucket.id;
-		cells[pId] = {};
+		const primaryCells: Record<string, BoardCell> = {};
+		cells[pId] = primaryCells;
 		const cellTasksByPrimary = tasksByPrimary[pId] ?? [];
 
 		const cellTasksBySecondary = new Map<string, Task[]>();
@@ -203,7 +204,7 @@ export function deriveBoardMatrix(
 				? computeDisplayOrder(cellTasks, manualOrder[sId]?.[pId])
 				: cellTasks;
 
-			cells[pId]![sId] = {
+			primaryCells[sId] = {
 				primaryId: pId,
 				secondaryId: sId,
 				tasks: orderedCellTasks,

@@ -58,7 +58,12 @@ Runs ESLint across the project. Add `-- --fix` to apply safe automatic fixes.
 ```bash
 npm run communitylint
 ```
-Approximates the Obsidian community directory scanner, which uses its own settings instead of this repo's config. It runs the stock `eslint-plugin-obsidianmd` rules (see `eslint.scanner.mjs`), skipping only `src/**/tests/**` and build output, then runs Stylelint with `stylelint-config-obsidianmd` on `styles.css`. It reports issues `npm run lint` does not.
+Approximates the Obsidian community directory scanner, which uses its own settings instead of this repo's config. It runs the stock `eslint-plugin-obsidianmd` rules (see `eslint.scanner.mjs`) on TypeScript, excluding tests, the test vault, worktrees, and build scripts/output, then runs Stylelint with `stylelint-config-obsidianmd` on `styles.css`. It does not parse Svelte components. Both lint steps fail on warnings as well as errors. CI runs this command on pull requests, pushes to `main`, and before building release assets.
+
+Keep the compiler and browser target in step with the directory checks:
+
+- ESLint uses the installed TypeScript compiler. TypeScript 5.4 missed redundant assertions after indexed assignments that the scanner's newer compiler reports. The pinned TypeScript 5.9 compiler recognizes that narrowing; `src/tests/community_lint.tests.ts` guards the reported case.
+- `.stylelintrc.json` explicitly targets Electron 39 (Obsidian 1.11.4), matching the directory's target for our `minAppVersion` of 1.13.0. The shared config now defaults to Electron 43 (Obsidian 1.13.4), which missed the directory's `text-indent` warning. Revisit the override when changing `minAppVersion`, using [Obsidian's version mapping](https://github.com/obsidianmd/stylelint-config#overriding-the-browser-target). The compatibility rule reports partial support at the feature level, including ordinary `text-indent: 0`.
 
 **Version Bump**
 ```bash

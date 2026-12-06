@@ -1,5 +1,5 @@
 // Approximates the Obsidian community directory scanner: the stock obsidianmd
-// rules with none of this repo's ignores beyond tests and build output.
+// rules, excluding tests, the test vault, worktrees, and build scripts/output.
 // Run with `npm run communitylint`.
 import { defineConfig } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";

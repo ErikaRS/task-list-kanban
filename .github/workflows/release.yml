@@ -25,6 +25,7 @@ jobs:
       - name: Build plugin
         run: |
           npm ci
+          npm run communitylint
           npm run build
 
       - name: Generate release-asset provenance
