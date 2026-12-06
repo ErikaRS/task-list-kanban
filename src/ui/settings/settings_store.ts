@@ -16,6 +16,7 @@ import type { ManualOrderStore } from "../tasks/manual_order";
 // from this module.
 import { savedFilterToQuery } from "../filters/filter_state";
 import type { SourceFileOpenMode } from "../tasks/source_file_opener";
+import { emptyTaskColors, parseTaskColors, type TaskColorSettings } from "../board/task_colors";
 
 export interface SavedGrouping {
 	id: string;
@@ -246,6 +247,7 @@ const manualOrderSchema = z.preprocess((value) => {
 // Without .catch(), an unrecognized scope like "file" would cause ALL settings
 // (columns, colors, etc.) to be silently replaced with defaults.
 const settingsObject = z.object({
+	taskColors: z.unknown().transform(parseTaskColors).optional(),
 	columns: z.array(z.union([z.string(), columnDefinitionSchema])),
 	scope: z.enum(ScopeOption).catch(ScopeOption.Folder),
 	showFilepath: z.boolean().optional(),
@@ -321,6 +323,7 @@ const settingsObject = z.object({
 });
 
 export interface SettingValues {
+	taskColors?: TaskColorSettings;
 	columns: ColumnDefinition[];
 	scope: ScopeOption;
 	showFilepath?: boolean;
@@ -377,6 +380,7 @@ export interface SettingValues {
 }
 
 export const defaultSettings: SettingValues = {
+	taskColors: emptyTaskColors(),
 	columns: createDefaultColumns(["Later", "Soonish", "Next week", "This week", "Today", "Pending"]),
 	scope: ScopeOption.Folder,
 	showFilepath: true,

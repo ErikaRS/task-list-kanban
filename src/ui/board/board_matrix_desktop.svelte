@@ -18,6 +18,7 @@
 	import DesktopMatrixGrid from "./DesktopMatrixGrid.svelte";
 	import DesktopAxisHeader from "./DesktopAxisHeader.svelte";
 	import BoardCell from "./BoardCell.svelte";
+	import type { TaskColorSettings } from "./task_colors";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import type { ManualOrderStore } from "../tasks/manual_order";
@@ -27,6 +28,7 @@
 	import { deriveDesktopMatrixProjection } from "./desktop_matrix_projection";
 
 	export let app: App;
+	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let matrix: BoardMatrix;
 	export let taskActions: TaskActions | undefined = undefined;
 	/** Read-only boards only: a card click (outside links) opens the board. */
@@ -98,6 +100,7 @@
 	<svelte:fragment slot="cell" let:visualColumn let:visualRow>
 		{@const { cell, primaryBucket, secondaryBucket } = projection.getCell(visualColumn, visualRow)}
 		<BoardCell
+			{taskColors}
 			{app}
 			{cell}
 			primaryTasks={tasksByPrimary[primaryBucket.id] ?? []}
