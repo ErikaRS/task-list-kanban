@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phases 1 and 2 awaiting manual checks)
+Status: IN_PROGRESS (all phases awaiting manual checks)
 
 # SPEC 0063: Status Picker on the Status Marker
 
@@ -241,8 +241,10 @@ from Phase 3, to `TaskSourceStatusButton.svelte`. Both are disabled when
   double-tap-and-hold doesn't produce our long-press timer, and it makes the
   feature discoverable. No other menu change.
 - **Discoverability:** the control's tooltip becomes, for example, "Advance
-  status · Right-click to choose" on desktop, and the control carries
-  `aria-haspopup="dialog"`. The README covers the touch long-press.
+  status · Right-click to choose" on desktop. The Advance arrow carries
+  `aria-haspopup="dialog"`; controls with `role="checkbox"` (the Done-mode
+  marker, the selection circle, subtask markers) don't, because ARIA doesn't
+  allow it on that role. The README covers the touch long-press.
 
 ### The picker popover
 
@@ -253,12 +255,16 @@ their content, so a popover nested inside the card would be cut off.
 ```text
    ◐ Plan launch party        ← right-clicked or long-pressed marker
   ┌─────────────────────────────┐
+  │ Choose status            ✕  │
+  │ Open                        │
   │   ☐    ◐    ⚠    ↪    ❓     │
   │  [ ]  [/]  [!]  [>]  [?]    │
-  │  ─────────────────────────  │
+  │ ─────────────────────────── │
+  │ Done or cancelled           │
   │   ☑    ☑    ⊘               │
   │  [x]  [X]  [-]              │
-  │  ──────────────  hides card │
+  │ ─────────────────────────── │
+  │ Hides card                  │
   │   ⊟    ·                    │
   │  [d]  [~]                   │
   └─────────────────────────────┘
@@ -267,8 +273,11 @@ their content, so a popover nested inside the card would be cut off.
 - **Cells:** each cell is a button holding a `TaskStatusMarker` (about 20px)
   with the raw marker underneath. Its tooltip and `aria-label` are the name and
   marker, for example "Doing [/]", or just "[?]". The current status gets the
-  accent outline and `aria-checked="true"`. Thin dividers separate the open,
-  closed, and hidden rows. The hidden row carries a short "hides card" note.
+  accent outline and `aria-checked="true"`. Each row has a heading
+  saying what picking from it does: **Open** (the card stays), **Done or
+  cancelled** (the task is finished), and **Hides card** (archived or
+  ignored). Each heading's tooltip explains it, and each row is a `group`
+  labelled with its heading and explanation for screen readers.
   For a bulk pick, a cell is highlighted only when every selected card has
   that status.
 - **Placement:** below the control, flipping above or shifting sideways to stay
@@ -452,16 +461,16 @@ discovered.
 
 **Implemented by:**
 
-### Phase 3: Subtasks and selected cards
+### Phase 3: Subtasks and selected cards 🚧 IN PROGRESS
 
 **Goal:** The picker gesture works on subtask markers, and on selected cards in
 Select mode.
 
-1. [ ] Add `setSourceTaskStatus` and delegate `toggleSourceTaskStatus` to it.
+1. ✅ Add `setSourceTaskStatus` and delegate `toggleSourceTaskStatus` to it.
    Add action tests for picking open, done, and ignored markers on a subtask.
-2. [ ] Wire the gesture, `data-touch-drag="ignore"`, and the touch CSS on
+2. ✅ Wire the gesture, `data-touch-drag="ignore"`, and the touch CSS on
    `TaskSourceStatusButton`.
-3. [ ] Wire the gesture on the Select-mode selection control. Test a
+3. ✅ Wire the gesture on the Select-mode selection control. Test a
    mixed-file batch write and the "highlighted only when every selected card
    has it" rule.
 4. [ ] Manually check both on desktop and mobile.

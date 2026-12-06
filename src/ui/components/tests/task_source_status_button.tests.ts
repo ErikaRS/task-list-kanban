@@ -6,7 +6,7 @@ import type { Task } from "../../tasks/task";
 import TaskSourceStatusButton from "../TaskSourceStatusButton.svelte";
 
 const notices = vi.hoisted(() => [] as string[]);
-vi.mock("obsidian", () => ({ setIcon: vi.fn(), Notice: class { constructor(message: string) { notices.push(message); } } }));
+vi.mock("obsidian", () => ({ setIcon: vi.fn(), Platform: { isMobile: false }, Notice: class { constructor(message: string) { notices.push(message); } } }));
 
 let component: TaskSourceStatusButton | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; notices.length = 0; });

@@ -839,6 +839,47 @@ describe("task actions", () => {
 			expect(contents()).toBe("- [ ] Parent\n  - [ ] Child");
 		});
 
+		describe("picking a subtask's status (SPEC 0063)", () => {
+			it("sets an open marker in one step, skipping the cycle", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [ ] Child\n  - [ ] Sibling",
+					{ statusMarkerOrder: "/!" },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "!");
+				expect(contents()).toBe("- [ ] Parent\n  - [!] Child\n  - [ ] Sibling");
+			});
+
+			it("stamps a completion date for a chosen done marker and removes it when reopened", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [/] Child ^child",
+					{ doneStatusMarkers: "xX", propertySchemaOption: PropertySchemaOption.Dataview },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "X");
+				expect(contents()).toBe("- [ ] Parent\n  - [X] Child [completion:: 2026-06-15] ^child");
+
+				const reopened = await setupNestedActions(contents(), { doneStatusMarkers: "xX", propertySchemaOption: PropertySchemaOption.Dataview });
+				await reopened.actions.setSourceTaskStatus(reopened.taskId, 1, "?");
+				expect(reopened.contents()).toBe("- [ ] Parent\n  - [?] Child ^child");
+			});
+
+			it("writes an ignored marker on the subtask only", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [/] Child",
+					{ ignoredStatusMarkers: "~" },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "~");
+				expect(contents()).toBe("- [ ] Parent\n  - [~] Child");
+			});
+
+			it("writes nothing for the current status, and rejects a stale row", async () => {
+				const { actions, taskId, contents } = await setupNestedActions("- [ ] Parent\n  - [/] Child\n  - note");
+				const before = contents();
+				await actions.setSourceTaskStatus(taskId, 1, "/");
+				expect(contents()).toBe(before);
+				await expect(actions.setSourceTaskStatus(taskId, 2, "x")).rejects.toThrow("not a subtask");
+			});
+		});
+
 		it("deletes the full owned source block for a parent card", async () => {
 			const { actions, taskId, contents } = await setupNestedActions(
 				"- [ ] Parent\n  - [ ] Child\n- [ ] Sibling",
@@ -1042,6 +1083,25 @@ describe("task actions", () => {
 
 			expect(fileContents.get("a.md")).toBe("- [ ] One #sprint-2\n- [ ] Two #sprint-2");
 			expect(fileContents.get("b.md")).toBe("- [ ] Three #sprint-2");
+			expect(writeCount()).toBe(2);
+		});
+
+		it("sets a picked status on selected cards across files, writing each file once (SPEC 0063)", async () => {
+			const { fileContents, tasksByTaskId, metadataByTaskId } = await setupMultiFileTasks({
+				"a.md": "- [ ] One\n- [/] Two",
+				"b.md": "- [?] Three",
+			});
+			const { actions, writeCount } = setupActionsWithFileMap({ fileContents, tasksByTaskId, metadataByTaskId });
+			const ids = Array.from(tasksByTaskId.keys());
+			const [, twoId] = ids;
+
+			expect(actions.getSharedStatus(ids)).toBeUndefined();
+			expect(actions.getSharedStatus([twoId!])).toBe("/");
+
+			await actions.setTaskStatus(ids, "!");
+
+			expect(fileContents.get("a.md")).toBe("- [!] One\n- [!] Two");
+			expect(fileContents.get("b.md")).toBe("- [!] Three");
 			expect(writeCount()).toBe(2);
 		});
 

@@ -100,6 +100,8 @@ export type TaskActions = {
 	setTaskStatus: (ids: string[], status: string) => Promise<void>;
 	/** The status picker's grid for these tasks: the board's statuses plus each task's own. */
 	getStatusChoices: (ids: string[]) => StatusChoiceSection[];
+	/** SPEC 0063: the status every one of these cards has, or undefined if they differ. */
+	getSharedStatus: (ids: string[]) => string | undefined;
 	/**
 	 * Applies one or more date edits to one task in a single write. An empty
 	 * value clears that date. Separate writes per field would go through the
@@ -113,6 +115,8 @@ export type TaskActions = {
 	updateContent: (id: string, content: string, dateEdits?: ReadonlyArray<{ key: EditableDatePropertyKey; value: string }>, expectedSource?: MarkdownSource) => Promise<void>;
 	updateSourceBlockRow: (id: string, rowIndex: number, content: string, expectedSource?: MarkdownSource) => Promise<void>;
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
+	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
+	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
 	addSourceBlockRow: (
 		id: string,
 		rowIndex: number,
@@ -473,6 +477,34 @@ export function createTaskActions({
 		}
 	}
 
+	async function setSourceTaskStatus(id: string, rowIndex: number, status: string): Promise<void> {
+		// Every no-op path throws a reason so the caller's notice reports it (SPEC 0056).
+		const entry = getTaskWithMetadata(id);
+		if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
+
+		let nextRow = entry.task.setSourceTaskRowStatus(rowIndex, status);
+		if (nextRow == null) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+		const original = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		if (!original) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+		if (original.kind === "task") {
+			if (entry.task.sourceTaskRowStatus(rowIndex) === status) return;
+			nextRow = updateCompletionDateForTransition(nextRow, getPropertySchemaOption(),
+				entry.task.isSourceTaskLineComplete(original.rawLine), entry.task.isSourceTaskLineComplete(nextRow),
+				formatLocalDate(getCurrentDate?.() ?? new Date()));
+		}
+
+		if (original.source) {
+			const source = original.source;
+			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
+				replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
+		} else {
+			await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
+				if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before changing its status.");
+				return nextRow;
+			} }], prepareFileContentsForWrite);
+		}
+	}
+
 	async function setTaskStatus(ids: string[], status: string) {
 		const changing = ids.filter((id) => tasksByTaskId.get(id)?.displayStatus !== status);
 		const archived = changing.filter((id) => {
@@ -711,6 +743,12 @@ export function createTaskActions({
 
 		setTaskStatus,
 
+		getSharedStatus(ids) {
+			const statuses = new Set(ids.map((id) => tasksByTaskId.get(id)?.displayStatus));
+			const [status] = statuses;
+			return statuses.size === 1 ? status : undefined;
+		},
+
 		getStatusChoices(ids) {
 			const tasks = ids.map((id) => tasksByTaskId.get(id)).filter((task): task is Task => !!task);
 			const settings = getStatusChoiceSettings?.() ?? {
@@ -749,31 +787,14 @@ export function createTaskActions({
 		},
 
 		async toggleSourceTaskStatus(id, rowIndex) {
-			// Every no-op path throws a reason so the caller's notice reports it (SPEC 0056).
 			const entry = getTaskWithMetadata(id);
 			if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
-
-			let nextRow = entry.task.cycleSourceTaskRowStatus(rowIndex, getStatusMarkerOrder());
-			if (nextRow == null) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
-			const original = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
-			if (!original) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
-			if (original.kind === "task") {
-				nextRow = updateCompletionDateForTransition(nextRow, getPropertySchemaOption(),
-					entry.task.isSourceTaskLineComplete(original.rawLine), entry.task.isSourceTaskLineComplete(nextRow),
-					formatLocalDate(getCurrentDate?.() ?? new Date()));
-			}
-
-			if (original.source) {
-				const source = original.source;
-				await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
-					replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
-			} else {
-				await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
-					if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before changing its status.");
-					return nextRow;
-				} }], prepareFileContentsForWrite);
-			}
+			const next = entry.task.nextSourceTaskRowStatus(rowIndex, getStatusMarkerOrder());
+			if (next == null) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+			await setSourceTaskStatus(id, rowIndex, next);
 		},
+
+		setSourceTaskStatus,
 
 		async addSourceBlockRow(id, rowIndex, location, kind) {
 			const entry = getTaskWithMetadata(id);

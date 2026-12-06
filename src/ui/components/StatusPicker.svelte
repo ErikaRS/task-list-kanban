@@ -16,6 +16,12 @@
 	/** Cells per grid row; the arrow keys move by it. */
 	const COLUMNS = 5;
 	const BACKDROP_CLICK_WAIT_MS = 400;
+	/** Each row's heading, and what picking from it does to the card. */
+	const SECTION_LABELS: Record<StatusChoiceSection["kind"], { label: string; description: string }> = {
+		open: { label: "Open", description: "The task stays open, and the card stays on the board." },
+		closed: { label: "Done or cancelled", description: "The task is finished. Done statuses move the card to Done." },
+		hidden: { label: "Hides card", description: "Archived or ignored. The card leaves the board." },
+	};
 
 	let dialogEl: HTMLDivElement;
 	let style = "visibility: hidden";
@@ -184,13 +190,15 @@
 			</button>
 		</div>
 		<div role="radiogroup" aria-label="Statuses" class="tlk-status-picker-body">
-			{#each sections as section, sectionIndex (section.kind)}
-				{#if sectionIndex > 0}
-					<div class="tlk-status-picker-divider" role="separator">
-						{#if section.kind === "hidden"}<span>hides card</span>{/if}
-					</div>
-				{/if}
-				<div class="tlk-status-picker-grid">
+			{#each sections as section (section.kind)}
+				<div class="tlk-status-picker-section-label" title={SECTION_LABELS[section.kind].description}>
+					{SECTION_LABELS[section.kind].label}
+				</div>
+				<div
+					class="tlk-status-picker-grid"
+					role="group"
+					aria-label={`${SECTION_LABELS[section.kind].label}: ${SECTION_LABELS[section.kind].description}`}
+				>
 					{#each section.choices as choice (choice.marker)}
 						{@const index = choices.indexOf(choice)}
 						<button

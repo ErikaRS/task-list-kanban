@@ -2337,6 +2337,25 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 /* Status picker (SPEC 0063). Mounted on document.body, outside the board, so
    it is scoped by its own portal class. Theme status CSS reaches the cells'
    TaskStatusMarker through the classes that component supplies. */
+/* SPEC 0063: a control a long-press opens the status picker from (card
+   markers, selection circles, subtask markers). No iOS callout, selection,
+   or double-tap zoom; touch gets a 44×32 hit area without moving it. */
+.status-picker-trigger {
+	position: relative;
+	-webkit-touch-callout: none;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+	.status-picker-trigger::before {
+		content: "";
+		position: absolute;
+		inset: -6px -12px;
+	}
+}
+
 .tlk-status-picker-portal .tlk-status-picker-backdrop {
 	position: fixed;
 	inset: 0;
@@ -2444,17 +2463,15 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	white-space: pre;
 }
 
-.tlk-status-picker-portal .tlk-status-picker-divider {
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	min-height: 1px;
-	margin: var(--size-4-1) var(--size-4-1);
-	border-top: var(--border-width) solid var(--background-modifier-border);
-	color: var(--text-faint);
-	font-size: var(--font-ui-smallest);
+.tlk-status-picker-portal .tlk-status-picker-section-label {
+	padding: var(--size-4-1) var(--size-4-1) 2px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	cursor: default;
 }
 
-.tlk-status-picker-portal .tlk-status-picker-divider span {
-	margin-top: 2px;
+.tlk-status-picker-portal .tlk-status-picker-grid + .tlk-status-picker-section-label {
+	margin-top: var(--size-4-1);
+	border-top: var(--border-width) solid var(--background-modifier-border);
 }

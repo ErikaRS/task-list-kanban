@@ -632,23 +632,32 @@ export class Task {
 		];
 	}
 
-	cycleSourceTaskRowStatus(rowIndex: number, statusMarkerOrder: string): string | null {
+	/** The status a click on a subtask's marker advances it to, or null if the row isn't a subtask. */
+	nextSourceTaskRowStatus(rowIndex: number, statusMarkerOrder: string): string | null {
+		const status = this.sourceTaskRowStatus(rowIndex);
+		return status == null ? null : getNextStatusMarker(status, this.doneStatusMarkers, statusMarkerOrder).status;
+	}
+
+	/** The subtask row's current marker, or null if the row isn't a subtask. */
+	sourceTaskRowStatus(rowIndex: number): string | null {
 		const node = this.findSourceBlockNode(rowIndex);
-		if (!node || node.kind !== "task") {
-			return null;
-		}
-
+		if (!node || node.kind !== "task") return null;
 		const parsed = parseSourceTaskLine(node.rawLine);
-		if (!parsed) {
-			return null;
-		}
+		return parsed ? parsed.status || " " : null;
+	}
 
-		const next = getNextStatusMarker(
-			parsed.status || " ",
-			this.doneStatusMarkers,
-			statusMarkerOrder,
-		);
-		return `${parsed.indentation}${parsed.bullet} [${next.status}] ${parsed.content}`;
+	/** The subtask row rewritten with `status`, or null if the row isn't a subtask. */
+	setSourceTaskRowStatus(rowIndex: number, status: string): string | null {
+		const node = this.findSourceBlockNode(rowIndex);
+		if (!node || node.kind !== "task") return null;
+		const parsed = parseSourceTaskLine(node.rawLine);
+		if (!parsed) return null;
+		return `${parsed.indentation}${parsed.bullet} [${status}] ${parsed.content}`;
+	}
+
+	cycleSourceTaskRowStatus(rowIndex: number, statusMarkerOrder: string): string | null {
+		const next = this.nextSourceTaskRowStatus(rowIndex, statusMarkerOrder);
+		return next == null ? null : this.setSourceTaskRowStatus(rowIndex, next);
 	}
 
 	isSourceTaskStatusDone(status: string): boolean {
