@@ -19,6 +19,18 @@ export type GroupSource =
 	| { kind: "tag-prefix"; prefix?: string; includeTags?: string[] }
 	| { kind: "property"; key: string; collapsePastDates?: boolean };
 
+/** Whether a saved group id belongs to the grouping currently being displayed. */
+export function groupBucketBelongsToSource(id: string, source: GroupSource): boolean {
+	switch (source.kind) {
+		case "none": return id === DEFAULT_GROUP_BUCKET_ID;
+		case "file": return id.startsWith("file:") || id === DEFAULT_GROUP_BUCKET_ID;
+		case "folder": return id.startsWith("folder:");
+		case "tag-prefix": return id.startsWith(`tag-prefix:${normalizeTagPrefix(source.prefix)}:`);
+		case "property": return id.startsWith(`property:${source.key}:`);
+		case "text": return id === "text-unassigned" || source.literals.some(value => id === `text:${value.trim()}`);
+	}
+}
+
 export interface GroupBucket {
 	id: string; // stable internal id
 	label: string; // user-facing label

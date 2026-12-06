@@ -7,6 +7,10 @@ import type { App } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
 import type { ColumnTag } from "../../columns/columns";
 import type { BoardMatrix } from "../board_matrix";
+import { presentBoard, resolveBoardFilter, toggleBoardSectionCollapse } from "../board_presentation";
+import { defaultSettings } from "../../settings/settings_store";
+import { createNameModeColumns, parseTask as parseFixtureTask } from "../../tasks/tests/task_test_helpers";
+import { listCellKey } from "../list_layout";
 import { MOBILE_CREATION } from "../mobile_creation";
 import BoardList from "../board_list.svelte";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
@@ -185,4 +189,39 @@ it("moves a card to another column with a touch long-press and drag", async () =
 		vi.runOnlyPendingTimers();
 		vi.useRealTimers();
 	}
+});
+
+// Both List hierarchies must fold a single empty intersection while another
+// section in the same column still contains a task, and allow expansion.
+it.each([false, true])("expands an automatically folded inner section (group dominant: %s)", async groupDominant => {
+	const columns = createNameModeColumns(["Doing"]);
+	const task = parseFixtureTask("- [ ] Write #doing #project/work", { columns });
+	let settings = { ...defaultSettings, columns, collapseEmptySections: true,
+		groupSource: { kind: "tag-prefix" as const, prefix: "project/", includeTags: ["project/work", "project/home"] } };
+	const today = new Date(2026, 11, 5);
+	const filter = resolveBoardFilter("", []);
+	const render = () => presentBoard({ tasks: [task], settings, filter, today }).matrix;
+	const home = "tag-prefix:project/:project/home";
+	const onToggleCellCollapse = vi.fn((primaryId: ColumnTag, secondaryId: string) => {
+		const next = toggleBoardSectionCollapse(settings, "cell", listCellKey(secondaryId, primaryId), true, true);
+		settings = { ...settings, ...next };
+		component!.$set({ matrix: render() });
+	});
+	// Group-dominant outer Home is itself empty, so expand it first to
+	// exercise the independently folded inner column section.
+	settings = { ...settings, expandedSections: [JSON.stringify(["group", home])] };
+	const initial = render();
+	const host = mount(false, { matrix: initial, isVerticalFlow: groupDominant, onToggleCellCollapse, taskActions: undefined });
+	expect(host.querySelector(".task")).not.toBeNull();
+	const label = groupDominant ? "Expand Doing in home" : "Expand home in Doing";
+	// Read-only embeds show the folds but cannot toggle them.
+	expect(host.querySelector(`[aria-label="${label}"]`)).toBeNull();
+	component!.$set({ taskActions: { getTargetDestination: () => null } as unknown as TaskActions });
+	await tick();
+	const expand = host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+	expect(expand).not.toBeNull();
+	expand!.click();
+	await tick();
+	expect(onToggleCellCollapse).toHaveBeenCalledWith(doing, home);
+	expect(host.querySelectorAll('[aria-label="Add new task to Doing"]')).toHaveLength(2);
 });

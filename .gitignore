@@ -36,3 +36,6 @@ tmp_specs/
 
 # claude local settings
 .claude/settings.local.json
+
+# Local development and review worktrees
+worktrees/

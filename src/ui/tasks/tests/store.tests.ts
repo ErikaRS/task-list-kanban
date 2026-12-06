@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { writable, type Writable } from "svelte/store";
+import { get, writable, type Writable } from "svelte/store";
 import { TFile } from "obsidian";
 import { createTasksStore } from "../store";
 import { defaultSettings, type SettingValues } from "../../settings/settings_store";
@@ -66,6 +66,55 @@ describe("createTasksStore", () => {
 		includeFilter = [];
 		initialise();
 		expect(snapshots.at(-1)).toEqual([]);
+	});
+
+	it("marks the index ready only after every initial file finishes", async () => {
+		const first = createFile("first.md");
+		const second = createFile("second.md");
+		const vault = createVault([first, second], new Map());
+		let finishSecond!: (content: string) => void;
+		const pending = new Promise<string>(resolve => { finishSecond = resolve; });
+		vault.read.mockImplementation(file => file === first ? Promise.resolve("- [ ] First #todo") : pending);
+		const { initialise, tasksReadyStore, snapshots } = createStoreHarness(vault, () => null);
+		const complete = initialise();
+		await Promise.resolve();
+		expect(get(tasksReadyStore)).toBe(false);
+		finishSecond("- [ ] Second #todo");
+		await complete;
+		expect(get(tasksReadyStore)).toBe(true);
+		expect(snapshots.at(-1)?.map(task => task.content)).toEqual(["First", "Second"]);
+	});
+
+	it.each([false, true])("protects readiness and cached tasks across overlapping scans (new scan first: %s)", async newFirst => {
+		const file = createFile("tasks.md");
+		const vault = createVault([file], new Map());
+		const { initialise, tasksReadyStore, snapshots } = createStoreHarness(vault, () => null);
+		let finishOld!: (content: string) => void;
+		let finishNew!: (content: string) => void;
+		vault.read.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; }))
+			.mockReturnValueOnce(new Promise(resolve => { finishNew = resolve; }));
+		const oldScan = initialise();
+		const newScan = initialise();
+		if (newFirst) {
+			finishNew("- [ ] New #todo");
+			await newScan;
+			finishOld("- [ ] Old #todo");
+			await oldScan;
+		} else {
+			finishOld("- [ ] Old #todo");
+			await oldScan;
+			expect(get(tasksReadyStore)).toBe(false);
+			finishNew("- [ ] New #todo");
+			await newScan;
+		}
+		expect(get(tasksReadyStore)).toBe(true);
+		expect(snapshots.at(-1)?.map(task => task.content)).toEqual(["New"]);
+		const log = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			vault.read.mockRejectedValueOnce(new Error("Read failed"));
+			await initialise();
+			expect(get(tasksReadyStore)).toBe(false);
+		} finally { log.mockRestore(); }
 	});
 
 	it("publishes task removal after a tracked file is deleted", async () => {
@@ -152,7 +201,7 @@ function createStoreHarness(
 		...defaultSettings,
 		columns,
 	});
-	const { tasksStore, initialise, knownStatusMarkers } = createTasksStore(
+	const { tasksStore, tasksReadyStore, initialise, knownStatusMarkers } = createTasksStore(
 		vault as never,
 		{} as never,
 		() => undefined,
@@ -171,7 +220,7 @@ function createStoreHarness(
 		snapshots.push(tasks.map((task) => ({ content: task.content })));
 	});
 
-	return { initialise, snapshots, taskSnapshots, knownStatusMarkers };
+	return { initialise, tasksReadyStore, snapshots, taskSnapshots, knownStatusMarkers };
 }
 
 function createVault(files: TFile[], contents: Map<string, string>) {
