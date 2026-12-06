@@ -82,11 +82,11 @@ theme fallback when no value was specified. It does not save that value until
 edited. There is no grey reset button or special grey selection.
 
 One native labeled Obsidian `Setting` row owns the source, default color, and
-overrides as one configuration. The source name carries the normal inheritance
-control. Its default and overrides sit in a compact connected group beneath
-it, with small sublabels and no full setting-row separators. Mapping rows align
+mapping rules as one configuration. The source name carries the normal inheritance
+control. Its default and rules sit in a compact connected group beneath
+it, with no mapping-list header or full setting-row separators. Mapping rows align
 target, swatch/hex, and compact icon actions. Use X icons for removal, small
-up/down icons for tag order, and a single Add button beside Overrides. Narrow
+up/down icons for tag order, and a single right-aligned Add button. Narrow
 containers wrap each target above its color/actions, keeping controls readable.
 
 Tag mode offers tag suggestions and manual entry. Use known vault values for

@@ -149,7 +149,6 @@ export class TaskColorsEditor {
 			priority: "",
 		};
 		const heading = parent.createDiv({ cls: "task-color-rules-heading" });
-		heading.createSpan({ text: "Overrides", cls: "task-color-label" });
 		this.button(heading, "Add", () => {
 			if (source === "file") this.draft.files.push({ kind: "file", path: "", color: "" });
 			else if (source === "tag") this.draft.tags.push({ tag: "", color: "" });
