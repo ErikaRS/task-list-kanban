@@ -1,4 +1,6 @@
-Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 implemented; its manual device checks are open)
+Status: COMPLETE
+
+Implemented: 2026-12 ([#237](https://github.com/ErikaRS/task-list-kanban/pull/237), released in 2.28.0). Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05.
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -25,13 +27,13 @@ This spec changes dragging on both platforms:
   plugin, not the operating system, decides what a long-press does.
 
 This change is worth making on its own. It also lets
-[SPEC 0063](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) (status picker,
+[SPEC 0063](../SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) (status picker,
 [#175](https://github.com/ErikaRS/task-list-kanban/issues/175)) give a
 long-press on the status marker a different meaning.
 
 Both changes alter long-standing habits. They are called out in the README and
 must lead the release notes ([Release notes](#release-notes)). They amend
-requirement 7 of [SPEC 0060](complete/SPEC_0060__COMPLETE__CARD_ACTIONS.md),
+requirement 7 of [SPEC 0060](SPEC_0060__COMPLETE__CARD_ACTIONS.md),
 which made the grip a hover-only hint while the whole row stayed draggable.
 There is deliberately no setting to restore the old behavior. The owner may
 reconsider if people object.
@@ -264,7 +266,7 @@ to hit and clear of the color strip.
 
 **Implemented by:** [#237](https://github.com/ErikaRS/task-list-kanban/pull/237)
 
-### Phase 2: Touch long-press drag
+### Phase 2: Touch long-press drag ✅ COMPLETE
 
 **Goal:** On touch, a long-press anywhere on a card or subtask row picks it up
 and drags it to the same targets as a mouse drag.
@@ -298,7 +300,7 @@ and drags it to the same targets as a mouse drag.
    "Changed in *version*" note. Add the "Amended by SPEC 0062" note to SPEC
    0060's requirement 7. Write the commit bodies and PR callout per
    [Release notes](#release-notes).
-6. [ ] Manually check on iOS and Android, phone and tablet, portrait and
+6. ✅ Manually check on iOS and Android, phone and tablet, portrait and
    landscape:
    - moving a card between columns, including into a collapsed section;
    - manual-order reordering;

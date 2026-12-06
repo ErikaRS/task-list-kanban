@@ -1,4 +1,6 @@
-Status: IN_PROGRESS — implemented on feature branch; owner manual acceptance pending
+Status: COMPLETE
+
+Implemented: 2026-12
 
 # SPEC 0064: Task Accent Colors by File, Tag, Status, or Priority
 
@@ -24,7 +26,7 @@ as the default. Unmatched cards use a configurable default color whose built-in
 default is the same theme grey as uncolored columns. Tag rules use ordered
 first-match. Reuse the existing file/path picker; rename tracking is out of
 scope. Colors are board settings with global defaults, excluded from saved
-views. Implementation details below describe the feature branch; manual acceptance remains open.
+views. Implementation and owner manual acceptance are complete.
 
 ## User Requirements
 
@@ -375,10 +377,10 @@ be refined during implementation without expanding the agreed scope.
 
 ## Implementation Plan
 
-All four implementation slices are in place. Automated validation passed;
-manual acceptance remains open for the owner.
+All four implementation slices are complete. Automated validation passed;
+the owner confirmed the requested manual acceptance checklist on 2026-12-05.
 
-### Phase 1: Working file/folder accents — implementation ready; manual acceptance pending
+### Phase 1: Working file/folder accents ✅ COMPLETE
 
 **Goal:** Configure file/folder colors and a fallback, save/reopen, and see
 consistent accents on non-archived board/embed cards while Column stays default.
@@ -395,14 +397,14 @@ consistent accents on non-archived board/embed cards while Column stays default.
 5. ✅ Verify exact-file/deepest-folder precedence, path boundaries,
    unmatched fallback, old-board compatibility, inheritance/reset, and
    persistence at their owning layer.
-6. [ ] Run `npm run build` and `npm test`; perform the applicable manual checks
+6. ✅ Run `npm run build` and `npm test`; perform the applicable manual checks
    below, and document the working behavior in README/architecture.
 
 **Deliverable:** A usable file/folder-color feature with no changes to task source.
 
-**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239).
 
-### Phase 2: Working ordered tag accents — implementation ready; manual acceptance pending
+### Phase 2: Working ordered tag accents ✅ COMPLETE
 
 **Goal:** Configure tag colors, resolve overlapping matches, and switch sources
 without losing mappings, on every surface supported by Phase 1.
@@ -416,14 +418,14 @@ without losing mappings, on every surface supported by Phase 1.
 4. ✅ Add representative renderer/embed wiring checks where existing
    tests cannot catch a lost prop or stale settings update; avoid repeating
    the resolver's full case matrix through components.
-5. [ ] Run both quality gates, complete applicable manual checks, and update
+5. ✅ Run both quality gates, complete applicable manual checks, and update
    README, architecture, this spec, and the index with implementation links.
 
 **Deliverable:** File/folder and Tag modes work end to end; archives stay neutral.
 
-**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239).
 
-### Phase 3: Working schema-dependent status accents — implementation ready; manual acceptance pending
+### Phase 3: Working schema-dependent status accents ✅ COMPLETE
 
 **Goal:** Color cards by their current checkbox marker with the selected schema,
 including Done cards, while preserving mappings across schema changes.
@@ -436,14 +438,14 @@ including Done cards, while preserving mappings across schema changes.
    after status actions or schema changes, on every non-archived surface.
 4. ✅ Verify exact markers, unchecked space, distinct `x`/`X`, schema switching,
    inheritance, Done matching, and archive/restore behavior at the owning layers.
-5. [ ] Run both quality gates, perform applicable manual checks, and document
+5. ✅ Run both quality gates, perform applicable manual checks, and document
    status coloring and schema-unavailable behavior.
 
 **Deliverable:** Schema-gated Status coloring works in live boards and embeds.
 
-**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239).
 
-### Phase 4: Working schema-dependent priority accents — implementation ready; manual acceptance pending
+### Phase 4: Working schema-dependent priority accents ✅ COMPLETE
 
 **Goal:** Color cards by priority as parsed by the selected task schema, with
 separate mappings for each schema and an optional No priority match.
@@ -457,12 +459,12 @@ separate mappings for each schema and an optional No priority match.
    unsupported types, and switching through None at the owning layers.
 4. ✅ Add representative interaction/lifecycle checks for the property editor
    and schema changes; reuse resolver coverage rather than repeating it.
-5. [ ] Run both quality gates, complete remaining manual checks, and update
+5. ✅ Run both quality gates, complete remaining manual checks, and update
    README, architecture, this spec, and the index with implementation links.
 
 **Deliverable:** All five sources satisfy the agreed behavior end to end.
 
-**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239).
 
 ### Automated verification — 2026-12-05
 
@@ -474,60 +476,33 @@ separate mappings for each schema and an optional No priority match.
   suites. Editor interaction tests exercise invalid draft recovery, ordering
   and focus, schema retention and hidden options, path inference, the initial default
   picker color, and immediate normalized matching. Existing List and embed suites cover the shared renderer wiring.
-- README and architecture are updated. Manual checks below are reserved for
-  the owner and have not been marked passed.
+- README and architecture are updated. The owner confirmed the manual
+  acceptance checklist below on 2026-12-05.
 
-### Validation strategy and manual acceptance
+### Manual acceptance — owner confirmed 2026-12-05
 
-Extend `settings_store.tests.ts` / `global_settings.tests.ts` for persistence,
-malformed-setting isolation, and sparse inheritance. Put precedence and
-fallback cases in one pure resolver suite. Inspect existing board/embed/card
-tests before adding representative interaction or lifecycle coverage; color
-wording and CSS class assertions do not validate the feature.
+The owner confirmed completing the requested manual checklist in this chat.
+The final settings appearance was also accepted after the layout refinements.
+Detailed matching/parser edge cases remain covered by the automated suites;
+this records the focused manual pass, rather than claiming an additional
+manual run of every parsing case.
 
-All checks below are unverified:
-
-- [ ] Existing unconfigured boards keep their current appearance, including
-  Done, Uncategorized, and the archive pane.
-- [ ] With colored columns and mapped/unmapped tasks, verify custom/default
-  accents in Table, transposed Table, desktop List, mobile, and both embed
-  layouts. Built-in fallback matches the default column grey across themes;
-  header and drop colors still describe the destination column.
-- [ ] Tag conflicts follow the configured drag order after save/reopen;
-  cancelled/self drops leave order alone. Sorting, filtering, grouping, and
-  saved-view changes do not reassign colors. Paths retain specificity matching.
-- [ ] Hidden/placement tags still match; excluded tasks remain excluded;
-  parent and separately rendered nested-task cards use their own headers.
-- [ ] Exact file beats nested folder beats parent folder, regardless of
-  rule order. Folder matches include descendants and respect path boundaries.
-- [ ] Moving a task between files or replacing a matching tag updates its
-  color. Done cards keep normal rule matching; completion reevaluates current
-  tags, status, and priority without remembering the previous accent.
-- [ ] Archived cards receive no color in any mode, even with matching rules
-  or a custom fallback. Restoring to Done reevaluates the current matching rule.
-- [ ] Status/Priority are hidden with schema None. A retained unavailable
-  selection uses fallback; reenabling or switching schemas restores only that
-  schema's mappings. Unchecked space and distinct done markers match literally.
-- [ ] Tasks Plugin priorities use named native levels; Dataview handles text,
-  numeric values, and zero. No priority is distinct from unmatched priorities
-  and literal Dataview text `none`; other-schema syntax never supplies a match.
-- [ ] An open board/embed refreshes colors after a board/global-default or
-  schema change. Embeds expose no new editing controls or writes, and the
-  archive page stays uncolored without rescanning for color-only changes.
-- [ ] Save/reopen preserves all mapping collections, fallback, and tag order;
-  global defaults, board overrides, pin/reset, and invalid input behave as
-  specified. Applying or saving a view never changes color definitions.
-- [ ] The existing file/path picker selects files and folders; rules for paths
-  with no current tasks remain editable and reusable.
-- [ ] Keyboard navigation, invalid-input recovery, narrow/mobile settings,
-  and light/dark themes work in the test vault and another theme/configuration.
-- [ ] Default picker starts at the current fallback color; changing it persists
-  normally. There is no dedicated grey reset button.
-- [ ] The source selector says Path. Path rows have no type or vault-root
-  selector, and Status/Priority are absent from the selector without a schema.
-- [ ] Task colors reads as one labeled setting: default and override controls
-  are visibly grouped beneath the source without separate setting dividers.
-  Inheritance sits beside the source name, and mapping rows use compact X
-  buttons with accessible remove labels.
-- [ ] Changing color settings leaves task source bytes untouched, including
-  multiline content, nested items, and line endings.
+- ✅ Save/reopen the board and reload Obsidian: colors, source selections,
+  and tag order survive.
+- ✅ Global defaults apply to an inheriting board; local changes override
+  them, and Reset restores inheritance.
+- ✅ Overlapping file/folder rules use specificity. A task matching multiple
+  tags changes color when its tag-rule order changes.
+- ✅ Switch Tasks Plugin → Dataview → None → back: unavailable sources are
+  hidden and their previous mappings return.
+- ✅ Edit tags/properties or move tasks between files: colors refresh. Done
+  cards match normally; archived cards stay uncolored.
+- ✅ Spot-check Table, transposed Table, List, and embedded boards, including
+  updates while the embed is already open.
+- ✅ Check light/dark themes and narrow/mobile settings, including the picker
+  and drag controls.
+- ✅ Changing color settings leaves task Markdown untouched; applying a saved
+  view leaves color definitions unchanged.
+- ✅ Final settings refinements: one grouped setting, Path label and inferred
+  path types, no vault-root/grey reset controls, no mapping-list header, X
+  removal icons, Add beneath the list, and tag drag grips without arrows.
