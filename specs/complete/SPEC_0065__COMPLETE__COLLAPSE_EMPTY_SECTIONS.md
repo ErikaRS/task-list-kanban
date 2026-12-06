@@ -96,7 +96,7 @@ renderer setting props or task-parser inputs are needed.
 
 **Deliverable:** Empty board sections fold without disappearing or losing task-creation access.
 
-**Implemented by:** Implementation commit accompanying this spec; link recorded with the release update.
+**Implemented by:** [64a3d5f](https://github.com/ErikaRS/task-list-kanban/commit/64a3d5f) and [#243](https://github.com/ErikaRS/task-list-kanban/pull/243).
 
 **Acceptance:** The owner confirmed manual testing complete and approved check-in
 and release on 2026-12-05. All automated checks pass; no acceptance checks remain.

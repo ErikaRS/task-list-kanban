@@ -78,7 +78,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0063 — Status Picker on the Status Marker](complete/SPEC_0063__COMPLETE__STATUS_PICKER.md) — Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05; implemented in [#241]({P}/pull/241). Refs [#175]({P}/issues/175).
 - [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
-- [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05. Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
+- [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
 
 ## Numbering and maintenance
 
