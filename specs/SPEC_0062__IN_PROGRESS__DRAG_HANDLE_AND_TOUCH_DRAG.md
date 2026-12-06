@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (spec drafted; implementation not started)
+Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 implemented; its manual device checks are open)
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -217,28 +217,28 @@ Both phases ship in the same release, so the notes describe one change.
 
 ## Implementation Plan
 
-### Phase 1: Mouse drags only from the handle
+### Phase 1: Mouse drags only from the handle ✅ COMPLETE
 
 **Goal:** With a mouse, cards and subtask rows drag only from a larger grip that
 sits clear of the color strip. Touch behavior is unchanged until Phase 2.
 
-1. [ ] Move `draggable` and the `dragstart` handlers from the card and row roots
+1. ✅ Move `draggable` and the `dragstart` handlers from the card and row roots
    to the grip in `TaskLineRow`. Set the whole card or row as the drag image.
    Keep multi-select dragging and the editing guard. Under
    `Platform.isMobile`, keep today's whole-card native drag until Phase 2
    replaces it.
-2. [ ] Lay the grip out in the row's left padding, with shared CSS variables
+2. ✅ Lay the grip out in the row's left padding, with shared CSS variables
    for the strip width and the gaps, per the clearance diagram. Draw it faintly
    at rest and fully on hover. Move `cursor: grab` from the card to the grip.
-3. [ ] Skip opening the editor on a mouseup that ends a text selection inside
+3. ✅ Skip opening the editor on a mouseup that ends a text selection inside
    the card.
-4. [ ] Update the component tests (`task_folding.tests.ts` and neighbors):
+4. ✅ Update the component tests (`task_folding.tests.ts` and neighbors):
    - the card root and subtask row aren't draggable, and their grips are;
    - `dragstart` on the grip records the dragged IDs, including selected
      cards;
    - a read-only or editing card has no draggable grip;
    - a mouseup after selecting text doesn't open the editor.
-5. [ ] Manually check desktop, in Table and List: moving between columns and
+5. ✅ Manually check desktop, in Table and List: moving between columns and
    lanes, manual-order reordering, multi-select drag, subtask reordering, text
    selection, and the gap between the strip and the grip at every subtask
    depth.
@@ -246,18 +246,34 @@ sits clear of the color strip. Touch behavior is unchanged until Phase 2.
 **Deliverable:** On desktop, dragging works only from the grip, which is easy
 to hit and clear of the color strip.
 
-**Implemented by:**
+**Implementation notes:**
+
+- The grip stays inside the marker box, absolutely positioned to its left,
+  with its width set to the hit area (gap + icon + gap). Because the card's
+  left padding is now strip + hit width, the hit area starts exactly at the
+  strip's inner edge at depth 0 and moves with each subtask's indentation.
+- The card owns the shared variables (`--task-strip-width`,
+  `--task-grip-gap-before`, `--task-grip-icon-size`, `--task-grip-gap-after`,
+  `--task-line-base-padding-left`), so the tag, property, footer, and card
+  action rows and the subtask drop indicator move with the marker.
+- The phone rule from Phase 2 (no grip without a fine pointer) already ships
+  here as CSS, so phone List cards keep today's width at this checkpoint.
+- The card and row roots keep their `dragstart` listeners, but only act on
+  them when the whole row is the drag source (mobile, until Phase 2). On
+  desktop they ignore drags of selected text or links that bubble up.
+
+**Implemented by:** [#237](https://github.com/ErikaRS/task-list-kanban/pull/237)
 
 ### Phase 2: Touch long-press drag
 
 **Goal:** On touch, a long-press anywhere on a card or subtask row picks it up
 and drags it to the same targets as a mouse drag.
 
-1. [ ] Add the `use:dropZone` action and move the native handlers in
+1. ✅ Add the `use:dropZone` action and move the native handlers in
    `BoardCell`, `ListSectionHeader`, `DesktopAxisHeader`, and `TaskSourceRow`
    onto adapters. Mouse behavior stays the same, and the existing drop tests
    still pass.
-2. [ ] Add `touch_drag.ts`:
+2. ✅ Add `touch_drag.ts`:
    - the press, lift, drag, drop, and cancel steps;
    - the floating copy and auto-scroll;
    - click suppression after a lift;
@@ -267,7 +283,7 @@ and drags it to the same targets as a mouse drag.
    Wire it to cards and subtask rows for non-mouse pointers. Hide the grip on
    phones, turn off the touch callout and selection on cards under touch, and
    hide the floating add button while a card is lifted.
-3. [ ] Unit-test the controller with fake timers:
+3. ✅ Unit-test the controller with fake timers:
    - a press held 500 ms lifts;
    - movement or lifting before then cancels;
    - after a lift, the click is swallowed;
@@ -275,9 +291,9 @@ and drags it to the same targets as a mouse drag.
    - a drop outside every zone writes nothing;
    - `pointercancel` aborts;
    - an opted-out control never lifts.
-4. [ ] Add one component test: a touch long-press on a card body, a move over
+4. ✅ Add one component test: a touch long-press on a card body, a move over
    another column's cell, and a lift move the card through `executeDropPlan`.
-5. [ ] Update the README's Task Actions **Move** bullet, the subtask grip
+5. ✅ Update the README's Task Actions **Move** bullet, the subtask grip
    sentence, and Manual sorting for both input types, with a short
    "Changed in *version*" note. Add the "Amended by SPEC 0062" note to SPEC
    0060's requirement 7. Write the commit bodies and PR callout per
@@ -297,7 +313,22 @@ and drags it to the same targets as a mouse drag.
 subtasks. The README and commits describe both drag changes for the release
 notes.
 
-**Implemented by:**
+**Implementation notes:**
+
+- Adapter methods also receive the zone element (`over(point, zone)`), so
+  per-card reorder slots and subtask rows can measure themselves without a
+  binding each.
+- Native `dragleave` ignores moves onto the zone's own children, so zones no
+  longer flicker as the pointer crosses card content.
+- The drop handlers no longer fall back to `text/plain` drag data: every drag
+  they accept comes from the drag stores.
+- A press inside a subtask row is claimed by the row, so its card never also
+  starts a timer. Read-only and editing rows register or start nothing.
+- The floating add button is hidden through a `body.tlk-touch-dragging` class.
+  Compact empty cells keep theirs, because it sits in the normal flow.
+- The README's "Changed in" note names 2.28.0, the next minor release.
+
+**Implemented by:** [#237](https://github.com/ErikaRS/task-list-kanban/pull/237)
 
 ## Design Notes and Open Questions
 

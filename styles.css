@@ -1982,6 +1982,12 @@ body.tlk-mobile-editor-open .task-list-kanban-view .mobile-create-task {
 	display: none;
 }
 
+/* A floating add button would cover drop targets while a card is lifted by
+   touch (SPEC 0062). Compact empty cells keep theirs: it sits in the flow. */
+body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
+	visibility: hidden;
+}
+
 .task-list-kanban-view.task-list-kanban-view .mobile-list-cell.compact-empty .mobile-create-task {
 	position: static;
 	align-self: flex-end;
@@ -2304,4 +2310,26 @@ body.tlk-mobile-editor-open .task-list-kanban-view .mobile-create-task {
 .task-list-kanban-settings-inline .column-editor-row-content > .column-editor-rename-option {
 	margin-top: var(--size-4-1);
 	white-space: normal;
+}
+
+/* SPEC 0062: the floating copy of a card or subtask row lifted by touch. */
+.tlk-touch-drag-ghost {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: var(--layer-dragged-item, 1000);
+	box-sizing: border-box;
+	width: var(--tlk-ghost-width);
+	margin: 0;
+	background: var(--background-primary);
+	border-radius: var(--radius-s);
+	box-shadow: var(--shadow-l);
+	opacity: 0.92;
+	pointer-events: none;
+	transform: translate(var(--tlk-ghost-x), var(--tlk-ghost-y));
+}
+
+.tlk-touch-drag-ghost.is-returning {
+	transition: transform 180ms ease-out, opacity 180ms ease-out;
+	opacity: 0;
 }

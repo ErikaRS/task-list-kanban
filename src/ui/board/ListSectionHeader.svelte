@@ -5,6 +5,7 @@
 	import { TFile, type App } from "obsidian";
 	import type { TaskActions } from "../tasks/actions";
 	import { isDraggingStore } from "../dnd/store";
+	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
 	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
@@ -41,22 +42,18 @@
 		})
 		: null;
 
-	function handleDragOver(e: DragEvent) {
-		if (!isCollapsed || readonly) return;
-		e.preventDefault();
-		if (e.dataTransfer) e.dataTransfer.dropEffect = groupDropPlan ? "move" : "none";
-	}
+	// A collapsed section's header takes drops for the hidden section. It is
+	// outlined whenever it can take the current drag, so hovering adds nothing.
+	const headerZone: DropZoneAdapter = {
+		accepts: () => isCollapsed && groupDropPlan !== null,
+		over: () => {},
+		leave: () => {},
+		drop: () => handleDrop(),
+	};
 
-	async function handleDrop(e: DragEvent) {
-		if (!isCollapsed) return;
-		e.preventDefault();
-		if (!groupDropPlan || !draggingData || !taskActions) return;
-		const taskIds = draggingData.draggedTaskIds.length > 0
-			? draggingData.draggedTaskIds
-			: (() => {
-				const id = e.dataTransfer?.getData("text/plain");
-				return id ? [id] : [];
-			})();
+	async function handleDrop() {
+		if (!isCollapsed || !groupDropPlan || !draggingData || !taskActions) return;
+		const taskIds = draggingData.draggedTaskIds;
 		if (taskIds.length === 0) return;
 		await executeDropPlan({
 			plan: groupDropPlan,
@@ -71,13 +68,11 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:element
 	this={`h${headingLevel}`}
 	class={`mobile-section-heading ${className}`}
 	class:drop-target={groupDropPlan !== null}
-	on:dragover={handleDragOver}
-	on:drop={handleDrop}
+	use:dropZone={readonly ? undefined : headerZone}
 >
 	{#if collapsible && readonly}
 		<span class="mobile-group-toggle is-static" aria-hidden="true">{isCollapsed ? "▶" : "▼"}</span>

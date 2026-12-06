@@ -278,8 +278,9 @@ cards instead, so a card shows its nested notes and bullets but not the nested
 tasks (or anything nested under them), and no task appears twice.
 Add a subtask with the card's **Add subtask** button: in the action row below the
 task text on Table cards, or on the task line in the List layout. It works on a
-folded card too, and unfolds the card to show the new subtask. Hover over a card
-or subtask to see its drag handle to the left of the checkbox.
+folded card too, and unfolds the card to show the new subtask. Move a subtask
+within its card the same way you move a card: with a mouse, drag its grip to the
+left of the checkbox; on a phone or tablet, press and hold the subtask, then drag.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
 Any card with nested content has a fold chevron to hide or show all of its
@@ -330,7 +331,11 @@ done, that marker setting determines whether the task is hidden or treated as co
 ### Task Actions
 
 - **Edit**: click task text, edit inline, then click away or press Enter.
-- **Move**: drag a task to another column, or choose a column from the task menu.
+- **Move**: drag a task to another column, or choose **Move to** in the task menu.
+  With a mouse or trackpad, drag a card by its grip, to the left of the checkbox;
+  dragging anywhere else on a card selects its text. On a phone or tablet, press
+  and hold anywhere on a card, then drag it. *Changed in 2.28.0: with a mouse,
+  cards used to drag from anywhere on the card.*
 - **Complete / Cycle Status**: in **Done** mode, click the task checkbox to mark a task done and move it to **Done**. If a status cycle sequence is configured, clicking the checkbox will instead advance the task status through the specified sequence.
 - **Advance**: choose **Advance** from the card action mode selector beside the total task count above the board, then click a card's arrow to move it to the next configured column. The workflow runs from **Uncategorized** through custom columns to **Done**, then **Archived**, regardless of the board's visual direction or hidden columns.
 - **Cancel or restore**: use the task menu to switch between cancelled and active.
@@ -358,7 +363,7 @@ Use the **Sort** dropdown in the board header to order tasks within each column:
 - **File order**: use natural order from Markdown files.
 - **Task name**: sort by task text, ordering embedded numbers naturally (for example, Task 2 before Task 10).
 - **Property sorting**: sort by parsed task properties such as dates or priorities when a property schema is enabled.
-- **Manual**: drag one task within a column to pin a custom order.
+- **Manual**: drag one task within a column (by its grip with a mouse, or press and hold on touch) to pin a custom order.
 
 Manual sorting keeps pinned tasks together at the top of the column. Pinned cards show a pin marker; click it to unpin the task and return it to the file-order tail. When a task is first pinned, the plugin will add an Obsidian block link like `^abc123` to the source line unless one already exists, so the order survives text edits and reloads.
 
