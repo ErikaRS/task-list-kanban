@@ -1502,7 +1502,7 @@ If your plugin does not need CSS, delete this file.
 }
 
 /* Shared by board settings and the inline global board-default editor.
-   Main fields use Obsidian Setting rows; mappings use a compact aligned list. */
+   One Obsidian Setting row owns its default and override controls. */
 .task-colors-editor {
 	container-type: inline-size;
 	min-width: 0;
@@ -1510,6 +1510,47 @@ If your plugin does not need CSS, delete this file.
 
 .task-colors-editor > .setting-item:first-child {
 	border-top: 0;
+}
+
+.task-colors-editor .task-color-setting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--size-4-2) var(--size-4-4);
+}
+
+.task-colors-editor .task-color-details {
+	grid-column: 1 / -1;
+	min-width: 0;
+	padding-left: var(--size-4-3);
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.task-colors-editor .task-color-default {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.task-colors-editor .task-color-rules-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+}
+
+.task-colors-editor .task-color-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium, 500);
+}
+
+.task-colors-editor .task-color-hint {
+	margin: var(--size-2-1) 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 .task-colors-editor .task-color-rule {
@@ -1612,6 +1653,10 @@ If your plugin does not need CSS, delete this file.
 }
 
 @container (width < 420px) {
+	.task-colors-editor .task-color-setting {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	.task-colors-editor .task-color-rule {
 		grid-template-columns: minmax(0, 1fr) auto;
 	}

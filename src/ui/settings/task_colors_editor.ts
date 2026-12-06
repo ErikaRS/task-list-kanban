@@ -116,6 +116,7 @@ export class TaskColorsEditor {
 		const sourceField = new Setting(this.container)
 			.setName("Color cards by")
 			.setDesc("Column headings keep their colors; archived cards stay uncolored.");
+		sourceField.settingEl.addClass("task-color-setting");
 		this.decorateSourceName?.(sourceField.nameEl);
 		const options: Array<[string, string]> = [["column", "Column"], ["file", "Path"], ["tag", "Tag"]];
 		if (schema) options.push(["status", "Status"], ["priority", "Priority"]);
@@ -125,34 +126,31 @@ export class TaskColorsEditor {
 			if (value) { this.draft.source = value as TaskColorSource; this.render(); }
 		});
 		if (this.draft.source !== "column") {
-			const fallback = new Setting(this.container)
-				.setName("Default color")
-				.setDesc("Used when no rule matches.");
-			fallback.settingEl.addClass("task-color-default");
-			this.color(fallback.controlEl, "Default task color", this.draft.defaultColor, value => {
+			const details = sourceField.settingEl.createDiv({ cls: "task-color-details" });
+			const fallback = details.createDiv({ cls: "task-color-default" });
+			fallback.createSpan({ text: "Default color", cls: "task-color-label" });
+			this.color(fallback, "Default task color", this.draft.defaultColor, value => {
 				this.draft.defaultColor = value.trim() || undefined;
 			}, this.themeDefaultColor());
-			this.renderRules(schema);
+			this.renderRules(details, schema);
 		}
 		this.errorEl = this.container.createEl("p", { cls: "task-color-error", attr: { role: "alert" } });
 		this.errorEl.setText(taskColorValidationError(this.draft) ?? "");
 	}
 
-	private renderRules(schema: "tasks" | "dataview" | undefined) {
+	private renderRules(parent: HTMLElement, schema: "tasks" | "dataview" | undefined) {
 		const source = this.draft.source;
 		if (source === "column" || ((source === "status" || source === "priority") && !schema)) return;
 		const names = { file: "Path", tag: "Tag", status: "Status", priority: "Priority" };
 		const descriptions = {
 			file: "Exact file wins, then the deepest matching folder. Folders include subfolders.",
 			tag: "First matching tag wins. Match tags exactly, including case.",
-			status: "Match the checkbox marker.",
-			priority: "Match priorities from the selected task schema.",
+			status: "",
+			priority: "",
 		};
-		const heading = new Setting(this.container)
-			.setName(`${names[source]} colors`)
-			.setDesc(descriptions[source]);
-		heading.settingEl.addClass("task-color-rules-heading");
-		this.button(heading.controlEl, "Add", () => {
+		const heading = parent.createDiv({ cls: "task-color-rules-heading" });
+		heading.createSpan({ text: "Overrides", cls: "task-color-label" });
+		this.button(heading, "Add", () => {
 			if (source === "file") this.draft.files.push({ kind: "file", path: "", color: "" });
 			else if (source === "tag") this.draft.tags.push({ tag: "", color: "" });
 			else if (source === "status" && schema) (this.draft.status[schema] ??= []).push({ marker: " ", color: "" });
@@ -162,7 +160,8 @@ export class TaskColorsEditor {
 			const targets = this.container.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".task-color-rule:last-child .task-color-target input, .task-color-rule:last-child .task-color-target select");
 			targets[0]?.focus();
 		}, `Add ${names[source].toLowerCase()} color`);
-		const rules = this.container.createDiv({ cls: "task-color-rules" });
+		if (descriptions[source]) parent.createEl("p", { text: descriptions[source], cls: "task-color-hint" });
+		const rules = parent.createDiv({ cls: "task-color-rules" });
 		if (source === "file") this.renderPaths(rules);
 		else if (source === "tag") this.renderTags(rules);
 		else if (source === "status" && schema) this.renderStatuses(rules, schema);

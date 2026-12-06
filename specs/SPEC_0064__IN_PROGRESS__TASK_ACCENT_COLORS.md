@@ -81,13 +81,13 @@ Default color is an ordinary color picker, initially displaying the current
 theme fallback when no value was specified. It does not save that value until
 edited. There is no grey reset button or special grey selection.
 
-Source, default color, and the mapping-list heading use native labeled Obsidian
-`Setting` rows, with descriptions on the left and controls on the right. The
-source setting's name carries the normal inheritance control; no control floats
-above the label. Mapping rows align target, swatch/hex, and compact icon actions.
-Use X icons for removal, small up/down icons for tag order, and a single Add
-button beside the mapping-list heading. Narrow containers wrap each target
-above its color/actions, keeping labels and controls readable.
+One native labeled Obsidian `Setting` row owns the source, default color, and
+overrides as one configuration. The source name carries the normal inheritance
+control. Its default and overrides sit in a compact connected group beneath
+it, with small sublabels and no full setting-row separators. Mapping rows align
+target, swatch/hex, and compact icon actions. Use X icons for removal, small
+up/down icons for tag order, and a single Add button beside Overrides. Narrow
+containers wrap each target above its color/actions, keeping controls readable.
 
 Tag mode offers tag suggestions and manual entry. Use known vault values for
 suggestions, not only the currently visible cards, and allow mappings for
@@ -361,8 +361,9 @@ Confirmed by the owner in this discussion:
 8. **Settings simplicity:** no grey reset button, path-type selector, or
    vault-root option. The default picker starts at the actual fallback;
    Status/Priority options are hidden without a schema.
-9. **Settings consistency:** use native labeled setting rows, inheritance
-   beside the source name, aligned compact mappings, and X removal icons.
+9. **Settings consistency:** use one labeled setting with subordinate default
+   and override controls, inheritance beside the source name, aligned compact
+   mappings, and X removal icons.
 
 No blocking product questions remain. Details such as schema-switch retention,
 No priority matching, and invalid-setting recovery are specified above and can
@@ -519,8 +520,9 @@ All checks below are unverified:
   normally. There is no dedicated grey reset button.
 - [ ] The source selector says Path. Path rows have no type or vault-root
   selector, and Status/Priority are absent from the selector without a schema.
-- [ ] Source/default/mapping settings have standard text labels and aligned
-  controls. The inheritance control sits beside the source name, and mapping
-  rows use compact X buttons with accessible remove labels.
+- [ ] Task colors reads as one labeled setting: default and override controls
+  are visibly grouped beneath the source without separate setting dividers.
+  Inheritance sits beside the source name, and mapping rows use compact X
+  buttons with accessible remove labels.
 - [ ] Changing color settings leaves task source bytes untouched, including
   multiline content, nested items, and line endings.
