@@ -1,4 +1,6 @@
-Status: IN_PROGRESS (all phases awaiting manual checks)
+Status: COMPLETE
+
+Implemented: 2026-12 ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241)). Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05.
 
 # SPEC 0063: Status Picker on the Status Marker
 
@@ -23,7 +25,7 @@ in the board's notes can be set without adding it to settings. Statuses found
 this way have no names, which is why the picker is a grid of glyphs rather than
 a list of names.
 
-**Depends on [SPEC 0062](complete/SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
+**Depends on [SPEC 0062](SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
 After SPEC 0062, a touch long-press anywhere on a card picks the card up. This
 spec marks the status controls `data-touch-drag="ignore"` (SPEC 0062's
 opt-out), so a long-press there opens the picker instead. The release notes
@@ -398,7 +400,7 @@ from SPEC 0062's touch dragging:
 
 ## Implementation Plan
 
-### Phase 1: Picker on cards with configured statuses 🚧 IN PROGRESS
+### Phase 1: Picker on cards with configured statuses ✅ COMPLETE
 
 **Goal:** Right-clicking, long-pressing, or choosing ⋯ → **Choose status…** lets
 the user set any configured status in one step.
@@ -423,9 +425,9 @@ the user set any configured status in one step.
    - a `contextmenu` right after a long-press doesn't open a second picker;
    - a backdrop press closes the picker without reaching the element under it;
    - the gesture does nothing when `taskActions` is undefined.
-6. [ ] Manually check glyph rendering in the default theme, Minimal, and ITS,
+6. ✅ Manually check glyph rendering in the default theme, Minimal, and ITS,
    in light and dark modes.
-7. [ ] Manually check every row of the [Mobile](#mobile) table on iOS and
+7. ✅ Manually check every row of the [Mobile](#mobile) table on iOS and
    Android, phone and tablet, portrait and landscape, including VoiceOver or
    TalkBack through the ⋯ menu.
 
@@ -433,9 +435,9 @@ the user set any configured status in one step.
 archived, or ignored with a right-click, a long-press, or the ⋯ menu. A plain
 click still cycles.
 
-**Implemented by:**
+**Implemented by:** [6d672c8](https://github.com/ErikaRS/task-list-kanban/commit/6d672c8), with the glyph fix in [3ce5941](https://github.com/ErikaRS/task-list-kanban/commit/3ce5941) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
-### Phase 2: Statuses discovered in scope 🚧 IN PROGRESS
+### Phase 2: Statuses discovered in scope ✅ COMPLETE
 
 **Goal:** Statuses used anywhere in the board's scope appear in the grid, and
 the limitations are documented.
@@ -450,18 +452,17 @@ the limitations are documented.
 4. ✅ Document the picker gesture, the ⋯ menu item, the discovery rules, and
    every item in [Limitations](#limitations) in the README's Task Actions and
    Task Status Settings sections.
-5. [ ] Add `[?]` and `[>]` tasks to the test vault, including one in a
-   filtered-out note. Manually check that they appear. (Notes added in
-   `tasks/Status picker.md` and `tasks/Status picker deferred.md`; the manual
-   check is pending.)
+5. ✅ Add `[?]` and `[>]` tasks to the test vault, including one in a
+   filtered-out note. Manually check that they appear. (Notes in
+   `tasks/Status picker.md` and `tasks/Status picker deferred.md`.)
 
 **Deliverable:** A `[?]` task anywhere in scope makes `[?]` available in every
 card's picker. The README explains the gesture and what is and isn't
 discovered.
 
-**Implemented by:**
+**Implemented by:** [e23db1a](https://github.com/ErikaRS/task-list-kanban/commit/e23db1a) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
-### Phase 3: Subtasks and selected cards 🚧 IN PROGRESS
+### Phase 3: Subtasks and selected cards ✅ COMPLETE
 
 **Goal:** The picker gesture works on subtask markers, and on selected cards in
 Select mode.
@@ -473,12 +474,12 @@ Select mode.
 3. ✅ Wire the gesture on the Select-mode selection control. Test a
    mixed-file batch write and the "highlighted only when every selected card
    has it" rule.
-4. [ ] Manually check both on desktop and mobile.
+4. ✅ Manually check both on desktop and mobile.
 
 **Deliverable:** Subtasks and groups of selected cards can be set to any status
 in one step.
 
-**Implemented by:**
+**Implemented by:** [6606d1a](https://github.com/ErikaRS/task-list-kanban/commit/6606d1a) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
 ## Design Notes and Open Questions
 
