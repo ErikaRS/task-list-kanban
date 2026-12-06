@@ -20,14 +20,14 @@ import { createTaskLine } from "../task_creation";
 import { DEFAULT_GROUP_BUCKET_ID } from "../task_grouping";
 import { createNameModeColumns, createPriorityModeColumns, parseTask } from "./task_test_helpers";
 
-import { TFile } from "obsidian";
+import { Notice, TFile } from "obsidian";
 import { showFilePickerMenu } from "../../components/file_picker_menu";
 
 vi.mock("obsidian", () => ({
 	moment,
 	Keymap: { isModEvent: () => false },
 	MarkdownView: class MarkdownView {},
-	Notice: class Notice {},
+	Notice: vi.fn(),
 	Menu: class Menu {
 		addItem() {
 			return this;
@@ -371,6 +371,94 @@ describe("task actions", () => {
 			await actions.changeColumn(taskId, "next" as ColumnTag);
 
 			expect(contents()).toBe("- [ ] Send invoice #next");
+		});
+	});
+
+	describe("setting a status (SPEC 0063)", () => {
+		const columns = [
+			...createNameModeColumns(["Todo"]),
+			{ id: "doing" as ColumnTag, label: "Doing", matchMode: "status" as const, matchTags: [], matchStatus: "/" },
+		];
+		const markers = {
+			doneStatusMarkers: "xX",
+			ignoredStatusMarkers: "~",
+			replaceArchiveTagWithStatus: true,
+			archiveStatusMarkers: "dD",
+		};
+
+		function setupStatusActions(
+			line: string,
+			options: { keepColumnTagOnCompletion?: boolean; onArchiveWrite?: (path: string) => void; prepareFileContentsForWrite?: (file: unknown, contents: string) => string; getKnownStatusMarkers?: () => Iterable<string> } = {},
+		) {
+			const fileHandle = { path: "tasks.md" };
+			const task = parseTask(line, { columns, propertySchema: new TasksPluginSchema(), ...markers });
+			const { actions, contents } = setupActions(
+				line,
+				PropertySchemaOption.TasksPlugin,
+				new Map([[task.id, task]]),
+				new Map([[task.id, { fileHandle, rowIndex: 0 }]]),
+				fileHandle,
+				columns,
+				options as never,
+			);
+			const reparse = () => parseTask(contents(), { columns, propertySchema: new TasksPluginSchema(), ...markers });
+			return { actions, taskId: task.id, contents, reparse };
+		}
+
+		it("offers statuses used in scope next to the task's own", () => {
+			const { actions, taskId } = setupStatusActions("- [!] Task #todo", { getKnownStatusMarkers: () => ["?", "x"] });
+			const open = actions.getStatusChoices([taskId]).find((section) => section.kind === "open");
+			// "/" is the Doing column's status; "x" stays in the closed row.
+			expect(open?.choices.map((choice) => choice.marker)).toEqual([" ", "!", "?", "/"]);
+		});
+
+		it("replaces only the marker for an open status, leaving a status column for Uncategorized", async () => {
+			const { actions, taskId, contents, reparse } = setupStatusActions("- [/] Write  #note 📅 2026-06-20 ^abc");
+			await actions.setTaskStatus([taskId], "?");
+			expect(contents()).toBe("- [?] Write  #note 📅 2026-06-20 ^abc");
+			expect(reparse().column).toBeUndefined();
+		});
+
+		it.each([
+			[false, "- [X] Write ✅ 2026-06-15"],
+			[true, "- [X] Write #todo ✅ 2026-06-15"],
+		])("moves to Done with the chosen done marker (keep column metadata: %s)", async (keepColumnTagOnCompletion, expected) => {
+			const { actions, taskId, contents } = setupStatusActions("- [ ] Write #todo", { keepColumnTagOnCompletion });
+			await actions.setTaskStatus([taskId], "X");
+			expect(contents()).toBe(expected);
+		});
+
+		it.each([
+			["an open marker, removing the completion date", "/", "- [/] Write #note"],
+			["another done marker, keeping the completion date", "X", "- [X] Write #note ✅ 2026-06-01"],
+			["the cancelled marker, as Cancel task does", "-", "- [-] Write #note"],
+		])("changes a done task to %s", async (_name, status, expected) => {
+			const { actions, taskId, contents } = setupStatusActions("- [x] Write #note ✅ 2026-06-01");
+			await actions.setTaskStatus([taskId], status);
+			expect(contents()).toBe(expected);
+		});
+
+		it("archives with the chosen archive marker", async () => {
+			const onArchiveWrite = vi.fn();
+			const { actions, taskId, contents } = setupStatusActions("- [ ] Write #todo", { onArchiveWrite });
+			await actions.setTaskStatus([taskId], "D");
+			expect(contents()).toBe("- [D] Write ✅ 2026-06-15");
+			expect(onArchiveWrite).toHaveBeenCalledWith("tasks.md");
+		});
+
+		it("writes an ignored marker and says why the card disappears", async () => {
+			vi.mocked(Notice).mockClear();
+			const { actions, taskId, contents } = setupStatusActions("- [ ] Write");
+			await actions.setTaskStatus([taskId], "~");
+			expect(contents()).toBe("- [~] Write");
+			expect(Notice).toHaveBeenCalledWith(expect.stringContaining("ignored on this board"));
+		});
+
+		it("writes nothing when the chosen status is the current one", async () => {
+			const prepareFileContentsForWrite = vi.fn((_file: unknown, contents: string) => contents);
+			const { actions, taskId } = setupStatusActions("- [/] Write", { prepareFileContentsForWrite });
+			await actions.setTaskStatus([taskId], "/");
+			expect(prepareFileContentsForWrite).not.toHaveBeenCalled();
 		});
 	});
 
@@ -751,6 +839,47 @@ describe("task actions", () => {
 			expect(contents()).toBe("- [ ] Parent\n  - [ ] Child");
 		});
 
+		describe("picking a subtask's status (SPEC 0063)", () => {
+			it("sets an open marker in one step, skipping the cycle", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [ ] Child\n  - [ ] Sibling",
+					{ statusMarkerOrder: "/!" },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "!");
+				expect(contents()).toBe("- [ ] Parent\n  - [!] Child\n  - [ ] Sibling");
+			});
+
+			it("stamps a completion date for a chosen done marker and removes it when reopened", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [/] Child ^child",
+					{ doneStatusMarkers: "xX", propertySchemaOption: PropertySchemaOption.Dataview },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "X");
+				expect(contents()).toBe("- [ ] Parent\n  - [X] Child [completion:: 2026-06-15] ^child");
+
+				const reopened = await setupNestedActions(contents(), { doneStatusMarkers: "xX", propertySchemaOption: PropertySchemaOption.Dataview });
+				await reopened.actions.setSourceTaskStatus(reopened.taskId, 1, "?");
+				expect(reopened.contents()).toBe("- [ ] Parent\n  - [?] Child ^child");
+			});
+
+			it("writes an ignored marker on the subtask only", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent\n  - [/] Child",
+					{ ignoredStatusMarkers: "~" },
+				);
+				await actions.setSourceTaskStatus(taskId, 1, "~");
+				expect(contents()).toBe("- [ ] Parent\n  - [~] Child");
+			});
+
+			it("writes nothing for the current status, and rejects a stale row", async () => {
+				const { actions, taskId, contents } = await setupNestedActions("- [ ] Parent\n  - [/] Child\n  - note");
+				const before = contents();
+				await actions.setSourceTaskStatus(taskId, 1, "/");
+				expect(contents()).toBe(before);
+				await expect(actions.setSourceTaskStatus(taskId, 2, "x")).rejects.toThrow("not a subtask");
+			});
+		});
+
 		it("deletes the full owned source block for a parent card", async () => {
 			const { actions, taskId, contents } = await setupNestedActions(
 				"- [ ] Parent\n  - [ ] Child\n- [ ] Sibling",
@@ -954,6 +1083,25 @@ describe("task actions", () => {
 
 			expect(fileContents.get("a.md")).toBe("- [ ] One #sprint-2\n- [ ] Two #sprint-2");
 			expect(fileContents.get("b.md")).toBe("- [ ] Three #sprint-2");
+			expect(writeCount()).toBe(2);
+		});
+
+		it("sets a picked status on selected cards across files, writing each file once (SPEC 0063)", async () => {
+			const { fileContents, tasksByTaskId, metadataByTaskId } = await setupMultiFileTasks({
+				"a.md": "- [ ] One\n- [/] Two",
+				"b.md": "- [?] Three",
+			});
+			const { actions, writeCount } = setupActionsWithFileMap({ fileContents, tasksByTaskId, metadataByTaskId });
+			const ids = Array.from(tasksByTaskId.keys());
+			const [, twoId] = ids;
+
+			expect(actions.getSharedStatus(ids)).toBeUndefined();
+			expect(actions.getSharedStatus([twoId!])).toBe("/");
+
+			await actions.setTaskStatus(ids, "!");
+
+			expect(fileContents.get("a.md")).toBe("- [!] One\n- [!] Two");
+			expect(fileContents.get("b.md")).toBe("- [!] Three");
 			expect(writeCount()).toBe(2);
 		});
 
@@ -1737,6 +1885,8 @@ function setupActions(
 		getTaskInsertionSettings?: Parameters<typeof createTaskActions>[0]["getTaskInsertionSettings"];
 		prepareFileContentsForWrite?: Parameters<typeof createTaskActions>[0]["prepareFileContentsForWrite"];
 		initialManualOrder?: ManualOrderStore;
+		onArchiveWrite?: (path: string) => void;
+		getKnownStatusMarkers?: () => Iterable<string>;
 	} = {},
 ) {
 	let fileContents = initialContents;
@@ -1769,6 +1919,8 @@ function setupActions(
 		setManualOrder: (next) => { manualOrder = next; },
 		getTaskInsertionSettings: options.getTaskInsertionSettings,
 		prepareFileContentsForWrite: options.prepareFileContentsForWrite,
+		onArchiveWrite: options.onArchiveWrite,
+		getKnownStatusMarkers: options.getKnownStatusMarkers,
 	});
 
 	return {

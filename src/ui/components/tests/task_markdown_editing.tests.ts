@@ -249,7 +249,7 @@ it("renders a source row read-only when it has no task actions", async () => {
 	await tick();
 	expect(h.host.querySelector(".source-row-static-status")).not.toBeNull();
 	expect(h.host.querySelector("button")).toBeNull();
-	expect(h.host.querySelector(".source-row")?.getAttribute("draggable")).toBe("false");
+	expect(h.host.querySelector("[draggable='true']")).toBeNull();
 	h.host.querySelector(".source-row-preview")!.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 	await tick();
 	expect(h.host.querySelector("textarea")).toBeNull();

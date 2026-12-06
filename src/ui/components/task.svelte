@@ -13,16 +13,20 @@
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
 	import Icon from "./icon.svelte";
-	import { Component, Keymap, MarkdownRenderer, Platform, type App } from "obsidian";
+	import { Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
 	import type { Readable } from "svelte/store";
-	import { onDestroy } from "svelte";
+	import { getContext, onDestroy } from "svelte";
+	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import { EDITABLE_DATE_PROPERTY_KEYS, getPropertyWriteAdapter } from "../../parsing/properties/write";
 	import { toDisplayProperties, stripDisplayedPropertiesFromContent } from "../../parsing/properties/display";
 	import { renderTaskMarkdownSource } from "./task_markdown";
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
-	import { canStartTaskDrag } from "./task_drag";
+	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
+	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
+	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -80,6 +84,14 @@
 	let isEditing = false;
 	let isMobileEditing = false;
 	let isDragging = false;
+	let cardEl: HTMLDivElement | undefined;
+	// SPEC 0062: a mouse drags from the grip; touch and pen long-press anywhere.
+	$: dragEnabled = !readonly && canStartTaskDrag({ isEditing, isMobileEditing });
+	const touchSource: TouchDragSource = {
+		canDrag: () => dragEnabled,
+		start: () => void beginDrag(),
+		end: () => handleDragEnd(),
+	};
 	// SPEC 0059: the chevron folds everything nested under the card, on any
 	// card with nested content.
 	let folded = false;
@@ -103,6 +115,48 @@
 					? `Advance to ${$columnTagTableStore[advanceDestination] ?? advanceDestination}`
 					: "Next column unavailable";
 
+	// SPEC 0063: right-click or long-press the leading control, or ⋯ → Choose status….
+	let leadingControlEl: HTMLButtonElement | undefined;
+	$: statusPickerTrigger = taskActions ? { open: () => openCardStatusPicker() } : undefined;
+	$: leadingControlLabel = cardActionMode === "advance" ? advanceActionLabel : "Advance status";
+
+	const selectedCards = getContext<SelectedCards | undefined>(SELECTED_CARDS);
+	let selectControlEl: HTMLButtonElement | undefined;
+	$: pickerAnchorEl = isSelectionMode ? selectControlEl : leadingControlEl;
+	$: selectControlLabel = isSelected ? "Deselect for bulk actions" : "Select for bulk actions";
+
+	/** In Select mode a selected card picks for every selected card (SPEC 0063). */
+	function statusPickerTargets(): { ids: string[]; bulk: boolean } {
+		if (!isSelectionMode || !isSelected) return { ids: [task.id], bulk: false };
+		const ids = selectedCards?.getIds() ?? selectedTaskIds;
+		return { ids: ids.includes(task.id) ? ids : [task.id], bulk: true };
+	}
+
+	function openCardStatusPicker(returnFocus?: HTMLElement) {
+		const actions = taskActions;
+		const anchor = pickerAnchorEl;
+		if (!actions || !anchor) return;
+		const { ids, bulk } = statusPickerTargets();
+		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
+		const title = task.content.length > 60 ? `${task.content.slice(0, 59)}…` : task.content;
+		openStatusPicker({
+			anchor,
+			returnFocus,
+			sections: actions.getStatusChoices(ids),
+			currentMarker: actions.getSharedStatus(ids),
+			label: ids.length > 1 ? `Choose status for ${ids.length} selected cards` : `Choose status for ${title}`,
+			onPick: (marker) => {
+				actions.setTaskStatus(ids, marker).then(
+					() => { if (bulk) selectedCards?.clear(ids); },
+					(error: unknown) => new Notice(`Could not change status: ${error instanceof Error ? error.message : String(error)}`),
+				);
+			},
+			getVisibleBottom: Platform.isMobile
+				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
+				: undefined,
+		});
+	}
+
 	function activateCardMarker() {
 		if (!taskActions) return;
 		if (cardActionMode === "advance") {
@@ -112,11 +166,8 @@
 		}
 	}
 
-	function handleDragStart(e: DragEvent) {
-		// Selected text in an editor can emit a native drag event which bubbles
-		// to this card. Do not interpret it as a task move.
-		if (!canStartTaskDrag({ isEditing, isMobileEditing })) return;
-
+	/** Records the drag (mouse or touch); returns the dragged task IDs. */
+	function beginDrag(): string[] {
 		isDragging = true;
 
 		// In selection mode with this task selected, drag all selected tasks
@@ -131,6 +182,15 @@
 			draggedTaskIds: taskIds,
 			taskSecondaryIds,
 		});
+		return taskIds;
+	}
+
+	function handleDragStart(e: DragEvent) {
+		// Selected text in an editor can emit a native drag event. Do not
+		// interpret it as a task move.
+		if (!canStartTaskDrag({ isEditing, isMobileEditing })) return;
+		e.stopPropagation();
+		const taskIds = beginDrag();
 
 		if (e.dataTransfer) {
 			e.dataTransfer.setData("text/plain", task.id);
@@ -138,7 +198,9 @@
 		}
 
 		// Create a custom drag image for multi-task drag
-		if (taskIds.length > 1 && e.dataTransfer) {
+		if (taskIds.length === 1) {
+			setRowDragImage(e, cardEl);
+		} else if (e.dataTransfer) {
 			const ghost = document.body.createDiv();
 			ghost.textContent = `Moving ${taskIds.length} tasks`;
 			ghost.setCssStyles({
@@ -222,6 +284,10 @@
 
 	function handleFocus(e?: Event) {
 		if (eventHasInteractiveTarget(e)) {
+			return;
+		}
+		// A mouseup that finishes selecting card text leaves it for copying.
+		if (e?.type === "mouseup" && hasTextSelectionWithin(cardEl)) {
 			return;
 		}
 
@@ -519,14 +585,15 @@
 		class:is-selection-mode={isSelectionMode}
 		class:dense
 		class:is-readonly={readonly}
+		class:has-drag-handle={!readonly}
+		class:grip-fine-pointer-only={Platform.isMobile}
+		bind:this={cardEl}
+		use:touchDrag={readonly ? undefined : touchSource}
 		role={readonly ? "link" : "group"}
 		tabindex={readonly ? 0 : undefined}
-		draggable={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}
 		style:--task-accent-color={accentColor}
 		style:--subtask-fade-hold="{FADE_HOLD_MS}ms"
 		style:--subtask-fade-duration="{FADE_OUT_MS}ms"
-		on:dragstart={handleDragStart}
-		on:dragend={handleDragEnd}
 		on:click={(e) => { if (readonly) onOpenCard(e); }}
 		on:keydown={(e) => {
 			if (readonly && e.key === "Enter") {
@@ -537,7 +604,8 @@
 >
 	<!-- Task row -->
 	<TaskLineRow variant="card" hasActions={!readonly}
-		dragHandle={!readonly && canStartTaskDrag({ isEditing, isMobileEditing })}>
+		dragHandle={!readonly} {dragEnabled}
+		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
 			{#if readonly}
 				<span class="static-status-marker" class:usesStatusMarker={displayStatusIsCustom}>
@@ -546,11 +614,15 @@
 			{:else if isSelectionMode}
 				<!-- Selection checkbox (square icons) -->
 				<button
-					class="icon-button select-task"
+					class="icon-button select-task status-picker-trigger"
 					class:is-selected={isSelected}
 					role="checkbox"
-					aria-label={isSelected ? "Deselect for bulk actions" : "Select for bulk actions"}
+					aria-label={selectControlLabel}
 					aria-checked={isSelected}
+					title={Platform.isMobile ? undefined : `${selectControlLabel} · Right-click to choose status`}
+					data-touch-drag="ignore"
+					bind:this={selectControlEl}
+					use:statusPickerGesture={statusPickerTrigger}
 					on:click={onToggleSelection}
 					tabindex="0"
 				>
@@ -563,13 +635,18 @@
 			{:else}
 				<!-- Done checkbox (circle icons) -->
 				<button
-					class="icon-button toggle-done-task"
+					class="icon-button toggle-done-task status-picker-trigger"
 					class:is-done={task.done}
 					class:usesStatusMarker={displayStatusIsCustom}
 					role={cardActionMode === "done" ? "checkbox" : undefined}
-					aria-label={cardActionMode === "advance" ? advanceActionLabel : "Advance status"}
+					aria-label={leadingControlLabel}
 					aria-checked={cardActionMode === "done" ? task.done : undefined}
+					aria-haspopup={cardActionMode === "done" ? undefined : "dialog"}
+					title={Platform.isMobile ? undefined : `${leadingControlLabel} · Right-click to choose status`}
+					data-touch-drag="ignore"
 					disabled={cardActionMode === "advance" && advanceDestination === null}
+					bind:this={leadingControlEl}
+					use:statusPickerGesture={statusPickerTrigger}
 					on:click={activateCardMarker}
 					tabindex="0"
 				>
@@ -668,10 +745,10 @@
 							<Icon name="lucide-arrow-up-right" size={16} />
 						</button>
 					{/if}
-					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 				</div>
 			{:else}
-				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 			{/if}
 			{/if}
 		</svelte:fragment>
@@ -802,12 +879,22 @@
 		--task-content-line-height: 1.5rem;
 		--task-footer-line-height: 1.15;
 		--task-footer-block-padding: 2px;
+		// SPEC 0062: the color strip and the drag grip's clearance, shared with
+		// TaskLineRow so the grip can't drift back over the strip. The grip's hit
+		// area is gap + icon + gap; rows without a grip keep a plain 8px gap.
+		--task-strip-width: 8px;
+		--task-grip-gap-before: 6px;
+		--task-grip-icon-size: 16px;
+		--task-grip-gap-after: 4px;
+		--task-grip-hit-width: calc(
+			var(--task-grip-gap-before) + var(--task-grip-icon-size) + var(--task-grip-gap-after)
+		);
+		--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
 		position: relative;
 		overflow: hidden;
 		background: var(--background-primary);
 		border-radius: var(--radius-s);
 		border: var(--border-width) solid var(--background-modifier-border);
-		cursor: grab;
 		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 		transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 
@@ -815,8 +902,20 @@
 			content: "";
 			position: absolute;
 			inset: 0 auto 0 0;
-			width: 8px;
+			width: var(--task-strip-width);
 			background: var(--task-accent);
+		}
+
+		&.has-drag-handle {
+			--task-line-base-padding-left: calc(var(--task-strip-width) + var(--task-grip-hit-width));
+		}
+
+		// Phones have no grip (SPEC 0062); a tablet with a trackpad keeps it.
+		@media not all and (any-pointer: fine) {
+			&.has-drag-handle.grip-fine-pointer-only {
+				--task-grip-display: none;
+				--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
+			}
 		}
 
 		&:hover {
@@ -827,6 +926,16 @@
 
 		&.is-dragging {
 			opacity: 0.15;
+		}
+
+		// Touch long-presses lift the card (SPEC 0062): no iOS callout, link
+		// preview, or text selection. Text is selected in the editor instead.
+		@media (pointer: coarse) {
+			&:not(.is-readonly) {
+				-webkit-touch-callout: none;
+				-webkit-user-select: none;
+				user-select: none;
+			}
 		}
 
 		&.is-readonly {
@@ -923,7 +1032,7 @@
 		.task-footer {
 			border-top: var(--border-width) solid
 				var(--background-modifier-border);
-			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) calc(var(--size-4-2) + 8px);
+			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) var(--task-line-base-padding-left);
 			font-size: var(--font-ui-smaller);
 			line-height: var(--task-footer-line-height);
 			display: flex;
@@ -990,7 +1099,7 @@
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--size-2-1);
-			padding: 0 var(--size-4-2) var(--size-4-2) calc(var(--size-4-2) + 8px);
+			padding: 0 var(--size-4-2) var(--size-4-2) var(--task-line-base-padding-left);
 			margin-top: calc(-1 * var(--size-2-2));
 
 			span {
@@ -1022,7 +1131,7 @@
 		}
 
 		.task-properties-debug {
-			padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) calc(var(--size-4-2) + 8px);
+			padding: var(--size-2-3) var(--size-4-2) var(--size-2-3) var(--task-line-base-padding-left);
 			border-top: var(--border-width) solid var(--background-modifier-border);
 			background-color: var(--background-secondary-alt);
 			font-size: var(--font-ui-smaller);
@@ -1037,7 +1146,7 @@
 			display: flex;
 			flex-wrap: wrap;
 			gap: var(--size-2-2);
-			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) calc(var(--size-4-2) + 8px);
+			padding: var(--task-footer-block-padding) var(--size-4-2) var(--task-footer-block-padding) var(--task-line-base-padding-left);
 			border-top: var(--border-width) solid var(--background-modifier-border);
 			font-size: var(--font-ui-smaller);
 			line-height: var(--task-footer-line-height);
@@ -1241,7 +1350,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--size-2-1);
-		padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) calc(var(--size-4-2) + 4px);
+		padding: var(--size-2-1) var(--size-4-2) var(--size-2-1) calc(var(--task-line-base-padding-left) - 4px);
 	}
 
 	// Kept mounted so the single date editor can open in place.

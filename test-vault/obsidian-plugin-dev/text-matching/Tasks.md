@@ -1,10 +1,14 @@
 # Text matching fixture
 
 - [ ] Print forms @office
-- [ ] Case differs and should stay Unassigned @Office
-- [ ] Email bob@office.com
-- [ ] Avoid suffix @homework
-- [ ] Avoid hyphen suffix @home-office
+  - [x] Find forms ✅ 2026-12-05
+  - [ ] Print
+  - [ ] Choose printer
+- [ ] Case differs and should stay Unassigned @Office ^9rso4m
+- [ ] Email bob@office.com ^gignos
+- [ ] Avoid suffix @homework ^j86jps
+  - Some notes
+- [ ] Avoid hyphen suffix @home-office ^wom2gj
 - [ ] Avoid path suffix @home/garage
 - [ ] Fix sink (@home).
 - [ ] Call Bob @phone about invoices

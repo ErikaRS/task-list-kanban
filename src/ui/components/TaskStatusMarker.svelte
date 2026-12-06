@@ -47,6 +47,8 @@
 
 <style lang="scss">
 	.task-status-marker {
+		/* Themes size the checked glyph (`::after`) by this, not by the box. */
+		--checkbox-size: var(--task-status-marker-size);
 		display: inline-flex !important;
 		align-items: center;
 		justify-content: center;

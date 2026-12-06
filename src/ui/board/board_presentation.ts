@@ -95,6 +95,7 @@ function isVerticalFlowDirection(flowDirection: FlowDirection | undefined): bool
  */
 export function boardDisplayProps(settings: SettingValues) {
 	return {
+		taskColors: settings.taskColors,
 		showFilepath: settings.showFilepath ?? true,
 		consolidateTags: settings.consolidateTags ?? false,
 		excludedTags: settings.excludedTags ?? [],

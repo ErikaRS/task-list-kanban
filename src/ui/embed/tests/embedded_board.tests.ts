@@ -72,6 +72,7 @@ function mountEmbed(source: string) {
 	]);
 	const files = new Map([...contents.keys()].map((path) => [path, file(path)]));
 	const boardSettings = {
+		taskColors: { source: "file", files: [{ kind: "folder", path: "boards", color: "#123456" }] },
 		columns: ["Todo", "Doing"],
 		collapsedColumns: ["column-doing"],
 		groupSource: { kind: "file" },
@@ -157,6 +158,7 @@ it("renders the board's Table components read-only and opens the board from a ca
 		.dispatchEvent(new MouseEvent("click", { bubbles: true, metaKey: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", "tab");
 	expect(writes).toEqual([]);
+	expect(el.querySelector<HTMLElement>(".task")!.style.getPropertyValue("--task-accent-color")).toBe("#123456");
 });
 
 it("renders the board's List read-only with its saved cell folds", async () => {

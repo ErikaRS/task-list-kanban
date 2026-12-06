@@ -162,6 +162,37 @@ Column display options:
 
 **Keep column metadata when completing**, below **Add column**: leave a task's column tag in place when it is completed or archived, and its text column literal when archived, for example `- [x] Write report #doing`. Done and Archived still take priority over the kept metadata, so the task shows in Done or stays hidden. Unchecking the task returns it to that column, and dragging it to another column swaps the tag or literal as usual. Completing or moving to Done always preserves text literals and priority, regardless of this setting. Status-based columns cannot be kept, because completing a task changes its status. Off by default.
 
+### Task Colors
+
+In **Task colors** in board settings, choose what sets each card's accent bar:
+
+- **Column** keeps the existing column color (the default).
+- **Path** maps source files or folders to colors using the existing path
+  picker. Folders include all descendant files. An exact file rule wins over
+  a folder rule; otherwise, the deepest matching folder wins. Paths are
+  literal settings and are not updated after renames.
+- **Tag** uses the first matching rule in the configured order. Drag a rule's
+  grip to change that order. Tags match
+  exactly, including case; `project` does not match `project/alpha`. Placement
+  tags and tags hidden from card display can still match.
+- **Status** matches the checkbox marker, including Unchecked and Done
+  markers. **Priority** matches the selected task schema's priority values.
+  Both appear only when a **Property schema** is selected under **Task properties**. Tasks Plugin
+  priorities use named levels; Dataview accepts text and numbers. **No priority**
+  can have its own color, separate from the default for unmapped values.
+
+Unmatched cards use **Default color**, which starts as the same theme grey as
+uncolored columns. Each mapping has a color picker and `#RRGGBB` input.
+Column headings keep their own colors. Done cards use the same matching rules
+as open cards; archived cards remain uncolored.
+
+Color definitions are board settings that can inherit from global board
+defaults. A board override replaces the whole color configuration. Saved
+views do not capture or apply colors. Changing sources or task schemas keeps
+their mapping lists; with no schema selected, a saved Status/Priority source
+uses the default color until a schema is enabled again. Color settings never
+write task Markdown, and embedded boards use the same colors.
+
 ### Tag Display
 
 Enable **Consolidate tags** in settings to move non-column tags to the card footer.
@@ -278,8 +309,9 @@ cards instead, so a card shows its nested notes and bullets but not the nested
 tasks (or anything nested under them), and no task appears twice.
 Add a subtask with the card's **Add subtask** button: in the action row below the
 task text on Table cards, or on the task line in the List layout. It works on a
-folded card too, and unfolds the card to show the new subtask. Hover over a card
-or subtask to see its drag handle to the left of the checkbox.
+folded card too, and unfolds the card to show the new subtask. Move a subtask
+within its card the same way you move a card: with a mouse, drag its grip to the
+left of the checkbox; on a phone or tablet, press and hold the subtask, then drag.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
 Any card with nested content has a fold chevron to hide or show all of its
@@ -321,6 +353,45 @@ Cancel and restore change checkbox markers and remove the completion date when
 the task leaves Done. If a cancelled marker is also configured as ignored or
 done, that marker setting determines whether the task is hidden or treated as complete.
 
+#### Status picker
+
+The status picker ([Choose status](#task-actions)) finds the board's statuses
+itself; there is nothing to set up. Its grid has up to three labelled rows,
+grouped by what picking a status does to the card:
+
+- **Open**: the task stays open and the card stays on the board. Unchecked `[ ]`, the **Status marker order** markers, status
+  columns' markers, and any other status used on a task line in the board's
+  notes. They follow **Status marker order**, then the rest in alphabetical
+  order, the same order status grouping uses.
+- **Done or cancelled**: the task is finished. Done markers, which move the
+  card to **Done**, then cancelled markers, in the order you typed them.
+- **Hides card**: the card leaves the board. Archive markers (only with
+  **Replace `#archived` with status** on), then ignored markers.
+
+Each cell shows the status's checkbox and its raw marker, such as `[?]`.
+Configured statuses are also named after their status column, the Done column,
+or their role (**Cancelled**, **Archived**, **Ignored**).
+
+Limitations:
+- **Scope only.** A board only finds statuses used in its own scope (its
+  included folders and paths, minus excluded ones). A board scoped to one note
+  only sees that note's statuses. To always offer a status, add it to **Status
+  marker order**.
+- **Only statuses in use.** A status drops out of the grid once nothing in
+  scope uses it. If the only `[?]` task changes to `[/]`, `?` disappears.
+- **No names.** Statuses found in notes show only their checkbox and raw
+  marker, because what a marker means differs between themes.
+- **Theme dependent.** A checkbox only looks distinct if your theme or a CSS
+  snippet styles that marker; otherwise every checked marker looks the same,
+  which is why each cell also shows the raw marker.
+- **Real list items only.** Task-like text in code blocks, HTML, or blockquotes
+  isn't a task, so its markers aren't found.
+- **Typos are found too.** A stray `[;]` in scope shows in the grid until the
+  note is fixed.
+- **Hidden gesture.** Right-click and press-and-hold can't be seen; the
+  checkbox's tooltip and the **Choose status…** menu item point to them.
+- **Read-only boards.** Boards embedded in a note are read-only, so they have no picker.
+
 ## Board Controls
 
 ### Column Controls
@@ -330,8 +401,22 @@ done, that marker setting determines whether the task is hidden or treated as co
 ### Task Actions
 
 - **Edit**: click task text, edit inline, then click away or press Enter.
-- **Move**: drag a task to another column, or choose a column from the task menu.
+- **Move**: drag a task to another column, or choose **Move to** in the task menu.
+  With a mouse or trackpad, drag a card by its grip, to the left of the checkbox;
+  dragging anywhere else on a card selects its text. On a phone or tablet, press
+  and hold anywhere on a card except its checkbox, then drag it. *Changed in 2.28.0: with a mouse,
+  cards used to drag from anywhere on the card.*
 - **Complete / Cycle Status**: in **Done** mode, click the task checkbox to mark a task done and move it to **Done**. If a status cycle sequence is configured, clicking the checkbox will instead advance the task status through the specified sequence.
+- **Choose status**: right-click a card's checkbox (or focus it and press
+  Shift+F10 or the context menu key), press and hold it on a phone or tablet, or
+  choose **Choose status…** from the task menu. A grid of statuses opens; pick
+  one to set it in one step. Picking a done status moves the card to **Done**,
+  an archive status archives it, and an ignored status hides it. A plain click
+  still completes, cycles, or advances the card as before. The same works on a
+  subtask's checkbox, for that subtask only. In **Select** mode, do it on a
+  selected card's selection circle to set every selected card at once; a
+  status is outlined only if all of them already have it. See
+  [Status picker](#status-picker) for which statuses the grid offers.
 - **Advance**: choose **Advance** from the card action mode selector beside the total task count above the board, then click a card's arrow to move it to the next configured column. The workflow runs from **Uncategorized** through custom columns to **Done**, then **Archived**, regardless of the board's visual direction or hidden columns.
 - **Cancel or restore**: use the task menu to switch between cancelled and active.
 - **Archive**: archive tasks from the task menu or bulk menu. By default this marks open tasks done and adds the `#archived` tag. Boards configured to replace the tag with an archive status write their first archive marker instead. Completing or archiving a task never removes its priority.
@@ -358,7 +443,7 @@ Use the **Sort** dropdown in the board header to order tasks within each column:
 - **File order**: use natural order from Markdown files.
 - **Task name**: sort by task text, ordering embedded numbers naturally (for example, Task 2 before Task 10).
 - **Property sorting**: sort by parsed task properties such as dates or priorities when a property schema is enabled.
-- **Manual**: drag one task within a column to pin a custom order.
+- **Manual**: drag one task within a column (by its grip with a mouse, or press and hold on touch) to pin a custom order.
 
 Manual sorting keeps pinned tasks together at the top of the column. Pinned cards show a pin marker; click it to unpin the task and return it to the file-order tail. When a task is first pinned, the plugin will add an Obsidian block link like `^abc123` to the source line unless one already exists, so the order survives text edits and reloads.
 

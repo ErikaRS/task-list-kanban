@@ -105,6 +105,8 @@
 		clearTaskSelections,
 		clearTaskIdSelections,
 		taskSelectionStore,
+		SELECTED_CARDS,
+		type SelectedCards,
 	} from "./selection/task_selection_store";
 	import type { CardActionMode } from "./selection/card_action_mode";
 	import { ConfirmModal } from "./settings/confirm_modal";
@@ -145,6 +147,10 @@
 
 	const mobileCreation = writable<MobileCreationSession | null>(null);
 	setContext(MOBILE_CREATION, mobileCreation);
+	setContext<SelectedCards>(SELECTED_CARDS, {
+		getIds: () => getSelectedCommandTaskIds(),
+		clear: clearTaskIdSelections,
+	});
 	let mobileSearchExpanded = false;
 	$: cardActionMode = $settingsStore.cardActionMode ?? "done";
 	function setCardActionMode(mode: CardActionMode) {

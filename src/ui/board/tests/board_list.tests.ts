@@ -1,17 +1,32 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { tick } from "svelte";
 import { writable } from "svelte/store";
+import moment from "moment";
 import type { App } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
 import type { ColumnTag } from "../../columns/columns";
 import type { BoardMatrix } from "../board_matrix";
 import { MOBILE_CREATION } from "../mobile_creation";
 import BoardList from "../board_list.svelte";
+import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
+import type { Task } from "../../tasks/task";
+import { TasksPluginSchema } from "../../../parsing/properties";
+import { cancelTouchDrag, LONG_PRESS_MS } from "../../dnd/touch_drag";
+import { parseTaskColors } from "../task_colors";
 
 vi.mock("obsidian", () => {
 	class Stub {}
-	return { setIcon: vi.fn(), Platform: { isMobile: false }, Modal: Stub, Menu: Stub, Notice: Stub, MarkdownRenderer: Stub, Component: Stub, TFile: Stub, setTooltip: vi.fn() };
+	return {
+		moment, setIcon: vi.fn(), Platform: { isMobile: false }, Modal: Stub, Menu: Stub, Notice: Stub, TFile: Stub, setTooltip: vi.fn(),
+		Keymap: { isModEvent: () => false }, Component: class { load() {} unload() {} }, MarkdownRenderer: { render: async () => {} },
+	};
+});
+
+beforeAll(() => {
+	(HTMLElement.prototype as unknown as { empty(): void }).empty = function (this: HTMLElement) {
+		this.replaceChildren();
+	};
 });
 
 let component: BoardList | undefined;
@@ -24,7 +39,7 @@ const matrix: BoardMatrix = {
 	cells: { doing: { __default__: { primaryId: doing, secondaryId: "__default__", tasks: [], isEmpty: true } } },
 } as BoardMatrix;
 
-function mount(mobileCreation: boolean) {
+function mount(mobileCreation: boolean, props: Record<string, unknown> = {}) {
 	const host = document.createElement("div");
 	document.body.append(host);
 	const empty = writable({});
@@ -44,6 +59,7 @@ function mount(mobileCreation: boolean) {
 			onToggleCollapse: vi.fn(),
 			onToggleGroupCollapse: vi.fn(),
 			mobileCreation,
+			...props,
 		},
 	});
 	return host;
@@ -90,4 +106,83 @@ it("folds a single cell from its inner header", async () => {
 	expect(onToggleCellCollapse).toHaveBeenCalledWith(todo, "home");
 	host.querySelector<HTMLButtonElement>('[aria-label="Collapse Home in Doing"]')!.click();
 	expect(onToggleCellCollapse).toHaveBeenLastCalledWith(doing, "home");
+});
+
+async function parseTask(contents: string): Promise<Task> {
+	const tasks = new Map<string, Task>();
+	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
+		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
+		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
+		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: true });
+	return [...tasks.values()][0]!;
+}
+
+it.each([false, true])("updates card accents in List hierarchy (group dominant: %s) without changing column colors", async groupDominant => {
+	const task = await parseTask("- [ ] Write #urgent");
+	const colored = {
+		...matrix,
+		secondaryAxis: [{ ...matrix.secondaryAxis[0]!, label: "Tasks", meta: { source: { kind: "file" as const } } }],
+		primaryAxis: [{ ...matrix.primaryAxis[0]!, meta: { color: "#AA0000" } }],
+		cells: { doing: { __default__: { ...matrix.cells.doing!.__default__!, tasks: [task], isEmpty: false } } },
+	};
+	const host = mount(false, { matrix: colored, isVerticalFlow: groupDominant, taskActions: undefined,
+		taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] }) });
+	await tick();
+	const card = () => host.querySelector<HTMLElement>(".task")!;
+	// The prop must cross BoardList -> BoardCell -> Task in both hierarchy branches.
+	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#123456");
+	component!.$set({ taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#654321" }] }) });
+	await tick();
+	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#654321");
+	expect(host.querySelector<HTMLElement>("[style*='--column-color']")!.style.getPropertyValue("--column-color")).toBe("#AA0000");
+});
+
+// SPEC 0062: a touch long-press on the card body lifts it, and lifting the
+// finger over another column's cell runs that cell's drop.
+it("moves a card to another column with a touch long-press and drag", async () => {
+	vi.useFakeTimers();
+	try {
+		const todo = "todo" as ColumnTag;
+		const task = await parseTask("- [ ] Write spec #doing");
+		const two = {
+			primaryAxis: [
+				{ id: doing, label: "Doing", kind: "column", collapsed: false },
+				{ id: todo, label: "Todo", kind: "column", collapsed: false },
+			],
+			secondaryAxis: matrix.secondaryAxis,
+			cells: {
+				doing: { __default__: { primaryId: doing, secondaryId: "__default__", tasks: [task], isEmpty: false } },
+				todo: { __default__: { primaryId: todo, secondaryId: "__default__", tasks: [], isEmpty: true } },
+			},
+		} as unknown as BoardMatrix;
+		const moveTasksToColumn = vi.fn(async () => {});
+		const host = mount(false, {
+			matrix: two,
+			columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }),
+			taskActions: { getTargetDestination: () => null, moveTasksToColumn } as unknown as TaskActions,
+		});
+		await tick();
+		const todoCell = host.querySelector('[aria-label="Add new task to Todo"]')!.closest(".tasks-wrapper")!;
+		const body = host.querySelector(".task .content-preview")!;
+		const touch = (type: string, target: Element, y: number) => target.dispatchEvent(new PointerEvent(type,
+			{ bubbles: true, pointerId: 1, pointerType: "touch", isPrimary: true, clientX: 20, clientY: y }));
+		document.elementFromPoint = () => todoCell;
+
+		touch("pointerdown", body, 10);
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		await tick();
+		expect(host.querySelector(".task.is-dragging")).not.toBeNull();
+		touch("pointermove", body, 300);
+		await tick();
+		expect(todoCell.classList.contains("drop-hover")).toBe(true);
+		touch("pointerup", body, 300);
+		expect(moveTasksToColumn).toHaveBeenCalledWith([task.id], todo);
+		await tick();
+		expect(host.querySelector(".task.is-dragging")).toBeNull();
+	} finally {
+		cancelTouchDrag();
+		vi.runOnlyPendingTimers();
+		vi.useRealTimers();
+	}
 });

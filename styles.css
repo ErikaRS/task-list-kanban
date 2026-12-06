@@ -1500,6 +1500,222 @@ If your plugin does not need CSS, delete this file.
 	border: 0;
 }
 
+/* Shared by board settings and the inline global board-default editor.
+   One Obsidian Setting row owns its default and override controls. */
+.task-colors-editor {
+	container-type: inline-size;
+	min-width: 0;
+}
+
+.task-colors-editor > .setting-item:first-child {
+	border-top: 0;
+}
+
+.task-colors-editor .task-color-setting {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--size-4-2) var(--size-4-4);
+}
+
+.task-colors-editor .task-color-details {
+	grid-column: 1 / -1;
+	min-width: 0;
+	padding-left: var(--size-4-3);
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.task-colors-editor .task-color-default {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.task-colors-editor .task-color-list-controls {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-2);
+}
+
+.task-colors-editor .task-color-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium, 500);
+}
+
+.task-colors-editor .task-color-hint {
+	margin: var(--size-2-1) 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.task-colors-editor .task-color-rule {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: var(--size-4-2);
+	box-sizing: border-box;
+	min-width: 0;
+	padding: var(--size-4-2) 0;
+}
+
+.task-colors-editor .task-color-rule + .task-color-rule {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.task-colors-editor .task-color-rule.task-color-reorderable {
+	grid-template-columns: 24px minmax(0, 1fr) auto auto;
+}
+
+.task-colors-editor .task-color-reorderable.is-dragging {
+	opacity: 0.45;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-before::before,
+.task-colors-editor .task-color-reorderable.is-drop-after::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--interactive-accent);
+	pointer-events: none;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-before::before {
+	top: -1px;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-after::after {
+	bottom: -1px;
+}
+
+.task-colors-editor .task-color-target,
+.task-colors-editor .task-color-input,
+.task-colors-editor .task-color-actions {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-target {
+	flex-wrap: wrap;
+}
+
+.task-colors-editor .task-color-target > .task-color-value {
+	flex: 1 1 100px;
+	width: 100%;
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-target > .task-color-choice {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.task-colors-editor .task-color-hex {
+	box-sizing: border-box;
+	width: 96px;
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-actions {
+	gap: var(--size-2-1);
+	justify-content: flex-end;
+}
+
+.task-colors-editor .task-color-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 24px;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-muted);
+}
+
+.task-colors-editor .task-color-icon-button:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.task-colors-editor .task-color-icon-button:disabled {
+	opacity: 0.35;
+}
+
+.task-colors-editor .task-color-icon-button:hover:not(:disabled) {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.task-colors-editor .task-color-drag-handle {
+	cursor: grab;
+}
+
+.task-colors-editor .task-color-drag-handle:active {
+	cursor: grabbing;
+}
+
+.task-colors-editor .task-color-fallback-probe {
+	display: none;
+	background-color: var(--background-modifier-border-hover);
+}
+
+.task-colors-editor .task-color-error {
+	margin: var(--size-4-2) 0 0;
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+}
+
+.task-colors-editor .task-color-error:empty {
+	display: none;
+}
+
+.task-colors-editor input[aria-invalid="true"] {
+	outline: 1px solid var(--text-error);
+}
+
+@container (width < 420px) {
+	.task-colors-editor .task-color-setting {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.task-colors-editor .task-color-rule {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.task-colors-editor .task-color-target {
+		grid-column: 1 / -1;
+	}
+
+	.task-colors-editor .task-color-rule.task-color-reorderable {
+		grid-template-columns: 24px minmax(0, 1fr) auto;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-target {
+		grid-column: 2 / -1;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-input {
+		grid-column: 2;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-actions {
+		grid-column: 3;
+	}
+}
+
 .column-editor-rename-option {
 	display: none;
 	align-items: center;
@@ -1981,6 +2197,12 @@ body.tlk-mobile-editor-open .task-list-kanban-view .mobile-create-task {
 	display: none;
 }
 
+/* A floating add button would cover drop targets while a card is lifted by
+   touch (SPEC 0062). Compact empty cells keep theirs: it sits in the flow. */
+body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
+	visibility: hidden;
+}
+
 .task-list-kanban-view.task-list-kanban-view .mobile-list-cell.compact-empty .mobile-create-task {
 	position: static;
 	align-self: flex-end;
@@ -2303,4 +2525,176 @@ body.tlk-mobile-editor-open .task-list-kanban-view .mobile-create-task {
 .task-list-kanban-settings-inline .column-editor-row-content > .column-editor-rename-option {
 	margin-top: var(--size-4-1);
 	white-space: normal;
+}
+
+/* SPEC 0062: the floating copy of a card or subtask row lifted by touch. */
+.tlk-touch-drag-ghost {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: var(--layer-dragged-item, 1000);
+	box-sizing: border-box;
+	width: var(--tlk-ghost-width);
+	margin: 0;
+	background: var(--background-primary);
+	border-radius: var(--radius-s);
+	box-shadow: var(--shadow-l);
+	opacity: 0.92;
+	pointer-events: none;
+	transform: translate(var(--tlk-ghost-x), var(--tlk-ghost-y));
+}
+
+.tlk-touch-drag-ghost.is-returning {
+	transition: transform 180ms ease-out, opacity 180ms ease-out;
+	opacity: 0;
+}
+
+/* SPEC 0063: a control a long-press opens the status picker from (card
+   markers, selection circles, subtask markers). No iOS callout, selection,
+   or double-tap zoom; touch gets a 44×32 hit area without moving it. */
+.status-picker-trigger {
+	position: relative;
+	-webkit-touch-callout: none;
+	user-select: none;
+	/* stylelint-disable-next-line property-no-vendor-prefix -- Preserve iOS long-press selection suppression. */
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+	.status-picker-trigger::before {
+		content: "";
+		position: absolute;
+		inset: -6px -12px;
+	}
+}
+
+/* Status picker (SPEC 0063). Mounted on document.body, outside the board, so
+   it is scoped by its own portal class. Theme status CSS reaches the cells'
+   TaskStatusMarker through the classes that component supplies. */
+.tlk-status-picker-portal .tlk-status-picker-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--layer-menu);
+	background: transparent;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.tlk-status-picker-portal .tlk-status-picker {
+	position: fixed;
+	z-index: var(--layer-menu);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: max-content;
+	max-width: min(320px, calc(100vw - 24px));
+	overflow: hidden;
+	padding: var(--size-4-1);
+	background: var(--background-primary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
+	animation: tlk-status-picker-in 350ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+@keyframes tlk-status-picker-in {
+	from {
+		opacity: 0;
+		transform: translateY(-4px);
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tlk-status-picker-portal .tlk-status-picker {
+		animation: none;
+	}
+}
+
+.tlk-status-picker-portal .tlk-status-picker-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	padding: 0 0 var(--size-4-1) var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-body {
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-grid {
+	display: grid;
+	grid-template-columns: repeat(5, 52px);
+	gap: 2px;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	box-sizing: border-box;
+	width: 52px;
+	min-height: 48px;
+	height: auto;
+	margin: 0;
+	padding: var(--size-4-1) 0;
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-s);
+	box-shadow: none;
+	color: var(--text-normal);
+	cursor: var(--cursor);
+	touch-action: manipulation;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell:hover,
+.tlk-status-picker-portal .tlk-status-picker-cell:focus-visible {
+	background: var(--background-modifier-hover);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell.is-current {
+	box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-raw {
+	color: var(--text-muted);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	line-height: 1;
+	white-space: pre;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-section-label {
+	padding: var(--size-4-1) var(--size-4-1) 2px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	cursor: default;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-grid + .tlk-status-picker-section-label {
+	margin-top: var(--size-4-1);
+	border-top: var(--border-width) solid var(--background-modifier-border);
 }
