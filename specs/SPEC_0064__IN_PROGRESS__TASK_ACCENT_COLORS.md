@@ -378,7 +378,7 @@ consistent accents on non-archived board/embed cards while Column stays default.
 
 **Deliverable:** A usable file/folder-color feature with no changes to task source.
 
-**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
 
 ### Phase 2: Working ordered tag accents — implementation ready; manual acceptance pending
 
@@ -399,7 +399,7 @@ without losing mappings, on every surface supported by Phase 1.
 
 **Deliverable:** File/folder and Tag modes work end to end; archives stay neutral.
 
-**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
 
 ### Phase 3: Working schema-dependent status accents — implementation ready; manual acceptance pending
 
@@ -419,7 +419,7 @@ including Done cards, while preserving mappings across schema changes.
 
 **Deliverable:** Schema-gated Status coloring works in live boards and embeds.
 
-**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
 
 ### Phase 4: Working schema-dependent priority accents — implementation ready; manual acceptance pending
 
@@ -440,7 +440,7 @@ separate mappings for each schema and an optional No priority match.
 
 **Deliverable:** All five sources satisfy the agreed behavior end to end.
 
-**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
+**Implemented by:** [db944e4](https://github.com/ErikaRS/task-list-kanban/commit/db944e4), [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft; owner manual acceptance pending).
 
 ### Automated verification — 2026-12-05
 

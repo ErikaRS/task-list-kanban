@@ -8,7 +8,7 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Phase 1 (mouse drags from the grip) complete; owner confirmed its manual checks on 2026-12-05. Phase 2 (touch long-press drag) implemented; iOS/Android manual checks open. [#237](https://github.com/ErikaRS/task-list-kanban/pull/237). Behavior change for the release notes.
 - [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; depends on SPEC 0062. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
-- [0064 — Task Accent Colors by File, Tag, Status, or Priority](SPEC_0064__IN_PROGRESS__TASK_ACCENT_COLORS.md) — All four implementation slices ready on `codex/task-accent-colors`; automated build/tests/lint passed, owner manual acceptance pending. Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
+- [0064 — Task Accent Colors by File, Tag, Status, or Priority](SPEC_0064__IN_PROGRESS__TASK_ACCENT_COLORS.md) — All four implementation slices ready in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239) (draft); automated build/tests/lint passed, owner manual acceptance pending. Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
 ## Completed and historical specs
 
