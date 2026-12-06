@@ -968,7 +968,10 @@ If your plugin does not need CSS, delete this file.
 .settings-content {
 	overflow: hidden auto;
 	min-height: 0;
-	padding: 0 2px 12px 0;
+
+	/* Overlay scrollbars still need padding; stable reserves classic scrollbars. */
+	padding: 0 var(--size-4-4) 12px 0;
+	scrollbar-gutter: stable;
 	scroll-behavior: smooth;
 }
 
