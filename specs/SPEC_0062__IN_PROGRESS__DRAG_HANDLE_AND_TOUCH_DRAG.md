@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 implemented; its PR callout and manual device checks are open)
+Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 implemented; its manual device checks are open)
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -262,7 +262,7 @@ to hit and clear of the color strip.
   them when the whole row is the drag source (mobile, until Phase 2). On
   desktop they ignore drags of selected text or links that bubble up.
 
-**Implemented by:**
+**Implemented by:** [#237](https://github.com/ErikaRS/task-list-kanban/pull/237)
 
 ### Phase 2: Touch long-press drag
 
@@ -293,7 +293,7 @@ and drags it to the same targets as a mouse drag.
    - an opted-out control never lifts.
 4. ✅ Add one component test: a touch long-press on a card body, a move over
    another column's cell, and a lift move the card through `executeDropPlan`.
-5. [ ] Update the README's Task Actions **Move** bullet, the subtask grip
+5. ✅ Update the README's Task Actions **Move** bullet, the subtask grip
    sentence, and Manual sorting for both input types, with a short
    "Changed in *version*" note. Add the "Amended by SPEC 0062" note to SPEC
    0060's requirement 7. Write the commit bodies and PR callout per
@@ -328,7 +328,7 @@ notes.
   Compact empty cells keep theirs, because it sits in the normal flow.
 - The README's "Changed in" note names 2.28.0, the next minor release.
 
-**Implemented by:**
+**Implemented by:** [#237](https://github.com/ErikaRS/task-list-kanban/pull/237)
 
 ## Design Notes and Open Questions
 
