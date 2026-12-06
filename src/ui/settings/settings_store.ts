@@ -286,9 +286,11 @@ const settingsObject = z.object({
 	showArchivedColumn: z.boolean().optional(),
 	flowDirection: z.enum(FlowDirection).catch(FlowDirection.LeftToRight).optional(),
 	layout: z.enum(BOARD_LAYOUTS).catch("table").optional(),
+	collapseEmptySections: z.boolean().catch(false).optional(),
 	collapsedColumns: z.array(z.string()).optional(),
 	collapsedGroups: z.array(z.string()).optional(),
 	collapsedCells: z.array(z.string()).optional(),
+	expandedSections: z.array(z.string()).catch([]).optional(),
 	newTaskHeading: z.string().refine((value) => !getNewTaskHeadingError(value)).transform((value) => value.trim()).catch("").optional(),
 	newTaskPosition: z.enum(["top", "bottom"]).catch("bottom").optional(),
 	defaultTaskFile: z.string().optional(),
@@ -349,10 +351,13 @@ export interface SettingValues {
 	showArchivedColumn?: boolean;
 	flowDirection?: FlowDirection;
 	layout?: BoardLayout;
+	collapseEmptySections?: boolean;
 	collapsedColumns?: string[];
 	collapsedGroups?: string[];
 	/** List-only folds of single cells (SPEC 0055); keys from listCellKey(). */
 	collapsedCells?: string[];
+	/** Manual expanded exceptions, keyed by boardSectionKey (SPEC 0065). */
+	expandedSections?: string[];
 	newTaskHeading?: string;
 	newTaskPosition?: "top" | "bottom";
 	defaultTaskFile?: string;
@@ -399,9 +404,11 @@ export const defaultSettings: SettingValues = {
 	columnWidth: 300,
 	flowDirection: FlowDirection.LeftToRight,
 	layout: "table",
+	collapseEmptySections: false,
 	collapsedColumns: [],
 	collapsedGroups: [],
 	collapsedCells: [],
+	expandedSections: [],
 	newTaskHeading: "",
 	newTaskPosition: "bottom",
 	defaultTaskFile: "",

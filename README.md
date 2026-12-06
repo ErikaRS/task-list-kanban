@@ -225,6 +225,19 @@ repeated row on the board.
 View settings and source-file options open as full-height panels on mobile.
 
 
+In board settings under **Display**, turn on **Collapse empty sections** to
+fold empty columns and groups automatically. In List, empty sections within
+each column or group also fold independently, even when the column has tasks
+elsewhere. Emptiness follows the current filter. Headers stay visible; expand
+one to add tasks. Manual choices survive reopening only while they differ from
+the automatic default: an expanded empty section stays open until a task appears;
+a folded populated section stays folded until it empties. Once a choice matches
+the default, the exception is forgotten and automatic behavior resumes. This also
+applies when filtering changes which sections are empty. The setting
+is off by default and can inherit from global board defaults. Uncategorized and
+Done still follow their visibility settings. Embedded boards show the same folds
+without interactive collapse controls.
+
 ### Obsidian Tasks plugin / Dataview integration
 
 Enable a **Property schema** in settings to read and write task metadata from the Obsidian Tasks plugin or Dataview inline fields.

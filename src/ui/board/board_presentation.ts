@@ -11,6 +11,7 @@
 import type { Task } from "../tasks/task";
 import {
 	FlowDirection,
+	VisibilityOption,
 	PropertyDisplayMode,
 	type SettingValues,
 } from "../settings/settings_store";
@@ -27,7 +28,10 @@ import {
 	deriveBoardMatrix,
 	hideSwimlanesWithOnlyCollapsedContent,
 	type BoardMatrix,
+	type PrimaryBucketId,
 } from "./board_matrix";
+import { listCellKey } from "./list_layout";
+import { groupBucketBelongsToSource } from "../tasks/task_grouping";
 
 export interface BoardFilter {
 	query: FilterQuery;
@@ -117,6 +121,8 @@ export interface BoardPresentationInput {
 	 * seeded from settings; omitted, `settings.collapsedColumns` applies.
 	 */
 	collapsedColumns?: Iterable<string>;
+	/** Do not discard saved exceptions while the task index is incomplete. */
+	foldsReady?: boolean;
 	today: Date;
 }
 
@@ -128,6 +134,8 @@ export interface BoardPresentation {
 	renderedMatrix: BoardMatrix;
 	countLabel: string;
 	isVerticalFlow: boolean;
+	/** Saved exceptions after removing any that now match the default. */
+	foldState: BoardFoldState;
 }
 
 export function presentBoard(input: BoardPresentationInput): BoardPresentation {
@@ -136,15 +144,17 @@ export function presentBoard(input: BoardPresentationInput): BoardPresentation {
 	const collapsedColumns = input.collapsedColumns === undefined
 		? settings.collapsedColumns
 		: Array.from(input.collapsedColumns);
-	const matrix = deriveBoardMatrix(
+	const baseMatrix = deriveBoardMatrix(
 		filteredTasks,
 		settings.columns,
 		{ ...settings, collapsedColumns },
 		today,
 	);
+	const { matrix, foldState } = resolveBoardSectionFolds(baseMatrix, { ...settings, collapsedColumns }, input.foldsReady !== false && !filter.error);
 	return {
 		filteredTasks,
 		matrix,
+		foldState,
 		renderedMatrix: hideSwimlanesWithOnlyCollapsedContent(matrix),
 		countLabel: boardTaskCountLabel(
 			tasks,
@@ -154,4 +164,133 @@ export function presentBoard(input: BoardPresentationInput): BoardPresentation {
 		),
 		isVerticalFlow: isVerticalFlowDirection(settings.flowDirection),
 	};
+}
+
+export type BoardSectionKind = "column" | "group" | "cell";
+export interface BoardFoldState {
+	collapsedColumns: string[];
+	collapsedGroups: string[];
+	collapsedCells: string[];
+	expandedSections: string[];
+}
+
+export function boardSectionKey(kind: BoardSectionKind, id: string): string {
+	return JSON.stringify([kind, id]);
+}
+
+/** A click stores only a departure from the current automatic default. */
+export function toggleBoardSectionCollapse(
+	settings: SettingValues,
+	kind: BoardSectionKind,
+	id: string,
+	isCollapsed: boolean,
+	defaultCollapsed: boolean,
+): BoardFoldState {
+	const state = readBoardFoldState(settings);
+	const field = collapsedField(kind);
+	const key = boardSectionKey(kind, id);
+	state[field] = state[field].filter(value => value !== id);
+	state.expandedSections = state.expandedSections.filter(value => value !== key);
+	const nextCollapsed = !isCollapsed;
+	if (nextCollapsed !== defaultCollapsed) {
+		if (nextCollapsed) state[field].push(id);
+		else state.expandedSections.push(key);
+	}
+	return state;
+}
+
+function collapsedField(kind: BoardSectionKind): "collapsedColumns" | "collapsedGroups" | "collapsedCells" {
+	return kind === "column" ? "collapsedColumns" : kind === "group" ? "collapsedGroups" : "collapsedCells";
+}
+
+function readBoardFoldState(settings: SettingValues): BoardFoldState {
+	return {
+		collapsedColumns: [...(settings.collapsedColumns ?? [])],
+		collapsedGroups: [...(settings.collapsedGroups ?? [])],
+		collapsedCells: [...(settings.collapsedCells ?? [])],
+		expandedSections: [...(settings.expandedSections ?? [])],
+	};
+}
+
+export function boardFoldStateChanged(settings: SettingValues, next: BoardFoldState): boolean {
+	return (Object.keys(next) as (keyof BoardFoldState)[]).some(field =>
+		JSON.stringify(settings[field] ?? []) !== JSON.stringify(next[field]));
+}
+
+function resolveBoardSectionFolds(
+	base: BoardMatrix,
+	settings: SettingValues,
+	ready: boolean,
+): { matrix: BoardMatrix; foldState: BoardFoldState } {
+	const foldState = readBoardFoldState(settings);
+	const expanded = new Set(!settings.collapseEmptySections && ready ? [] : foldState.expandedSections);
+	const collapsed = {
+		column: new Set(foldState.collapsedColumns),
+		group: new Set(foldState.collapsedGroups),
+		cell: new Set(foldState.collapsedCells),
+	};
+	function resolve(kind: BoardSectionKind, id: string, empty: boolean): boolean {
+		const defaultCollapsed = !!settings.collapseEmptySections && empty;
+		const key = boardSectionKey(kind, id);
+		if (ready) {
+			if (defaultCollapsed) collapsed[kind].delete(id);
+			else expanded.delete(key);
+		}
+		if (collapsed[kind].has(id)) return true;
+		if (expanded.has(key)) return false;
+		return defaultCollapsed;
+	}
+	const matrix: BoardMatrix = {
+		primaryAxis: base.primaryAxis.map(bucket => {
+			const empty = Object.values(base.cells[bucket.id] ?? {}).every(cell => cell.isEmpty);
+			return { ...bucket, defaultCollapsed: !!settings.collapseEmptySections && empty,
+				collapsed: resolve("column", bucket.id, empty) };
+		}),
+		secondaryAxis: base.secondaryAxis.map(bucket => {
+			const realGroup = bucket.meta?.source?.kind !== "none";
+			const empty = base.primaryAxis.every(primary => base.cells[primary.id]?.[bucket.id]?.isEmpty !== false);
+			return { ...bucket, defaultCollapsed: realGroup && !!settings.collapseEmptySections && empty,
+				collapsed: realGroup ? resolve("group", bucket.id, empty) : false };
+		}),
+		cells: Object.fromEntries(Object.entries(base.cells).map(([primaryId, cells]) => [
+			primaryId,
+			Object.fromEntries(Object.entries(cells).map(([secondaryId, cell]) => [
+				secondaryId,
+				{ ...cell, defaultCollapsed: !!settings.collapseEmptySections && cell.isEmpty,
+					collapsed: resolve("cell", listCellKey(secondaryId, primaryId as PrimaryBucketId), cell.isEmpty) },
+			])),
+		])),
+	};
+	// Dynamic lanes disappear when their last task leaves. They are empty,
+	// not a reason to preserve a now-redundant manual fold indefinitely.
+	if (ready) {
+		const source = settings.groupSource ?? { kind: "none" };
+		const presentGroups = new Set(base.secondaryAxis.map(bucket => bucket.id));
+		const presentColumns = new Set<string>(base.primaryAxis.map(bucket => bucket.id));
+		const hiddenEmptyColumns = new Set<string>();
+		for (const [id, visibility] of [["uncategorised", settings.uncategorizedVisibility ?? VisibilityOption.Auto], ["done", settings.doneVisibility ?? VisibilityOption.AlwaysShow]] as const) {
+			if (visibility === VisibilityOption.Auto && !presentColumns.has(id)) {
+				hiddenEmptyColumns.add(id);
+				resolve("column", id, true);
+			}
+		}
+		for (const id of collapsed.group) {
+			if (!presentGroups.has(id) && groupBucketBelongsToSource(id, source)) resolve("group", id, true);
+		}
+		for (const id of collapsed.cell) {
+			try {
+				const pair: unknown = JSON.parse(id);
+				if (Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string"
+					&& groupBucketBelongsToSource(pair[0], source)
+					&& ((!presentGroups.has(pair[0]) && presentColumns.has(pair[1])) || hiddenEmptyColumns.has(pair[1]))) {
+					resolve("cell", id, true);
+				}
+			} catch { /* Legacy or foreign keys remain untouched. */ }
+		}
+	}
+	foldState.collapsedColumns = [...collapsed.column];
+	foldState.collapsedGroups = [...collapsed.group];
+	foldState.collapsedCells = [...collapsed.cell];
+	foldState.expandedSections = [...expanded];
+	return { matrix, foldState };
 }

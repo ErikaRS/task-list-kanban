@@ -81,6 +81,7 @@ export class KanbanView extends TextFileView {
 	private readonly dashboardOpenStore = writable(false);
 
 	private readonly tasksStore: Writable<Task[]>;
+	private readonly tasksReadyStore: Readable<boolean>;
 	private readonly taskActions: TaskActions;
 	private readonly initialiseTasksStore: () => void;
 	private readonly pendingSelfTaskFileWrites: string[] = [];
@@ -140,7 +141,7 @@ export class KanbanView extends TextFileView {
 			};
 		}, (file, content) => this.prepareTaskWriteContent(file, content));
 
-		const { tasksStore, taskActions, initialise } = createTasksStore(
+		const { tasksStore, tasksReadyStore, taskActions, initialise } = createTasksStore(
 			this.app.vault,
 			this.app.workspace,
 			this.registerEvent.bind(this),
@@ -157,8 +158,9 @@ export class KanbanView extends TextFileView {
 		);
 
 		this.tasksStore = tasksStore;
+		this.tasksReadyStore = tasksReadyStore;
 		this.taskActions = taskActions;
-		this.initialiseTasksStore = initialise;
+		this.initialiseTasksStore = () => { void initialise(); };
 	}
 
 	private updateScopeFilters(settings: SettingValues) {
@@ -419,6 +421,7 @@ export class KanbanView extends TextFileView {
 			props: {
 				app: this.app,
 				tasksStore: this.tasksStore,
+				tasksReadyStore: this.tasksReadyStore,
 				archiveReader: this.archiveReader,
 				taskActions: this.taskActions,
 				columnTagTableStore: this.columnTagTableStore,

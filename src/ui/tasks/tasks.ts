@@ -69,6 +69,7 @@ export async function updateMapsFromFile({
 	excludedTaskTags,
 	propertySchema,
 	treatNestedTasksAsSubtasks,
+	isCurrent = () => true,
 }: {
 	fileHandle: TFile;
 	tasksByTaskId: Map<string, Task>;
@@ -94,6 +95,8 @@ export async function updateMapsFromFile({
 	excludedTaskTags: Set<string>;
 	propertySchema: PropertySchema;
 	treatNestedTasksAsSubtasks?: boolean;
+	/** Reject obsolete asynchronous reads before touching the shared cache. */
+	isCurrent?: () => boolean;
 }) {
 	try {
 		const previousTaskIds =
@@ -101,6 +104,7 @@ export async function updateMapsFromFile({
 		const newTaskIds = new Set<string>();
 
 		const contents = await vault.read(fileHandle);
+		if (!isCurrent()) return false;
 		const rows = contents.split("\n");
 		const columnDefinitions = get(columnDefinitionsStore);
 		const columnPlacementTagTable = get(columnPlacementTagTableStore);
@@ -135,8 +139,10 @@ export async function updateMapsFromFile({
 		}
 
 		taskIdsByFileHandle.set(fileHandle, newTaskIds);
+		return true;
 	} catch (error) {
 		console.error(`Failed to update task cache for ${fileHandle.path}`, error);
+		return false;
 	}
 }
 

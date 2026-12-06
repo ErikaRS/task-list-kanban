@@ -1,6 +1,6 @@
 Status: DRAFT
 
-# SPEC 0065: Apply Note Tags to Tasks
+# SPEC 0067: Apply Note Tags to Tasks
 
 ## Feature Request Summary
 

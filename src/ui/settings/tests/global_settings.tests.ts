@@ -407,3 +407,15 @@ describe("global settings inheritance", () => {
 		boardStore.destroy();
 	});
 });
+
+it("inherits empty-section collapse with a board-local off override and reset", () => {
+	const globals = writable(parseGlobalSettings({ boardDefaults: { collapseEmptySections: true } }));
+	const board = createSettingsStore(createInheritedSettingsStore(globals));
+	expect(get(board).collapseEmptySections).toBe(true);
+	board.update(s => ({ ...s, collapseEmptySections: false }));
+	expect(get(board).collapseEmptySections).toBe(false);
+	expect(board.getOverrides().collapseEmptySections).toBe(false);
+	board.clearOverrides(["collapseEmptySections"]);
+	expect(get(board).collapseEmptySections).toBe(true);
+	board.destroy();
+});

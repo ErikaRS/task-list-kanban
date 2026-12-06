@@ -39,6 +39,21 @@ This plugin follows a modular architecture with clear separation between parsing
 - `ListSectionHeader.svelte` renders group headings in the list. List cards pass `dense` to `task.svelte` for the one-line card with its inline toolbar.
 - CSS classes in the list keep their historical `mobile-*` names.
 
+**Empty Section Collapse** (`board/board_presentation.ts`, SPEC 0065)
+- Optional `collapseEmptySections` is a board setting inherited through global
+  board defaults, with a Display toggle in the shared settings editor.
+- After filtering/grouping, presentation resolves each axis/cell's effective
+  `collapsed` and automatic `defaultCollapsed` state. The synthetic ungrouped
+  lane stays open. Renderers and embeds consume the same result.
+- Manual collapsed ids and `expandedSections` persist only exceptions to the
+  current default. `presentBoard` returns normalized fold state; the full board
+  saves expired exceptions. Keys distinguish columns, groups, and cells. Missing
+  groups from the current grouping count as empty; other groupings retain their
+  preferences. Embeds consume the resolved result without writing settings.
+- `tasksReadyStore` prevents preference cleanup during an incomplete/failed scan.
+  Scan generations reject obsolete reads before cache mutation; an invalid filter
+  also suspends cleanup. The shared toggle helper stores only exceptions.
+
 **Task Accent Colors** (`src/ui/board/task_colors.ts`, SPEC 0064)
 - `taskColors` is one optional board setting eligible for global board defaults;
   saved views exclude it. Its loader normalizes valid rows and isolates bad

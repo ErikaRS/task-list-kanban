@@ -82,7 +82,8 @@
 	$: isCellFolded = (pBucket: AxisBucket<PrimaryBucketId>, sBucket: AxisBucket) => resolveListCellFold(hierarchyMode, {
 		columnCollapsed: pBucket.collapsed,
 		groupCollapsed: sBucket.collapsed,
-		cellCollapsed: foldedCells.has(listCellKey(sBucket.id, pBucket.id)),
+		cellCollapsed: showGroupLabels && (getBoardCell(matrix, pBucket.id, sBucket.id).collapsed
+			?? foldedCells.has(listCellKey(sBucket.id, pBucket.id))),
 	}).cellCollapsed;
 	const cellToggleLabel = (folded: boolean, inner: string, outer: string) =>
 		`${folded ? "Expand" : "Collapse"} ${inner} in ${outer}`;
