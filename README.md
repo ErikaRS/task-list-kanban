@@ -167,7 +167,7 @@ Column display options:
 In **Task colors** in board settings, choose what sets each card's accent bar:
 
 - **Column** keeps the existing column color (the default).
-- **File or folder** maps source paths to colors using the existing path
+- **Path** maps source files or folders to colors using the existing path
   picker. Folders include all descendant files. An exact file rule wins over
   a folder rule; otherwise, the deepest matching folder wins. Paths are
   literal settings and are not updated after renames.
@@ -176,7 +176,7 @@ In **Task colors** in board settings, choose what sets each card's accent bar:
   tags and tags hidden from card display can still match.
 - **Status** matches the checkbox marker, including Unchecked and Done
   markers. **Priority** matches the selected task schema's priority values.
-  Both require a **Property schema** under **Task properties**. Tasks Plugin
+  Both appear only when a **Property schema** is selected under **Task properties**. Tasks Plugin
   priorities use named levels; Dataview accepts text and numbers. **No priority**
   can have its own color, separate from the default for unmapped values.
 

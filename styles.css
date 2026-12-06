@@ -1501,43 +1501,124 @@ If your plugin does not need CSS, delete this file.
 	border: 0;
 }
 
-/* Shared by board settings and the inline global board-default editor. */
-.task-colors-editor .task-color-source,
-.task-colors-editor .task-color-default,
-.task-colors-editor .task-color-rule,
-.task-colors-editor .task-color-input {
+/* Shared by board settings and the inline global board-default editor.
+   Main fields use Obsidian Setting rows; mappings use a compact aligned list. */
+.task-colors-editor {
+	container-type: inline-size;
+	min-width: 0;
+}
+
+.task-colors-editor > .setting-item:first-child {
+	border-top: 0;
+}
+
+.task-colors-editor .task-color-rule {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: var(--size-4-2);
+	box-sizing: border-box;
+	min-width: 0;
+	padding: var(--size-4-2) 0;
+}
+
+.task-colors-editor .task-color-rule + .task-color-rule {
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.task-colors-editor .task-color-target,
+.task-colors-editor .task-color-input,
+.task-colors-editor .task-color-actions {
 	position: relative;
 	display: flex;
 	align-items: center;
 	gap: var(--size-4-2);
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-target {
 	flex-wrap: wrap;
+}
+
+.task-colors-editor .task-color-target > .task-color-value {
+	flex: 1 1 100px;
+	width: 100%;
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-target > .task-color-choice {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.task-colors-editor .task-color-hex {
 	box-sizing: border-box;
+	width: 96px;
 	min-width: 0;
 }
 
-.task-colors-editor .task-color-rule {
-	padding: var(--size-4-2) 0;
-	border-bottom: 1px solid var(--background-modifier-border);
+.task-colors-editor .task-color-actions {
+	gap: var(--size-2-1);
+	justify-content: flex-end;
 }
 
-.task-colors-editor .task-color-rule > input {
-	flex: 1 1 140px;
-	min-width: 0;
-	width: 140px;
+.task-colors-editor .task-color-icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 24px;
+	width: 24px;
+	height: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-muted);
 }
 
-.task-colors-editor .task-color-input input[type="text"] {
-	width: 100px;
-	min-width: 0;
+.task-colors-editor .task-color-icon-button:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.task-colors-editor .task-color-icon-button:disabled {
+	opacity: 0.35;
+}
+
+.task-colors-editor .task-color-icon-button:hover:not(:disabled) {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.task-colors-editor .task-color-fallback-probe {
+	display: none;
+	background-color: var(--background-modifier-border-hover);
 }
 
 .task-colors-editor .task-color-error {
+	margin: var(--size-4-2) 0 0;
 	color: var(--text-error);
 	font-size: var(--font-ui-small);
 }
 
+.task-colors-editor .task-color-error:empty {
+	display: none;
+}
+
 .task-colors-editor input[aria-invalid="true"] {
 	outline: 1px solid var(--text-error);
+}
+
+@container (width < 420px) {
+	.task-colors-editor .task-color-rule {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.task-colors-editor .task-color-target {
+		grid-column: 1 / -1;
+	}
 }
 
 .column-editor-rename-option {

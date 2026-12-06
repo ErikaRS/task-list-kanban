@@ -83,7 +83,7 @@ export function parseTaskColors(value: unknown): TaskColorSettings {
 	colors.files = unique(rows(raw.files).flatMap(row => {
 		const path = typeof row.path === "string" ? taskColorPath(row.path) : undefined;
 		const color = taskColorHex(row.color);
-		if (!color || path === undefined || (row.kind !== "file" && row.kind !== "folder")) return [];
+		if (!color || !path || (row.kind !== "file" && row.kind !== "folder")) return [];
 		if (row.kind === "file" && !/\.md$/i.test(path)) return [];
 		return [{ kind: row.kind, path, color }];
 	}), row => `${row.kind}:${row.path}`);
@@ -144,8 +144,8 @@ export function resolveTaskAccent(
 		if (!color) {
 			let depth = -1;
 			for (const rule of colors.files) {
-				if (rule.kind !== "folder" || (rule.path && !task.path.startsWith(`${rule.path}/`))) continue;
-				const segments = rule.path ? rule.path.split("/").length : 0;
+				if (rule.kind !== "folder" || !rule.path || !task.path.startsWith(`${rule.path}/`)) continue;
+				const segments = rule.path.split("/").length;
 				if (segments > depth) { color = rule.color; depth = segments; }
 			}
 		}

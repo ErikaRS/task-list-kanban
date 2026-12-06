@@ -1,22 +1,44 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import { PropertySchemaOption as Schema } from "../../../parsing/properties";
 import { parseTaskColors, resolveTaskAccent, taskColorValidationError } from "../../board/task_colors";
 import type { SettingValues } from "../settings_store";
 import { TaskColorsEditor } from "../task_colors_editor";
 import { TFolder, type App } from "obsidian";
 
-const suggestions = vi.hoisted(() => ({ paths: [] as Array<{ input: HTMLInputElement; select: () => void }> }));
-vi.mock("obsidian", () => ({ TFolder: class {} }));
+const suggestions = vi.hoisted(() => ({ paths: [] as HTMLInputElement[] }));
+vi.mock("obsidian", () => ({
+	TFolder: class {},
+	setIcon: vi.fn(),
+	Setting: class {
+		settingEl: HTMLElement;
+		nameEl: HTMLElement;
+		descEl: HTMLElement;
+		controlEl: HTMLElement;
+		constructor(container: HTMLElement) {
+			this.settingEl = container.createDiv({ cls: "setting-item" });
+			const info = this.settingEl.createDiv({ cls: "setting-item-info" });
+			this.nameEl = info.createDiv({ cls: "setting-item-name" });
+			this.descEl = info.createDiv({ cls: "setting-item-description" });
+			this.controlEl = this.settingEl.createDiv({ cls: "setting-item-control" });
+		}
+		setName(name: string) { this.nameEl.textContent = name; return this; }
+		setDesc(desc: string) { this.descEl.textContent = desc; return this; }
+	},
+}));
 vi.mock("../suggest", () => ({
 	TagSuggest: class { close() {} },
 	TaskSourcePathSuggest: class {
-		constructor(_app: unknown, input: HTMLInputElement, select: () => void) { suggestions.paths.push({ input, select }); }
+		constructor(_app: unknown, input: HTMLInputElement) { suggestions.paths.push(input); }
 		close() {}
 	},
 }));
 
 beforeAll(() => {
+	const style = document.createElement("style");
+	style.textContent = readFileSync("styles.css", "utf8");
+	document.head.append(style);
 	// Obsidian's DOM helpers, with real input/change/focus behavior.
 	Object.assign(HTMLElement.prototype, {
 		empty(this: HTMLElement) { this.replaceChildren(); },
@@ -37,12 +59,12 @@ beforeAll(() => {
 });
 
 let editor: TaskColorsEditor;
-afterEach(() => { editor?.destroy(); suggestions.paths = []; document.body.replaceChildren(); });
+afterEach(() => { editor?.destroy(); suggestions.paths = []; document.body.replaceChildren(); document.body.removeAttribute("style"); });
 function mount(schema = Schema.None, taskColors = parseTaskColors({})) {
 	const host = document.body.appendChild(document.createElement("div"));
 	const settings = { columns: [], scope: "folder", propertySchema: schema, taskColors } as SettingValues;
 	const onChange = vi.fn();
-	const app = { vault: { getAbstractFileByPath: () => new TFolder() } } as unknown as App;
+	const app = { vault: { getAbstractFileByPath: (path: string) => ["Projects", "Notes.md"].includes(path) ? new TFolder() : null } } as unknown as App;
 	editor = new TaskColorsEditor(app, host, settings, onChange);
 	return { host, settings, onChange };
 }
@@ -75,7 +97,10 @@ it("keeps schema-specific mappings while a source is unavailable or another sche
 	const { settings } = mount(Schema.TasksPlugin, parseTaskColors({ source: "priority", priority: { tasks: [{ value: 4, color: "#123456" }], dataview: [{ value: "high", color: "#654321" }] } }));
 	settings.propertySchema = Schema.None;
 	editor.refresh();
-	expect((control("Color cards by") as HTMLSelectElement).selectedOptions[0]?.disabled).toBe(true);
+	const values = Array.from((control("Color cards by") as HTMLSelectElement).options, option => option.value);
+	expect(values).not.toContain("status");
+	expect(values).not.toContain("priority");
+	expect(settings.taskColors?.source).toBe("priority");
 	expect(document.querySelector('[aria-label="Priority 1"]')).toBeNull();
 	settings.propertySchema = Schema.Dataview;
 	editor.refresh();
@@ -87,16 +112,47 @@ it("keeps schema-specific mappings while a source is unavailable or another sche
 	expect(settings.taskColors?.priority.tasks?.[0]?.color).toBe("#123456");
 });
 
-it("uses the existing path suggestion to select a folder and resets the fallback to theme grey", () => {
-	const { settings, host } = mount(Schema.None, parseTaskColors({ source: "file", defaultColor: "#123456", files: [{ kind: "file", path: "Tasks.md", color: "#654321" }] }));
+it("infers folder and file rules from path entry and keeps blank paths invalid", () => {
+	const { settings } = mount(Schema.None, parseTaskColors({ source: "file", files: [{ kind: "file", path: "Tasks.md", color: "#654321" }] }));
 	const suggestion = suggestions.paths.at(-1)!;
-	suggestion.input.value = "Projects";
-	suggestion.input.dispatchEvent(new Event("input"));
-	suggestion.select();
+	suggestion.value = "Projects";
+	suggestion.dispatchEvent(new Event("input"));
 	expect(settings.taskColors?.files[0]).toEqual({ kind: "folder", path: "Projects", color: "#654321" });
-	set("File or folder path 1", "Projects\\Launch/");
+	set("Path 1", "Notes.md");
+	expect(settings.taskColors?.files[0]?.kind).toBe("folder");
+	set("Path 1", "Projects\\Launch/");
 	expect(resolveTaskAccent({ path: "Projects/Launch/Tasks.md", originalLine: "- [ ] Task" }, settings.taskColors, Schema.None)).toBe("#654321");
-	control("Use default column grey").click();
+	set("Path 1", "Projects/Launch/Tasks.md");
+	expect(settings.taskColors?.files[0]?.kind).toBe("file");
+	set("Path 1", "");
+	expect(taskColorValidationError(settings.taskColors)).toBeTruthy();
+});
+
+it("starts the default picker at the theme color without saving it until edited", () => {
+	document.body.style.setProperty("--background-modifier-border-hover", "rgb(57, 58, 59)");
+	const { settings, host, onChange } = mount(Schema.None, parseTaskColors({ source: "tag" }));
+	const text = control("Default task color") as HTMLInputElement;
+	const picker = host.querySelector<HTMLInputElement>('.task-color-default input[type="color"]')!;
+	expect(text.value.toUpperCase()).toBe("#393A3B");
+	expect(picker.value.toUpperCase()).toBe("#393A3B");
 	expect(settings.taskColors?.defaultColor).toBeUndefined();
-	expect(host.querySelector('[aria-invalid="true"]')).toBeNull();
+	expect(onChange).not.toHaveBeenCalled();
+	set("Default task color", "invalid");
+	expect(text.getAttribute("aria-invalid")).toBe("true");
+	set("Default task color", "#123456");
+	expect(settings.taskColors?.defaultColor).toBe("#123456");
+	expect(picker.value.toUpperCase()).toBe("#123456");
+});
+
+it("adds a focused mapping and removes it through the accessible icon action without losing other schema rules", () => {
+	const { settings } = mount(Schema.TasksPlugin, parseTaskColors({ source: "priority", priority: {
+		tasks: [{ value: 4, color: "#123456" }], dataview: [{ value: "high", color: "#654321" }],
+	} }));
+	control("Add priority color").click();
+	expect(document.activeElement).toBe(control("Priority 2"));
+	set("Priority color 2", "#112233");
+	control("Remove priority color 1").click();
+	expect(settings.taskColors?.priority.tasks).toEqual([{ value: 3, color: "#112233" }]);
+	expect(settings.taskColors?.priority.dataview).toEqual([{ value: "high", color: "#654321" }]);
+	expect(taskColorValidationError(settings.taskColors)).toBeNull();
 });

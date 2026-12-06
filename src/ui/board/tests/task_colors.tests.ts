@@ -16,9 +16,8 @@ describe("task accents", () => {
 	});
 
 	it("selects exact files before deepest recursive folders, independent of row order", () => {
-		const config = colors({ source: "file", files: [
+		const config = colors({ source: "file", defaultColor: fallback, files: [
 			{ kind: "folder", path: "Work/Project", color: green },
-			{ kind: "folder", path: "", color: fallback },
 			{ kind: "file", path: "Work/Project/Tasks.md", color: red },
 			{ kind: "folder", path: "Work", color: blue },
 		] });
@@ -84,7 +83,7 @@ describe("task accents", () => {
 	});
 
 	it.each(["column", "file", "tag", "status", "priority"] as const)("never colors archived cards in %s mode", source => {
-		const config = colors({ source, defaultColor: red, files: [{ kind: "folder", path: "", color: red }], tags: [{ tag: "urgent", color: red }], status: { tasks: [{ marker: "x", color: red }] }, priority: { tasks: [{ value: 4, color: red }] } });
+		const config = colors({ source, defaultColor: red, files: [{ kind: "folder", path: "Work", color: red }], tags: [{ tag: "urgent", color: red }], status: { tasks: [{ marker: "x", color: red }] }, priority: { tasks: [{ value: 4, color: red }] } });
 		expect(resolveTaskAccent({ ...task("- [x] Task #urgent ⏫"), column: "archived" }, config, Schema.TasksPlugin, red)).toBeUndefined();
 	});
 });
@@ -98,6 +97,7 @@ describe("color settings normalization and validation", () => {
 			{ kind: "file", path: "/Tasks.md", color: red },
 			{ kind: "file", path: "C:\\Tasks.md", color: red },
 			{ kind: "file", path: "Tasks.md", color: "bad" },
+			{ kind: "folder", path: "", color: red },
 		], tags: [{ tag: " #urgent ", color: red }], priority: { dataview: [{ value: "2.0", color: blue }, { value: 2, color: red }], tasks: [null, { value: 4, color: green }, { value: "high", color: red }] } });
 		expect(config.files).toEqual([{ kind: "folder", path: "Work/Project", color: blue }]);
 		expect(config.tags).toEqual([{ tag: "urgent", color: red }]);

@@ -28,7 +28,7 @@ views. Implementation details below describe the feature branch; manual acceptan
 
 ## User Requirements
 
-1. Choose **Column**, **File or folder**, **Tag**, **Status**, or **Priority**
+1. Choose **Column**, **Path**, **Tag**, **Status**, or **Priority**
    as the card accent source. Existing boards keep their current appearance
    without configuration. Status and Priority require a non-None task schema
    and read only that schema's values.
@@ -57,7 +57,7 @@ existing column editor. Show the mapping editor only for the selected source.
 Task colors
 Color cards by    [Tag                 v]
 
-Default color     [Default column grey v]  (or Custom + color picker)
+Default color     [swatch] #RRGGBB
 
 Tag                Color                 Match order
 #urgent            [swatch] #C05050       [↑] [↓] [Remove]
@@ -68,13 +68,26 @@ First matching tag wins. Unmatched cards use the default color.
 Column headers keep their column colors.
 ```
 
-File mode reuses the existing file/path picker and path-entry interaction for
+Path mode reuses the existing file/path picker and path-entry interaction for
 vault-relative Markdown files and folders (`TaskSourcePathSuggest` in
-`settings/suggest.ts`), rather than introducing a separate picker. Retain the
-selected target's **File / Folder** kind; manual entry for a missing path needs
-an explicit kind so folders named `Something.md` remain unambiguous. Include
-an explicit **Vault root** folder choice. Explain: "Exact file wins, then the
-deepest matching folder."
+`settings/suggest.ts`). Each rule has just its path and color, with no type
+selector or vault-root option. Existing vault metadata determines file versus
+folder, including folders named `Something.md`; for not-yet-existing paths,
+`.md` means file and other paths mean folder. The internal target kind stays
+in settings for matching. Default color covers unmatched files without needing
+a vault-root rule. Explain: "Exact file wins, then the deepest matching folder."
+
+Default color is an ordinary color picker, initially displaying the current
+theme fallback when no value was specified. It does not save that value until
+edited. There is no grey reset button or special grey selection.
+
+Source, default color, and the mapping-list heading use native labeled Obsidian
+`Setting` rows, with descriptions on the left and controls on the right. The
+source setting's name carries the normal inheritance control; no control floats
+above the label. Mapping rows align target, swatch/hex, and compact icon actions.
+Use X icons for removal, small up/down icons for tag order, and a single Add
+button beside the mapping-list heading. Narrow containers wrap each target
+above its color/actions, keeping labels and controls readable.
 
 Tag mode offers tag suggestions and manual entry. Use known vault values for
 suggestions, not only the currently visible cards, and allow mappings for
@@ -85,9 +98,9 @@ cancelled markers, and a custom single-marker input. Store the actual marker,
 not a translated label or a done/open category. Priority mode offers the
 selected schema's values: named levels with their familiar symbols for Tasks
 Plugin, and scalar text/number values for Dataview, with an optional **No
-priority** row in either schema. Both modes are disabled when Property schema
-is None, with an explanation pointing to that setting. There is no independent
-color schema selector.
+priority** row in either schema. Omit Status and Priority from the source
+selector when Property schema is None, rather than showing disabled options.
+There is no independent color schema selector.
 
 Changing source keeps every mapping list and the fallback for later use.
 Changing schema preserves separate Status/Priority mappings for each schema.
@@ -112,8 +125,7 @@ type TaskColorSettings = {
   priority: Partial<Record<"tasks" | "dataview",
     Array<{ value: string | number | null; color: string }>>>;
   // Priority: null = No priority; other values use schema-native parsed
-  // scalars (Tasks weights 1–5; Dataview text or number). Folder path ""
-  // explicitly represents Vault root.
+  // scalars (Tasks weights 1–5; Dataview text or number).
 };
 ```
 
@@ -175,7 +187,7 @@ hidden when `taskActions` is undefined. Embeds still omit the archive pane.
 | Mode | Matching rule | No matching mapping |
 | --- | --- | --- |
 | Column | Existing column accent, including current neutral behavior | Existing theme fallback |
-| File or folder | Exact file, otherwise deepest ancestor folder including recursive descendants | Configured default; built-in default is column grey |
+| Path | Exact file, otherwise deepest ancestor folder including recursive descendants | Configured default; built-in default is column grey |
 | Tag | First configured row whose exact tag is on the task's own header | Configured default; built-in default is column grey |
 | Status | Exact checkbox marker parsed by the selected task schema | Configured default; built-in default is column grey |
 | Priority | Exact normalized priority value parsed by the selected task schema, or an explicit No priority rule | Configured default; built-in default is column grey |
@@ -194,10 +206,9 @@ colors in every mode.
   includes `Work/Tasks.md` and `Work/Project/Tasks.md`, but not
   `Workshop/Tasks.md`. Exact file wins over every folder; otherwise the
   matching folder with the most path segments wins, independent of row order.
-  Canonicalize trailing separators. The explicit Vault root folder rule uses
-  path `""`, matches every source file, and is the least specific folder rule.
-  A blank manual target is invalid; selecting Vault root supplies this value
-  deliberately. No glob, substring, or regex rules are introduced.
+  Canonicalize trailing separators. A blank target is invalid; there are no
+  vault-root, glob, substring, or regex rules. Default color handles files
+  without a matching path rule.
 - Strip an optional leading `#` and surrounding whitespace from tag input.
   Use exact, case-sensitive tag matching, consistent with the existing task
   tag parser. `project` does not imply `project/alpha`; parent-tag and prefix
@@ -247,10 +258,11 @@ colors in every mode.
   a Dataview text value, distinct from the No priority sentinel. Without a
   matching value or No priority rule, use the configured fallback.
 - If the schema becomes None while Status/Priority is selected, retain the
-  selection and mappings, show it as unavailable with explanatory text, and
-  render the configured fallback on non-archived cards. Do not read status
-  through None or auto-switch to Column. Choosing another color source works
-  normally; reenabling a schema resumes its saved mappings.
+  stored selection and mappings and render the configured fallback on
+  non-archived cards. The source selector shows a neutral choice prompt, with
+  no unavailable Status/Priority options or explanatory warning. Do not read
+  status through None or auto-switch to Column. Choosing another color source
+  works normally; reenabling a schema resumes its saved mappings.
 - Switching Tasks Plugin ↔ Dataview immediately uses that schema's saved
   mapping collection; never reinterpret another schema's priorities. With no
   mappings for the new schema, use the fallback until configured. Global
@@ -264,7 +276,7 @@ colors in every mode.
   status marker is one supported Unicode code point, including literal space;
   at most one No priority row is allowed per schema. Use the
   existing settings Save/dirty-state flow; errors do not discard the draft.
-  Custom fallback requires a valid hex value; Default column grey clears it.
+  Custom fallback requires a valid hex value; no specified value uses the theme fallback.
 - Suggestions are conveniences, not validity checks. Missing/out-of-scope
   paths, unused tags, and currently unused valid status/priority values remain
   editable mappings. Removing tasks or changing scope, schema, or configured
@@ -333,7 +345,7 @@ assignment. None of these is required to validate the initial feature.
 
 Confirmed by the owner in this discussion:
 
-1. **Sources:** Column, File/folder, Tag, Status, and Priority. Folder rules
+1. **Sources:** Column, Path, Tag, Status, and Priority. Folder rules
    recurse, with exact-file and deeper-folder rules taking precedence.
 2. **Schema:** Status and Priority use the selected task schema and are
    available only with a schema specified.
@@ -346,6 +358,11 @@ Confirmed by the owner in this discussion:
    inheritance behavior. Saved views do not define colors.
 7. **Completion/archive:** Done cards use normal matching. Archived cards
    never have colors applied.
+8. **Settings simplicity:** no grey reset button, path-type selector, or
+   vault-root option. The default picker starts at the actual fallback;
+   Status/Priority options are hidden without a schema.
+9. **Settings consistency:** use native labeled setting rows, inheritance
+   beside the source name, aligned compact mappings, and X removal icons.
 
 No blocking product questions remain. Details such as schema-switch retention,
 No priority matching, and invalid-setting recovery are specified above and can
@@ -370,7 +387,7 @@ consistent accents on non-archived board/embed cards while Column stays default.
 4. ✅ Implement the resolver and shared display-prop wiring; apply File/folder
    accents in Table, List/mobile, and embeds. Guard archived tasks and keep
    the archive pane uncolored, including when custom fallback is configured.
-5. ✅ Verify exact-file/deepest-folder/root precedence, path boundaries,
+5. ✅ Verify exact-file/deepest-folder precedence, path boundaries,
    unmatched fallback, old-board compatibility, inheritance/reset, and
    persistence at their owning layer.
 6. [ ] Run `npm run build` and `npm test`; perform the applicable manual checks
@@ -445,13 +462,13 @@ separate mappings for each schema and an optional No priority match.
 ### Automated verification — 2026-12-05
 
 - ✅ `npm run build` under Node 22 (TypeScript, Svelte checks, production build).
-- ✅ `npm test`: 87 files, 1,253 tests passed, with file isolation enabled.
+- ✅ `npm test`: 87 files, 1,255 tests passed, with file isolation enabled.
 - ✅ `npm run lint`.
 - Resolver coverage lives in `board/tests/task_colors.tests.ts`; sparse
   persistence and global inheritance/pin/reset extend the existing settings
   suites. Editor interaction tests exercise invalid draft recovery, ordering
-  and focus, schema retention, path-picker selection, and immediate normalized
-  matching. Existing List and embed suites cover the shared renderer wiring.
+  and focus, schema retention and hidden options, path inference, the initial default
+  picker color, and immediate normalized matching. Existing List and embed suites cover the shared renderer wiring.
 - README and architecture are updated. Manual checks below are reserved for
   the owner and have not been marked passed.
 
@@ -475,14 +492,14 @@ All checks below are unverified:
   filtering, grouping, and saved-view changes do not reassign colors.
 - [ ] Hidden/placement tags still match; excluded tasks remain excluded;
   parent and separately rendered nested-task cards use their own headers.
-- [ ] Exact file beats nested folder beats parent/root folder, regardless of
+- [ ] Exact file beats nested folder beats parent folder, regardless of
   rule order. Folder matches include descendants and respect path boundaries.
 - [ ] Moving a task between files or replacing a matching tag updates its
   color. Done cards keep normal rule matching; completion reevaluates current
   tags, status, and priority without remembering the previous accent.
 - [ ] Archived cards receive no color in any mode, even with matching rules
   or a custom fallback. Restoring to Done reevaluates the current matching rule.
-- [ ] Status/Priority are unavailable with schema None. A retained unavailable
+- [ ] Status/Priority are hidden with schema None. A retained unavailable
   selection uses fallback; reenabling or switching schemas restores only that
   schema's mappings. Unchecked space and distinct done markers match literally.
 - [ ] Tasks Plugin priorities use named native levels; Dataview handles text,
@@ -498,5 +515,12 @@ All checks below are unverified:
   with no current tasks remain editable and reusable.
 - [ ] Keyboard navigation, invalid-input recovery, narrow/mobile settings,
   and light/dark themes work in the test vault and another theme/configuration.
+- [ ] Default picker starts at the current fallback color; changing it persists
+  normally. There is no dedicated grey reset button.
+- [ ] The source selector says Path. Path rows have no type or vault-root
+  selector, and Status/Priority are absent from the selector without a schema.
+- [ ] Source/default/mapping settings have standard text labels and aligned
+  controls. The inheritance control sits beside the source name, and mapping
+  rows use compact X buttons with accessible remove labels.
 - [ ] Changing color settings leaves task source bytes untouched, including
   multiline content, nested items, and line endings.

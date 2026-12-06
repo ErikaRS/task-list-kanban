@@ -1,7 +1,7 @@
-import { type App, TFolder } from "obsidian";
+import { type App, Setting, setIcon, TFolder } from "obsidian";
 import { PropertySchemaOption, TASKS_PRIORITY_OPTIONS } from "../../parsing/properties";
 import {
-	emptyTaskColors, parseTaskColors, taskColorHex, taskColorPriority, taskColorSchema,
+	emptyTaskColors, parseTaskColors, taskColorHex, taskColorPath, taskColorPriority, taskColorSchema,
 	taskColorValidationError, type TaskColorSettings, type TaskColorSource,
 } from "../board/task_colors";
 import type { SettingValues } from "./settings_store";
@@ -13,7 +13,13 @@ export class TaskColorsEditor {
 	private suggestions: Array<{ close(): void }> = [];
 	private errorEl: HTMLElement | undefined;
 
-	constructor(private app: App, private container: HTMLElement, private settings: SettingValues, private onChange: () => void) {
+	constructor(
+		private app: App,
+		private container: HTMLElement,
+		private settings: SettingValues,
+		private onChange: () => void,
+		private decorateSourceName?: (nameEl: HTMLElement) => void,
+	) {
 		this.draft = structuredClone(settings.taskColors ?? emptyTaskColors());
 		this.container.addClass("task-colors-editor");
 		this.render();
@@ -44,34 +50,60 @@ export class TaskColorsEditor {
 		return button;
 	}
 
+	private iconButton(parent: HTMLElement, icon: string, label: string, action: () => void): HTMLButtonElement {
+		const button = this.button(parent, "", action, label);
+		button.addClass("clickable-icon");
+		button.addClass("task-color-icon-button");
+		button.title = label;
+		setIcon(button, icon);
+		return button;
+	}
+
 	private input(parent: HTMLElement, label: string, value: string, change: (value: string) => void): HTMLInputElement {
 		const input = parent.createEl("input", { type: "text", value, attr: { "aria-label": label } });
+		input.addClass("setting-input");
+		input.addClass("task-color-value");
 		input.addEventListener("input", () => { change(input.value); this.changed(); });
 		return input;
 	}
 
 	private select(parent: HTMLElement, label: string, options: Array<[string, string]>, value: string, change: (value: string) => void): HTMLSelectElement {
 		const select = parent.createEl("select", { attr: { "aria-label": label } });
+		select.addClass("dropdown");
+		select.addClass("task-color-choice");
 		for (const [value, text] of options) select.createEl("option", { value, text });
 		select.value = value;
 		select.addEventListener("change", () => { change(select.value); this.changed(); });
 		return select;
 	}
 
-	private color(parent: HTMLElement, label: string, value: string | undefined, change: (value: string) => void) {
+	private themeDefaultColor(): string {
+		const probe = this.container.createDiv({ cls: "task-color-fallback-probe" });
+		// Resolve the theme token to RGB for the native hex-only color picker.
+		const color = probe.ownerDocument.defaultView!.getComputedStyle(probe).backgroundColor;
+		probe.remove();
+		const hex = taskColorHex(color);
+		if (hex) return hex;
+		const rgb = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/);
+		return rgb ? `#${rgb.slice(1, 4).map(channel => Math.round(Number(channel)).toString(16).padStart(2, "0")).join("")}`.toUpperCase() : "#808080";
+	}
+
+	private color(parent: HTMLElement, label: string, value: string | undefined, change: (value: string) => void, fallback?: string) {
 		const field = parent.createDiv({ cls: "task-color-input" });
 		const swatch = this.button(field, "", () => picker.click(), `Pick ${label.toLowerCase()}`);
 		swatch.addClass("column-editor-color-swatch");
 		const picker = field.createEl("input", { type: "color", attr: { tabindex: "-1", "aria-hidden": "true" } });
 		picker.addClass("column-editor-color-picker");
-		const text = this.input(field, label, value ?? "", value => { change(value); refresh(value); });
+		const text = this.input(field, label, value ?? fallback ?? "", value => { change(value); refresh(value); });
+		text.addClass("task-color-hex");
 		text.placeholder = "Hex color";
 		const refresh = (value: string | undefined) => {
-			const color = taskColorHex(value);
+			const specified = taskColorHex(value);
+			const color = specified ?? fallback;
 			swatch.toggleClass("has-color", !!color);
 			swatch.style.setProperty("--column-editor-swatch-color", color ?? "var(--background-modifier-border-hover)");
 			picker.value = color ?? "#808080";
-			text.setAttribute("aria-invalid", String(!!value && !color));
+			text.setAttribute("aria-invalid", String(!!value && !specified));
 		};
 		picker.addEventListener("input", () => { text.value = picker.value; change(picker.value); refresh(picker.value); this.changed(); });
 		refresh(value);
@@ -81,27 +113,25 @@ export class TaskColorsEditor {
 		this.destroy();
 		this.container.empty();
 		const schema = taskColorSchema(this.settings.propertySchema ?? PropertySchemaOption.None);
-		const sourceField = this.container.createDiv({ cls: "task-color-source" });
-		sourceField.createSpan({ text: "Color cards by" });
-		const source = this.select(sourceField, "Color cards by", [
-			["column", "Column"], ["file", "File or folder"], ["tag", "Tag"],
-			["status", "Status"], ["priority", "Priority"],
-		], this.draft.source, value => { this.draft.source = value as TaskColorSource; this.render(); });
-		for (const option of Array.from(source.options)) {
-			if (!schema && (option.value === "status" || option.value === "priority")) {
-				option.disabled = true;
-				option.text += " (requires property schema)";
-			}
-		}
-		this.container.createEl("p", { cls: "setting-item-description", text: "Column headers keep their column colors. Archived cards remain uncolored." });
+		const sourceField = new Setting(this.container)
+			.setName("Color cards by")
+			.setDesc("Column headings keep their colors; archived cards stay uncolored.");
+		this.decorateSourceName?.(sourceField.nameEl);
+		const options: Array<[string, string]> = [["column", "Column"], ["file", "Path"], ["tag", "Tag"]];
+		if (schema) options.push(["status", "Status"], ["priority", "Priority"]);
+		const unavailable = !schema && (this.draft.source === "status" || this.draft.source === "priority");
+		if (unavailable) options.unshift(["", "Choose a color source"]);
+		this.select(sourceField.controlEl, "Color cards by", options, unavailable ? "" : this.draft.source, value => {
+			if (value) { this.draft.source = value as TaskColorSource; this.render(); }
+		});
 		if (this.draft.source !== "column") {
-			const fallback = this.container.createDiv({ cls: "task-color-default" });
-			fallback.createSpan({ text: "Default color" });
-			this.color(fallback, "Default task color", this.draft.defaultColor, value => {
+			const fallback = new Setting(this.container)
+				.setName("Default color")
+				.setDesc("Used when no rule matches.");
+			fallback.settingEl.addClass("task-color-default");
+			this.color(fallback.controlEl, "Default task color", this.draft.defaultColor, value => {
 				this.draft.defaultColor = value.trim() || undefined;
-			});
-			this.button(fallback, "Use default column grey", () => { delete this.draft.defaultColor; this.changed(); this.render(); });
-			this.container.createEl("p", { cls: "setting-item-description", text: "Unmatched cards use this color. Leave blank for the theme's default column grey." });
+			}, this.themeDefaultColor());
 			this.renderRules(schema);
 		}
 		this.errorEl = this.container.createEl("p", { cls: "task-color-error", attr: { role: "alert" } });
@@ -110,80 +140,120 @@ export class TaskColorsEditor {
 
 	private renderRules(schema: "tasks" | "dataview" | undefined) {
 		const source = this.draft.source;
-		if ((source === "status" || source === "priority") && !schema) {
-			this.container.createEl("p", { text: "Choose a property schema under task properties to use this color source. Your mappings are kept; cards use the default color until a schema is selected.", cls: "setting-item-description" });
-			return;
-		}
+		if (source === "column" || ((source === "status" || source === "priority") && !schema)) return;
+		const names = { file: "Path", tag: "Tag", status: "Status", priority: "Priority" };
+		const descriptions = {
+			file: "Exact file wins, then the deepest matching folder. Folders include subfolders.",
+			tag: "First matching tag wins. Match tags exactly, including case.",
+			status: "Match the checkbox marker.",
+			priority: "Match priorities from the selected task schema.",
+		};
+		const heading = new Setting(this.container)
+			.setName(`${names[source]} colors`)
+			.setDesc(descriptions[source]);
+		heading.settingEl.addClass("task-color-rules-heading");
+		this.button(heading.controlEl, "Add", () => {
+			if (source === "file") this.draft.files.push({ kind: "file", path: "", color: "" });
+			else if (source === "tag") this.draft.tags.push({ tag: "", color: "" });
+			else if (source === "status" && schema) (this.draft.status[schema] ??= []).push({ marker: " ", color: "" });
+			else if (source === "priority" && schema) (this.draft.priority[schema] ??= []).push({ value: schema === "tasks" ? 3 : "", color: "" });
+			this.changed();
+			this.render();
+			const targets = this.container.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".task-color-rule:last-child .task-color-target input, .task-color-rule:last-child .task-color-target select");
+			targets[0]?.focus();
+		}, `Add ${names[source].toLowerCase()} color`);
 		const rules = this.container.createDiv({ cls: "task-color-rules" });
-		if (source === "file") {
-			this.container.createEl("p", { cls: "setting-item-description", text: "Exact file wins, then the deepest matching folder. Folders include all subfolders." });
-			this.draft.files.forEach((rule, index) => {
-				const row = rules.createDiv({ cls: "task-color-rule" });
-				const kind = this.select(row, `Path type ${index + 1}`, [["file", "File"], ["folder", "Folder"], ["root", "Vault root"]], rule.kind === "folder" && !rule.path ? "root" : rule.kind, value => {
-					rule.kind = value === "file" ? "file" : "folder";
-					if (value === "root") rule.path = "";
-					else if (value === "folder" && !rule.path) rule.path = "Folder";
+		if (source === "file") this.renderPaths(rules);
+		else if (source === "tag") this.renderTags(rules);
+		else if (source === "status" && schema) this.renderStatuses(rules, schema);
+		else if (source === "priority" && schema) this.renderPriorities(rules, schema);
+	}
+
+	private ruleRow(parent: HTMLElement) {
+		const row = parent.createDiv({ cls: "task-color-rule" });
+		const target = row.createDiv({ cls: "task-color-target" });
+		return { row, target };
+	}
+
+	private removeButton(actions: HTMLElement, label: string, remove: () => void) {
+		this.iconButton(actions, "x", label, () => {
+			remove();
+			this.changed();
+			this.render();
+		});
+	}
+
+	private renderPaths(rules: HTMLElement) {
+		this.draft.files.forEach((rule, index) => {
+			const { row, target } = this.ruleRow(rules);
+			const path = this.input(target, `Path ${index + 1}`, rule.path, value => {
+				rule.path = value;
+				const file = this.app.vault.getAbstractFileByPath(taskColorPath(value) ?? value);
+				rule.kind = file instanceof TFolder || (!file && !/\.md$/i.test(value.trim())) ? "folder" : "file";
+			});
+			path.placeholder = "Vault-relative path";
+			this.suggestions.push(new TaskSourcePathSuggest(this.app, path));
+			this.color(row, `Path color ${index + 1}`, rule.color, value => rule.color = value);
+			const actions = row.createDiv({ cls: "task-color-actions" });
+			this.removeButton(actions, `Remove path color ${index + 1}`, () => this.draft.files.splice(index, 1));
+		});
+	}
+
+	private renderTags(rules: HTMLElement) {
+		this.draft.tags.forEach((rule, index) => {
+			const { row, target } = this.ruleRow(rules);
+			const input = this.input(target, `Tag ${index + 1}`, rule.tag, value => rule.tag = value);
+			input.placeholder = "Tag";
+			this.suggestions.push(new TagSuggest(this.app, input));
+			this.color(row, `Tag color ${index + 1}`, rule.color, value => rule.color = value);
+			const actions = row.createDiv({ cls: "task-color-actions" });
+			const move = (offset: number) => {
+				const next = index + offset;
+				[this.draft.tags[index], this.draft.tags[next]] = [this.draft.tags[next]!, this.draft.tags[index]!];
+				this.changed(); this.render();
+				this.container.querySelector<HTMLInputElement>(`[aria-label="Tag ${next + 1}"]`)?.focus();
+			};
+			this.iconButton(actions, "chevron-up", `Move tag ${index + 1} up`, () => move(-1)).disabled = index === 0;
+			this.iconButton(actions, "chevron-down", `Move tag ${index + 1} down`, () => move(1)).disabled = index === this.draft.tags.length - 1;
+			this.removeButton(actions, `Remove tag color ${index + 1}`, () => this.draft.tags.splice(index, 1));
+		});
+	}
+
+	private renderStatuses(rules: HTMLElement, schema: "tasks" | "dataview") {
+		const entries = this.draft.status[schema] ?? [];
+		const markers = new Set(Array.from(` ${this.settings.statusMarkerOrder ?? ""}${this.settings.doneStatusMarkers ?? "xX"}${this.settings.cancelledStatusMarkers ?? "-"}`));
+		entries.forEach((rule, index) => {
+			const { row, target } = this.ruleRow(rules);
+			const options: Array<[string, string]> = [...markers].map(marker => [marker, marker === " " ? "Unchecked [ ]" : `[${marker}]`]);
+			options.push(["custom", "Custom marker"]);
+			this.select(target, `Status ${index + 1}`, options, markers.has(rule.marker) ? rule.marker : "custom", value => {
+				rule.marker = value === "custom" ? "" : value;
+				this.render();
+			});
+			if (!markers.has(rule.marker)) this.input(target, `Custom status ${index + 1}`, rule.marker, value => rule.marker = value);
+			this.color(row, `Status color ${index + 1}`, rule.color, value => rule.color = value);
+			const actions = row.createDiv({ cls: "task-color-actions" });
+			this.removeButton(actions, `Remove status color ${index + 1}`, () => entries.splice(index, 1));
+		});
+	}
+
+	private renderPriorities(rules: HTMLElement, schema: "tasks" | "dataview") {
+		const entries = this.draft.priority[schema] ?? [];
+		entries.forEach((rule, index) => {
+			const { row, target } = this.ruleRow(rules);
+			if (schema === "tasks") {
+				const options: Array<[string, string]> = [["none", "No priority"], ...TASKS_PRIORITY_OPTIONS.map(option => [String(option.weight), `${option.emoji} ${option.label}`] as [string, string])];
+				this.select(target, `Priority ${index + 1}`, options, rule.value === null ? "none" : String(rule.value), value => rule.value = value === "none" ? null : Number(value));
+			} else {
+				this.select(target, `Priority kind ${index + 1}`, [["value", "Value"], ["none", "No priority"]], rule.value === null ? "none" : "value", value => {
+					rule.value = value === "none" ? null : "";
 					this.render();
 				});
-				const path = this.input(row, `File or folder path ${index + 1}`, rule.path, value => rule.path = value);
-				path.placeholder = "Vault-relative path";
-				path.disabled = kind.value === "root";
-				this.suggestions.push(new TaskSourcePathSuggest(this.app, path, () => {
-					const file = this.app.vault.getAbstractFileByPath(path.value);
-					rule.kind = file instanceof TFolder ? "folder" : "file";
-					rule.path = path.value;
-					this.changed(); this.render();
-				}));
-				this.color(row, `Path color ${index + 1}`, rule.color, value => rule.color = value);
-				this.button(row, "Remove", () => { this.draft.files.splice(index, 1); this.changed(); this.render(); }, `Remove path color ${index + 1}`);
-			});
-			this.button(this.container, "Add path color", () => { this.draft.files.push({ kind: "file", path: "", color: "" }); this.changed(); this.render(); });
-		} else if (source === "tag") {
-			this.container.createEl("p", { cls: "setting-item-description", text: "First matching tag wins. Tags match exactly, including case; a parent tag does not match its nested tags." });
-			this.draft.tags.forEach((rule, index) => {
-				const row = rules.createDiv({ cls: "task-color-rule" });
-				const input = this.input(row, `Tag ${index + 1}`, rule.tag, value => rule.tag = value);
-				input.placeholder = "Tag";
-				this.suggestions.push(new TagSuggest(this.app, input));
-				this.color(row, `Tag color ${index + 1}`, rule.color, value => rule.color = value);
-				const move = (offset: number) => {
-					const next = index + offset;
-					[this.draft.tags[index], this.draft.tags[next]] = [this.draft.tags[next]!, this.draft.tags[index]!];
-					this.changed(); this.render();
-					this.container.querySelector<HTMLInputElement>(`[aria-label="Tag ${next + 1}"]`)?.focus();
-				};
-				this.button(row, "↑", () => move(-1), `Move tag ${index + 1} up`).disabled = index === 0;
-				this.button(row, "↓", () => move(1), `Move tag ${index + 1} down`).disabled = index === this.draft.tags.length - 1;
-				this.button(row, "Remove", () => { this.draft.tags.splice(index, 1); this.changed(); this.render(); }, `Remove tag color ${index + 1}`);
-			});
-			this.button(this.container, "Add tag color", () => { this.draft.tags.push({ tag: "", color: "" }); this.changed(); this.render(); });
-		} else if (source === "status" && schema) {
-			const entries = this.draft.status[schema] ?? [];
-			entries.forEach((rule, index) => {
-				const row = rules.createDiv({ cls: "task-color-rule" });
-				const markers = new Set(Array.from(` ${this.settings.statusMarkerOrder ?? ""}${this.settings.doneStatusMarkers ?? "xX"}${this.settings.cancelledStatusMarkers ?? "-"}`));
-				const options: Array<[string, string]> = [...markers].map(marker => [marker, marker === " " ? "Unchecked [ ]" : `[${marker}]`]);
-				options.push(["custom", "Custom marker"]);
-				this.select(row, `Status ${index + 1}`, options, markers.has(rule.marker) ? rule.marker : "custom", value => { rule.marker = value === "custom" ? "" : value; this.render(); });
-				if (!markers.has(rule.marker)) this.input(row, `Custom status ${index + 1}`, rule.marker, value => rule.marker = value);
-				this.color(row, `Status color ${index + 1}`, rule.color, value => rule.color = value);
-				this.button(row, "Remove", () => { entries.splice(index, 1); this.changed(); this.render(); }, `Remove status color ${index + 1}`);
-			});
-			this.button(this.container, "Add status color", () => { this.draft.status[schema] = [...entries, { marker: " ", color: "" }]; this.changed(); this.render(); });
-		} else if (source === "priority" && schema) {
-			const entries = this.draft.priority[schema] ?? [];
-			entries.forEach((rule, index) => {
-				const row = rules.createDiv({ cls: "task-color-rule" });
-				if (schema === "tasks") {
-					this.select(row, `Priority ${index + 1}`, [["none", "No priority"], ...TASKS_PRIORITY_OPTIONS.map(option => [String(option.weight), `${option.emoji} ${option.label}`] as [string, string])], rule.value === null ? "none" : String(rule.value), value => rule.value = value === "none" ? null : Number(value));
-				} else {
-					this.select(row, `Priority kind ${index + 1}`, [["value", "Value"], ["none", "No priority"]], rule.value === null ? "none" : "value", value => { rule.value = value === "none" ? null : ""; this.render(); });
-					if (rule.value !== null) this.input(row, `Priority value ${index + 1}`, String(rule.value), value => rule.value = taskColorPriority(value, schema) ?? value);
-				}
-				this.color(row, `Priority color ${index + 1}`, rule.color, value => rule.color = value);
-				this.button(row, "Remove", () => { entries.splice(index, 1); this.changed(); this.render(); }, `Remove priority color ${index + 1}`);
-			});
-			this.button(this.container, "Add priority color", () => { this.draft.priority[schema] = [...entries, { value: schema === "tasks" ? 3 : "", color: "" }]; this.changed(); this.render(); });
-		}
+				if (rule.value !== null) this.input(target, `Priority value ${index + 1}`, String(rule.value), value => rule.value = taskColorPriority(value, schema) ?? value);
+			}
+			this.color(row, `Priority color ${index + 1}`, rule.color, value => rule.color = value);
+			const actions = row.createDiv({ cls: "task-color-actions" });
+			this.removeButton(actions, `Remove priority color ${index + 1}`, () => entries.splice(index, 1));
+		});
 	}
 }

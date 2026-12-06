@@ -45,8 +45,10 @@ This plugin follows a modular architecture with clear separation between parsing
   color data without resetting unrelated settings. Inheritance/pin/reset applies
   to the entire color configuration.
 - `settings/task_colors_editor.ts` edits drafts in both the board modal and
-  global-defaults editor, using the existing path/tag suggestions and native
-  color-picker interaction. Valid drafts publish canonical paths/tags/values;
+  global-defaults editor, using native labeled `Setting` rows, compact mapping
+  lists, existing path/tag suggestions, and the native color-picker interaction.
+  The board modal places inheritance beside the source setting's name. Valid
+  drafts publish canonical paths/tags/values;
   invalid drafts retain input and block saving.
 - `boardDisplayProps` supplies the setting to Table/List and `BoardCell`, which
   resolves an accent per task. Column headings/drop indicators retain column

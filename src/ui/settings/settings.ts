@@ -1537,8 +1537,11 @@ export class SettingsModal extends Modal {
 
 		this.renderTaskPropertiesSection(taskPropertiesSection);
 		this.taskColorsEditor?.destroy();
-		this.createOverrideChip(taskColorsSection, ["taskColors"]);
-		this.taskColorsEditor = new TaskColorsEditor(this.app, taskColorsSection.createDiv(), this.settings, () => this.touchSettings());
+		this.taskColorsEditor = new TaskColorsEditor(
+			this.app, taskColorsSection.createDiv(), this.settings,
+			() => this.touchSettings(),
+			nameEl => this.createOverrideChip(nameEl, ["taskColors"]),
+		);
 		this.renderNewTasksSection(newTasksSection);
 		this.renderScopeSection(scopeSection);
 		this.renderDisplaySection(displaySection);
