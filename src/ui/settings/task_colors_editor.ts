@@ -2,7 +2,7 @@ import { type App, Setting, setIcon, TFolder } from "obsidian";
 import { PropertySchemaOption, TASKS_PRIORITY_OPTIONS } from "../../parsing/properties";
 import {
 	emptyTaskColors, parseTaskColors, taskColorHex, taskColorPath, taskColorPriority, taskColorSchema,
-	taskColorValidationError, type TaskColorSettings, type TaskColorSource,
+	taskColorValidationError, type TagColorRule, type TaskColorSettings, type TaskColorSource,
 } from "../board/task_colors";
 import type { SettingValues } from "./settings_store";
 import { TagSuggest, TaskSourcePathSuggest } from "./suggest";
@@ -12,6 +12,7 @@ export class TaskColorsEditor {
 	private draft: TaskColorSettings;
 	private suggestions: Array<{ close(): void }> = [];
 	private errorEl: HTMLElement | undefined;
+	private draggedTag: TagColorRule | undefined;
 
 	constructor(
 		private app: App,
@@ -26,6 +27,7 @@ export class TaskColorsEditor {
 	}
 
 	destroy() {
+		this.clearTagDrag();
 		this.suggestions.forEach(suggest => suggest.close());
 		this.suggestions = [];
 	}
@@ -144,7 +146,7 @@ export class TaskColorsEditor {
 		const names = { file: "Path", tag: "Tag", status: "Status", priority: "Priority" };
 		const descriptions = {
 			file: "Exact file wins, then the deepest matching folder. Folders include subfolders.",
-			tag: "First matching tag wins. Match tags exactly, including case.",
+			tag: "First matching tag wins. Drag to reorder; tags match exactly, including case.",
 			status: "",
 			priority: "",
 		};
@@ -200,20 +202,79 @@ export class TaskColorsEditor {
 	private renderTags(rules: HTMLElement) {
 		this.draft.tags.forEach((rule, index) => {
 			const { row, target } = this.ruleRow(rules);
+			row.addClass("task-color-reorderable");
+			const handle = this.iconButton(row, "grip-vertical", `Reorder tag color ${index + 1}`, () => {});
+			handle.addClass("task-color-drag-handle");
+			row.insertBefore(handle, target);
+			this.wireTagDrag(row, handle, rule);
 			const input = this.input(target, `Tag ${index + 1}`, rule.tag, value => rule.tag = value);
 			input.placeholder = "Tag";
 			this.suggestions.push(new TagSuggest(this.app, input));
 			this.color(row, `Tag color ${index + 1}`, rule.color, value => rule.color = value);
 			const actions = row.createDiv({ cls: "task-color-actions" });
-			const move = (offset: number) => {
-				const next = index + offset;
-				[this.draft.tags[index], this.draft.tags[next]] = [this.draft.tags[next]!, this.draft.tags[index]!];
-				this.changed(); this.render();
-				this.container.querySelector<HTMLInputElement>(`[aria-label="Tag ${next + 1}"]`)?.focus();
-			};
-			this.iconButton(actions, "chevron-up", `Move tag ${index + 1} up`, () => move(-1)).disabled = index === 0;
-			this.iconButton(actions, "chevron-down", `Move tag ${index + 1} down`, () => move(1)).disabled = index === this.draft.tags.length - 1;
 			this.removeButton(actions, `Remove tag color ${index + 1}`, () => this.draft.tags.splice(index, 1));
+		});
+	}
+
+	private clearTagDropIndicators() {
+		this.container.querySelectorAll(".task-color-reorderable").forEach(row => {
+			row.classList.remove("is-drop-before", "is-drop-after");
+		});
+	}
+
+	private clearTagDrag() {
+		this.draggedTag = undefined;
+		this.clearTagDropIndicators();
+		this.container.querySelectorAll(".task-color-reorderable").forEach(row => row.classList.remove("is-dragging"));
+	}
+
+	private wireTagDrag(row: HTMLElement, handle: HTMLButtonElement, rule: TagColorRule) {
+		handle.draggable = true;
+		handle.addEventListener("dragstart", event => {
+			event.stopPropagation();
+			this.draggedTag = rule;
+			row.addClass("is-dragging");
+			if (event.dataTransfer) {
+				event.dataTransfer.effectAllowed = "move";
+				event.dataTransfer.setData("text/plain", rule.tag);
+			}
+		});
+		handle.addEventListener("dragend", () => this.clearTagDrag());
+		const after = (event: DragEvent) => {
+			const bounds = row.getBoundingClientRect();
+			return event.clientY > bounds.top + bounds.height / 2;
+		};
+		row.addEventListener("dragover", event => {
+			if (!this.draggedTag) return;
+			this.clearTagDropIndicators();
+			if (this.draggedTag === rule) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const below = after(event);
+			row.classList.add(below ? "is-drop-after" : "is-drop-before");
+			if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+		});
+		row.addEventListener("dragleave", event => {
+			if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+			row.classList.remove("is-drop-before", "is-drop-after");
+		});
+		row.addEventListener("drop", event => {
+			const dragged = this.draggedTag;
+			if (!dragged) return;
+			event.preventDefault();
+			event.stopPropagation();
+			const below = after(event);
+			this.clearTagDrag();
+			if (dragged === rule) return;
+			const tags = this.draft.tags;
+			const from = tags.indexOf(dragged);
+			if (from < 0 || !tags.includes(rule)) return;
+			tags.splice(from, 1);
+			const to = tags.indexOf(rule) + (below ? 1 : 0);
+			tags.splice(to, 0, dragged);
+			this.changed();
+			this.render();
+			this.container.querySelector<HTMLButtonElement>(`[aria-label="Reorder tag color ${to + 1}"]`)?.focus();
 		});
 	}
 

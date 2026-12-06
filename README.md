@@ -171,7 +171,8 @@ In **Task colors** in board settings, choose what sets each card's accent bar:
   picker. Folders include all descendant files. An exact file rule wins over
   a folder rule; otherwise, the deepest matching folder wins. Paths are
   literal settings and are not updated after renames.
-- **Tag** uses the first matching rule in the configured order. Tags match
+- **Tag** uses the first matching rule in the configured order. Drag a rule's
+  grip to change that order. Tags match
   exactly, including case; `project` does not match `project/alpha`. Placement
   tags and tags hidden from card display can still match.
 - **Status** matches the checkbox marker, including Unchecked and Done

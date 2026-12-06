@@ -1568,6 +1568,33 @@ If your plugin does not need CSS, delete this file.
 	border-top: 1px solid var(--background-modifier-border);
 }
 
+.task-colors-editor .task-color-rule.task-color-reorderable {
+	grid-template-columns: 24px minmax(0, 1fr) auto auto;
+}
+
+.task-colors-editor .task-color-reorderable.is-dragging {
+	opacity: 0.45;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-before::before,
+.task-colors-editor .task-color-reorderable.is-drop-after::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: var(--interactive-accent);
+	pointer-events: none;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-before::before {
+	top: -1px;
+}
+
+.task-colors-editor .task-color-reorderable.is-drop-after::after {
+	bottom: -1px;
+}
+
 .task-colors-editor .task-color-target,
 .task-colors-editor .task-color-input,
 .task-colors-editor .task-color-actions {
@@ -1633,6 +1660,14 @@ If your plugin does not need CSS, delete this file.
 	color: var(--text-normal);
 }
 
+.task-colors-editor .task-color-drag-handle {
+	cursor: grab;
+}
+
+.task-colors-editor .task-color-drag-handle:active {
+	cursor: grabbing;
+}
+
 .task-colors-editor .task-color-fallback-probe {
 	display: none;
 	background-color: var(--background-modifier-border-hover);
@@ -1663,6 +1698,22 @@ If your plugin does not need CSS, delete this file.
 
 	.task-colors-editor .task-color-target {
 		grid-column: 1 / -1;
+	}
+
+	.task-colors-editor .task-color-rule.task-color-reorderable {
+		grid-template-columns: 24px minmax(0, 1fr) auto;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-target {
+		grid-column: 2 / -1;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-input {
+		grid-column: 2;
+	}
+
+	.task-colors-editor .task-color-reorderable > .task-color-actions {
+		grid-column: 3;
 	}
 }
 

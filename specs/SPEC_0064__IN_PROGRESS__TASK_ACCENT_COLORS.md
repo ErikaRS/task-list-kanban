@@ -85,8 +85,8 @@ One native labeled Obsidian `Setting` row owns the source, default color, and
 mapping rules as one configuration. The source name carries the normal inheritance
 control. Its default and rules sit in a compact connected group beneath
 it, with no mapping-list header or full setting-row separators. Mapping rows align
-target, swatch/hex, and compact icon actions. Use X icons for removal, small
-up/down icons for tag order, and a single left-aligned Add button beneath the
+target, swatch/hex, and compact icon actions. Use X icons for removal, drag
+grips for tag order, and a single left-aligned Add button beneath the
 mapping list, like Add column. Narrow
 containers wrap each target above its color/actions, keeping controls readable.
 
@@ -105,8 +105,10 @@ There is no independent color schema selector.
 
 Changing source keeps every mapping list and the fallback for later use.
 Changing schema preserves separate Status/Priority mappings for each schema.
-Rows support add, edit, and remove; tag rows also support keyboard-accessible
-up/down ordering. File/folder and property rows need no reorder controls
+Rows support add, edit, and remove; tag rows also support handle-only drag
+reordering with before/after insertion indicators, without up/down arrows.
+Cancelled, self, and unrelated drops do not change the configuration.
+File/folder and property rows need no reorder controls
 because specificity or exact value decides the match. No additional control
 is needed on individual cards in the first version.
 
@@ -352,7 +354,8 @@ Confirmed by the owner in this discussion:
    available only with a schema specified.
 3. **Fallback:** configurable; its built-in default is the same theme grey as
    uncolored columns, rather than any particular column's configured color.
-4. **Tag conflicts:** ordered first-match.
+4. **Tag conflicts:** ordered first-match, with drag handles for reordering
+   rules and no up/down arrow controls. Paths still match by specificity.
 5. **File identity:** reuse the existing file/path picker. Rename tracking is
    outside this feature's scope; mappings retain their literal paths.
 6. **Configuration:** board setting with global defaults, using the normal
@@ -404,8 +407,8 @@ consistent accents on non-archived board/embed cards while Column stays default.
 **Goal:** Configure tag colors, resolve overlapping matches, and switch sources
 without losing mappings, on every surface supported by Phase 1.
 
-1. ✅ Add ordered Tag rows with suggestions/manual entry and accessible
-   add/edit/remove/reorder actions; keep all source lists when switching.
+1. ✅ Add ordered Tag rows with suggestions/manual entry, add/edit/remove
+   actions, and drag handles for reordering; keep all source lists when switching.
 2. ✅ Match original header tags, including placement/hidden tags, using the
    shared resolver; preserve existing filtering and nested-task rules.
 3. ✅ Verify tag rule order, exact nested-tag behavior, header-only matching, and
@@ -464,7 +467,7 @@ separate mappings for each schema and an optional No priority match.
 ### Automated verification — 2026-12-05
 
 - ✅ `npm run build` under Node 22 (TypeScript, Svelte checks, production build).
-- ✅ `npm test`: 87 files, 1,255 tests passed, with file isolation enabled.
+- ✅ `npm test`: 87 files, 1,258 tests passed, with file isolation enabled.
 - ✅ `npm run lint`.
 - Resolver coverage lives in `board/tests/task_colors.tests.ts`; sparse
   persistence and global inheritance/pin/reset extend the existing settings
@@ -490,8 +493,9 @@ All checks below are unverified:
   accents in Table, transposed Table, desktop List, mobile, and both embed
   layouts. Built-in fallback matches the default column grey across themes;
   header and drop colors still describe the destination column.
-- [ ] Tag conflicts follow configured priority after save/reopen; sorting,
-  filtering, grouping, and saved-view changes do not reassign colors.
+- [ ] Tag conflicts follow the configured drag order after save/reopen;
+  cancelled/self drops leave order alone. Sorting, filtering, grouping, and
+  saved-view changes do not reassign colors. Paths retain specificity matching.
 - [ ] Hidden/placement tags still match; excluded tasks remain excluded;
   parent and separately rendered nested-task cards use their own headers.
 - [ ] Exact file beats nested folder beats parent folder, regardless of

@@ -77,20 +77,66 @@ function set(label: string, value: string) {
 	input.dispatchEvent(new Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
 }
 
-it("retains invalid drafts, reorders tag priorities with focus, and preserves lists when switching sources", () => {
+it("retains invalid drafts and preserves lists when switching sources", () => {
 	const { settings } = mount(Schema.None, parseTaskColors({ source: "tag", tags: [{ tag: "first", color: "#123456" }, { tag: "second", color: "#654321" }] }));
 	set("Tag color 1", "bad");
 	expect(taskColorValidationError(settings.taskColors)).toBeTruthy();
 	expect((control("Tag color 1") as HTMLInputElement).value).toBe("bad");
 	set("Tag color 1", "#112233");
 	expect(taskColorValidationError(settings.taskColors)).toBeNull();
-	control("Move tag 2 up").click();
-	expect(settings.taskColors?.tags.map(row => row.tag)).toEqual(["second", "first"]);
-	expect(document.activeElement).toBe(control("Tag 1"));
 	set("Color cards by", "file");
 	set("Color cards by", "tag");
-	expect((control("Tag 1") as HTMLInputElement).value).toBe("second");
-	expect(settings.taskColors?.tags[1]?.color).toBe("#112233");
+	expect((control("Tag 1") as HTMLInputElement).value).toBe("first");
+	expect(settings.taskColors?.tags[0]?.color).toBe("#112233");
+});
+
+function drag(type: string, target: Element, clientY = 110) {
+	const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+	Object.defineProperty(event, "dataTransfer", { value: { setData: vi.fn(), effectAllowed: "none", dropEffect: "none" } });
+	target.dispatchEvent(event);
+	return event;
+}
+
+const tagRules = [
+	{ tag: "first", color: "#112233" },
+	{ tag: "second", color: "#223344" },
+	{ tag: "third", color: "#334455" },
+];
+
+it.each([
+	{ from: 1, target: 3, y: 139, order: [1, 2, 0] },
+	{ from: 3, target: 1, y: 101, order: [2, 0, 1] },
+])("reorders whole tag rules by dragging $from onto $target and updates first-match coloring", ({ from, target, y, order }) => {
+	const { settings } = mount(Schema.None, parseTaskColors({ source: "tag", tags: tagRules }));
+	const handle = control(`Reorder tag color ${from}`);
+	const row = control(`Tag ${target}`).closest(".task-color-rule")!;
+	vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 500, 40));
+	drag("dragstart", handle);
+	expect(drag("dragover", row, y).defaultPrevented).toBe(true);
+	drag("drop", row, y);
+	drag("dragend", handle);
+	expect(settings.taskColors?.tags).toEqual(order.map(index => tagRules[index]));
+	expect(resolveTaskAccent({ path: "Tasks.md", originalLine: "- [ ] Task #first #second #third" }, settings.taskColors, Schema.None)).toBe(tagRules[order[0]!]!.color);
+	set("Color cards by", "file");
+	set("Color cards by", "tag");
+	expect((control("Tag 1") as HTMLInputElement).value).toBe(tagRules[order[0]!]!.tag);
+});
+
+it("ignores unrelated drops, self drops, and cancelled drags without changing the saved order", () => {
+	const { settings, onChange } = mount(Schema.None, parseTaskColors({ source: "tag", tags: tagRules }));
+	const first = control("Tag 1").closest(".task-color-rule")!;
+	const last = control("Tag 3").closest(".task-color-rule")!;
+	const handle = control("Reorder tag color 1");
+	expect(drag("dragover", last).defaultPrevented).toBe(false);
+	drag("drop", last);
+	drag("dragstart", handle);
+	drag("drop", first);
+	drag("dragstart", handle);
+	drag("dragover", last);
+	drag("dragend", handle);
+	drag("drop", last);
+	expect(settings.taskColors?.tags).toEqual(tagRules);
+	expect(onChange).not.toHaveBeenCalled();
 });
 
 it("keeps schema-specific mappings while a source is unavailable or another schema is edited", () => {
