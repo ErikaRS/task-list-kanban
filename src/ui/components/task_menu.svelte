@@ -10,11 +10,13 @@
 	export let taskActions: TaskActions;
 	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let doneColumnName: string | undefined = undefined;
+	/** Opens the status picker (SPEC 0063); focus returns to the ⋯ button. */
+	export let onChooseStatus: ((returnFocus: HTMLElement) => void) | undefined = undefined;
 
 	function showMenu(e: MouseEvent) {
 		const menu = new Menu();
 
-		const target = e.target as HTMLButtonElement | undefined;
+		const target = (e.target as Element | null)?.closest("button") ?? undefined;
 		if (!target) {
 			return;
 		}
@@ -28,6 +30,16 @@
 				taskActions.viewFile(task.id),
 			);
 		});
+
+		if (onChooseStatus) {
+			const choose = onChooseStatus;
+			menu.addItem((i) => {
+				// After the menu has closed and returned focus, so the picker keeps it.
+				i.setTitle(`Choose status…`).onClick(() => {
+					window.setTimeout(() => choose(target), 0);
+				});
+			});
+		}
 
 		menu.addSeparator();
 

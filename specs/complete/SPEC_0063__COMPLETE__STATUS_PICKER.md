@@ -1,4 +1,6 @@
-Status: IN_PROGRESS (spec drafted; implementation not started; depends on SPEC 0062)
+Status: COMPLETE
+
+Implemented: 2026-12 ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241)). Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05.
 
 # SPEC 0063: Status Picker on the Status Marker
 
@@ -23,7 +25,7 @@ in the board's notes can be set without adding it to settings. Statuses found
 this way have no names, which is why the picker is a grid of glyphs rather than
 a list of names.
 
-**Depends on [SPEC 0062](complete/SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
+**Depends on [SPEC 0062](SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
 After SPEC 0062, a touch long-press anywhere on a card picks the card up. This
 spec marks the status controls `data-touch-drag="ignore"` (SPEC 0062's
 opt-out), so a long-press there opens the picker instead. The release notes
@@ -160,8 +162,9 @@ reads and no second parse:
 - `store.ts` keeps this map next to `taskIdsByFileHandle`. It deletes a file's
   entry on vault `delete`, moves it on `rename`, and clears it on a full
   re-parse, such as after a change to scope or settings.
-- The store exposes `knownStatusMarkers`, a readable set: the union of all the
-  per-file markers.
+- The store exposes `knownStatusMarkers()`, the union of all the per-file
+  markers. It is a function read when the picker opens, not a Svelte store,
+  so it is never a publish debounce behind an edit.
 
 The dashboard and embed callers don't pass the map, so nothing changes for
 them.
@@ -240,8 +243,10 @@ from Phase 3, to `TaskSourceStatusButton.svelte`. Both are disabled when
   double-tap-and-hold doesn't produce our long-press timer, and it makes the
   feature discoverable. No other menu change.
 - **Discoverability:** the control's tooltip becomes, for example, "Advance
-  status · Right-click to choose" on desktop, and the control carries
-  `aria-haspopup="dialog"`. The README covers the touch long-press.
+  status · Right-click to choose" on desktop. The Advance arrow carries
+  `aria-haspopup="dialog"`; controls with `role="checkbox"` (the Done-mode
+  marker, the selection circle, subtask markers) don't, because ARIA doesn't
+  allow it on that role. The README covers the touch long-press.
 
 ### The picker popover
 
@@ -252,12 +257,16 @@ their content, so a popover nested inside the card would be cut off.
 ```text
    ◐ Plan launch party        ← right-clicked or long-pressed marker
   ┌─────────────────────────────┐
+  │ Choose status            ✕  │
+  │ Open                        │
   │   ☐    ◐    ⚠    ↪    ❓     │
   │  [ ]  [/]  [!]  [>]  [?]    │
-  │  ─────────────────────────  │
+  │ ─────────────────────────── │
+  │ Done or cancelled           │
   │   ☑    ☑    ⊘               │
   │  [x]  [X]  [-]              │
-  │  ──────────────  hides card │
+  │ ─────────────────────────── │
+  │ Hides card                  │
   │   ⊟    ·                    │
   │  [d]  [~]                   │
   └─────────────────────────────┘
@@ -266,8 +275,11 @@ their content, so a popover nested inside the card would be cut off.
 - **Cells:** each cell is a button holding a `TaskStatusMarker` (about 20px)
   with the raw marker underneath. Its tooltip and `aria-label` are the name and
   marker, for example "Doing [/]", or just "[?]". The current status gets the
-  accent outline and `aria-checked="true"`. Thin dividers separate the open,
-  closed, and hidden rows. The hidden row carries a short "hides card" note.
+  accent outline and `aria-checked="true"`. Each row has a heading
+  saying what picking from it does: **Open** (the card stays), **Done or
+  cancelled** (the task is finished), and **Hides card** (archived or
+  ignored). Each heading's tooltip explains it, and each row is a `group`
+  labelled with its heading and explanation for screen readers.
   For a bulk pick, a cell is highlighted only when every selected card has
   that status.
 - **Placement:** below the control, flipping above or shifting sideways to stay
@@ -388,34 +400,34 @@ from SPEC 0062's touch dragging:
 
 ## Implementation Plan
 
-### Phase 1: Picker on cards with configured statuses
+### Phase 1: Picker on cards with configured statuses ✅ COMPLETE
 
 **Goal:** Right-clicking, long-pressing, or choosing ⋯ → **Choose status…** lets
 the user set any configured status in one step.
 
-1. [ ] Add `getStatusChoices` with unit tests: section assignment when a marker
+1. ✅ Add `getStatusChoices` with unit tests: section assignment when a marker
    has more than one role, open-row ordering, column-name names, archive
    markers only when status archiving is on, and duplicate removal.
-2. [ ] Add `setTaskStatus` and route `toggleDone` through it. Add one action
+2. ✅ Add `setTaskStatus` and route `toggleDone` through it. Add one action
    test per row of the write table. Include a chosen done marker with and
    without keep-column-metadata, leaving a status column, and archiving with a
    chosen archive marker.
-3. [ ] Add `StatusPicker.svelte`: portal, backdrop, placement within the mobile
+3. ✅ Add `StatusPicker.svelte`: portal, backdrop, placement within the mobile
    visible area, grid, keyboard, and dismissal.
-4. [ ] Wire `contextmenu`, the long-press timer, click suppression, the 1 s
+4. ✅ Wire `contextmenu`, the long-press timer, click suppression, the 1 s
    `contextmenu` guard, `data-touch-drag="ignore"`, and the touch CSS on the
    card's leading control in Done and Advance modes. Add **Choose status…** to
    `task_menu.svelte`. Update the tooltip.
-5. [ ] Add component tests for the wiring:
+5. ✅ Add component tests for the wiring:
    - `contextmenu` opens the picker and picking calls `setTaskStatus`;
    - a touch long-press on the marker opens it, doesn't lift the card, and the
      click that follows doesn't cycle;
    - a `contextmenu` right after a long-press doesn't open a second picker;
    - a backdrop press closes the picker without reaching the element under it;
    - the gesture does nothing when `taskActions` is undefined.
-6. [ ] Manually check glyph rendering in the default theme, Minimal, and ITS,
+6. ✅ Manually check glyph rendering in the default theme, Minimal, and ITS,
    in light and dark modes.
-7. [ ] Manually check every row of the [Mobile](#mobile) table on iOS and
+7. ✅ Manually check every row of the [Mobile](#mobile) table on iOS and
    Android, phone and tablet, portrait and landscape, including VoiceOver or
    TalkBack through the ⋯ menu.
 
@@ -423,50 +435,51 @@ the user set any configured status in one step.
 archived, or ignored with a right-click, a long-press, or the ⋯ menu. A plain
 click still cycles.
 
-**Implemented by:**
+**Implemented by:** [6d672c8](https://github.com/ErikaRS/task-list-kanban/commit/6d672c8), with the glyph fix in [3ce5941](https://github.com/ErikaRS/task-list-kanban/commit/3ce5941) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
-### Phase 2: Statuses discovered in scope
+### Phase 2: Statuses discovered in scope ✅ COMPLETE
 
 **Goal:** Statuses used anywhere in the board's scope appear in the grid, and
 the limitations are documented.
 
-1. [ ] Collect per-file marker counts in `updateMapsFromFile` (optional map), and
+1. ✅ Collect per-file marker counts in `updateMapsFromFile` (optional map), and
    maintain them in `store.ts` on modify, delete, rename, and full re-parse.
-2. [ ] Expose `knownStatusMarkers` from the store and pass it to
+2. ✅ Expose `knownStatusMarkers` from the store and pass it to
    `getStatusChoices`.
-3. [ ] Test at the parser level that ignored, archived, excluded-tag, and nested
+3. ✅ Test at the parser level that ignored, archived, excluded-tag, and nested
    task markers are collected, and that non-list-item task text isn't. Test at
    the store level that deleting or editing the last `[?]` removes `?`.
-4. [ ] Document the picker gesture, the ⋯ menu item, the discovery rules, and
+4. ✅ Document the picker gesture, the ⋯ menu item, the discovery rules, and
    every item in [Limitations](#limitations) in the README's Task Actions and
    Task Status Settings sections.
-5. [ ] Add `[?]` and `[>]` tasks to the test vault, including one in a
-   filtered-out note. Manually check that they appear.
+5. ✅ Add `[?]` and `[>]` tasks to the test vault, including one in a
+   filtered-out note. Manually check that they appear. (Notes in
+   `tasks/Status picker.md` and `tasks/Status picker deferred.md`.)
 
 **Deliverable:** A `[?]` task anywhere in scope makes `[?]` available in every
 card's picker. The README explains the gesture and what is and isn't
 discovered.
 
-**Implemented by:**
+**Implemented by:** [e23db1a](https://github.com/ErikaRS/task-list-kanban/commit/e23db1a) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
-### Phase 3: Subtasks and selected cards
+### Phase 3: Subtasks and selected cards ✅ COMPLETE
 
 **Goal:** The picker gesture works on subtask markers, and on selected cards in
 Select mode.
 
-1. [ ] Add `setSourceTaskStatus` and delegate `toggleSourceTaskStatus` to it.
+1. ✅ Add `setSourceTaskStatus` and delegate `toggleSourceTaskStatus` to it.
    Add action tests for picking open, done, and ignored markers on a subtask.
-2. [ ] Wire the gesture, `data-touch-drag="ignore"`, and the touch CSS on
+2. ✅ Wire the gesture, `data-touch-drag="ignore"`, and the touch CSS on
    `TaskSourceStatusButton`.
-3. [ ] Wire the gesture on the Select-mode selection control. Test a
+3. ✅ Wire the gesture on the Select-mode selection control. Test a
    mixed-file batch write and the "highlighted only when every selected card
    has it" rule.
-4. [ ] Manually check both on desktop and mobile.
+4. ✅ Manually check both on desktop and mobile.
 
 **Deliverable:** Subtasks and groups of selected cards can be set to any status
 in one step.
 
-**Implemented by:**
+**Implemented by:** [6606d1a](https://github.com/ErikaRS/task-list-kanban/commit/6606d1a) ([#241](https://github.com/ErikaRS/task-list-kanban/pull/241))
 
 ## Design Notes and Open Questions
 

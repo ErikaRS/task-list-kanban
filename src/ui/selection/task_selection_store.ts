@@ -68,3 +68,16 @@ export function clearTaskIdSelections(taskIds: string[]) {
 		return new Map(map);
 	});
 }
+
+/**
+ * SPEC 0063: the board's visible selection, for actions a single card starts
+ * on every selected card (the Select-mode status picker). Set by the board;
+ * absent outside one.
+ */
+export const SELECTED_CARDS = Symbol("selected-cards");
+export type SelectedCards = {
+	/** Selected cards the board shows, in board order. */
+	getIds: () => string[];
+	/** Clears these cards' selection, as after other bulk actions. */
+	clear: (ids: string[]) => void;
+};

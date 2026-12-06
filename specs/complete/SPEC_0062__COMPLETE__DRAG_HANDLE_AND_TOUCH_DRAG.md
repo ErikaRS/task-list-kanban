@@ -27,7 +27,7 @@ This spec changes dragging on both platforms:
   plugin, not the operating system, decides what a long-press does.
 
 This change is worth making on its own. It also lets
-[SPEC 0063](../SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) (status picker,
+[SPEC 0063](SPEC_0063__COMPLETE__STATUS_PICKER.md) (status picker,
 [#175](https://github.com/ErikaRS/task-list-kanban/issues/175)) give a
 long-press on the status marker a different meaning.
 

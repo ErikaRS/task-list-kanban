@@ -2549,3 +2549,145 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	transition: transform 180ms ease-out, opacity 180ms ease-out;
 	opacity: 0;
 }
+
+/* Status picker (SPEC 0063). Mounted on document.body, outside the board, so
+   it is scoped by its own portal class. Theme status CSS reaches the cells'
+   TaskStatusMarker through the classes that component supplies. */
+/* SPEC 0063: a control a long-press opens the status picker from (card
+   markers, selection circles, subtask markers). No iOS callout, selection,
+   or double-tap zoom; touch gets a 44×32 hit area without moving it. */
+.status-picker-trigger {
+	position: relative;
+	-webkit-touch-callout: none;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+
+@media (pointer: coarse) {
+	.status-picker-trigger::before {
+		content: "";
+		position: absolute;
+		inset: -6px -12px;
+	}
+}
+
+.tlk-status-picker-portal .tlk-status-picker-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: var(--layer-menu);
+	background: transparent;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.tlk-status-picker-portal .tlk-status-picker {
+	position: fixed;
+	z-index: var(--layer-menu);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	width: max-content;
+	max-width: min(320px, calc(100vw - 24px));
+	overflow: hidden;
+	padding: var(--size-4-1);
+	background: var(--background-primary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	box-shadow: var(--shadow-s);
+	animation: tlk-status-picker-in 350ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+@keyframes tlk-status-picker-in {
+	from { opacity: 0; transform: translateY(-4px); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tlk-status-picker-portal .tlk-status-picker {
+		animation: none;
+	}
+}
+
+.tlk-status-picker-portal .tlk-status-picker-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	padding: 0 0 var(--size-4-1) var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-close {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 28px;
+	height: 28px;
+	margin: 0;
+	padding: 0;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-body {
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-grid {
+	display: grid;
+	grid-template-columns: repeat(5, 52px);
+	gap: 2px;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	box-sizing: border-box;
+	width: 52px;
+	min-height: 48px;
+	height: auto;
+	margin: 0;
+	padding: var(--size-4-1) 0;
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-s);
+	box-shadow: none;
+	color: var(--text-normal);
+	cursor: var(--cursor);
+	touch-action: manipulation;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell:hover,
+.tlk-status-picker-portal .tlk-status-picker-cell:focus-visible {
+	background: var(--background-modifier-hover);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-cell.is-current {
+	box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.tlk-status-picker-portal .tlk-status-picker-raw {
+	color: var(--text-muted);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	line-height: 1;
+	white-space: pre;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-section-label {
+	padding: var(--size-4-1) var(--size-4-1) 2px;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	cursor: default;
+}
+
+.tlk-status-picker-portal .tlk-status-picker-grid + .tlk-status-picker-section-label {
+	margin-top: var(--size-4-1);
+	border-top: var(--border-width) solid var(--background-modifier-border);
+}

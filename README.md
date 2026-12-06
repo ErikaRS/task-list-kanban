@@ -353,6 +353,45 @@ Cancel and restore change checkbox markers and remove the completion date when
 the task leaves Done. If a cancelled marker is also configured as ignored or
 done, that marker setting determines whether the task is hidden or treated as complete.
 
+#### Status picker
+
+The status picker ([Choose status](#task-actions)) finds the board's statuses
+itself; there is nothing to set up. Its grid has up to three labelled rows,
+grouped by what picking a status does to the card:
+
+- **Open**: the task stays open and the card stays on the board. Unchecked `[ ]`, the **Status marker order** markers, status
+  columns' markers, and any other status used on a task line in the board's
+  notes. They follow **Status marker order**, then the rest in alphabetical
+  order, the same order status grouping uses.
+- **Done or cancelled**: the task is finished. Done markers, which move the
+  card to **Done**, then cancelled markers, in the order you typed them.
+- **Hides card**: the card leaves the board. Archive markers (only with
+  **Replace `#archived` with status** on), then ignored markers.
+
+Each cell shows the status's checkbox and its raw marker, such as `[?]`.
+Configured statuses are also named after their status column, the Done column,
+or their role (**Cancelled**, **Archived**, **Ignored**).
+
+Limitations:
+- **Scope only.** A board only finds statuses used in its own scope (its
+  included folders and paths, minus excluded ones). A board scoped to one note
+  only sees that note's statuses. To always offer a status, add it to **Status
+  marker order**.
+- **Only statuses in use.** A status drops out of the grid once nothing in
+  scope uses it. If the only `[?]` task changes to `[/]`, `?` disappears.
+- **No names.** Statuses found in notes show only their checkbox and raw
+  marker, because what a marker means differs between themes.
+- **Theme dependent.** A checkbox only looks distinct if your theme or a CSS
+  snippet styles that marker; otherwise every checked marker looks the same,
+  which is why each cell also shows the raw marker.
+- **Real list items only.** Task-like text in code blocks, HTML, or blockquotes
+  isn't a task, so its markers aren't found.
+- **Typos are found too.** A stray `[;]` in scope shows in the grid until the
+  note is fixed.
+- **Hidden gesture.** Right-click and press-and-hold can't be seen; the
+  checkbox's tooltip and the **Choose status…** menu item point to them.
+- **Read-only boards.** Boards embedded in a note are read-only, so they have no picker.
+
 ## Board Controls
 
 ### Column Controls
@@ -365,9 +404,19 @@ done, that marker setting determines whether the task is hidden or treated as co
 - **Move**: drag a task to another column, or choose **Move to** in the task menu.
   With a mouse or trackpad, drag a card by its grip, to the left of the checkbox;
   dragging anywhere else on a card selects its text. On a phone or tablet, press
-  and hold anywhere on a card, then drag it. *Changed in 2.28.0: with a mouse,
+  and hold anywhere on a card except its checkbox, then drag it. *Changed in 2.28.0: with a mouse,
   cards used to drag from anywhere on the card.*
 - **Complete / Cycle Status**: in **Done** mode, click the task checkbox to mark a task done and move it to **Done**. If a status cycle sequence is configured, clicking the checkbox will instead advance the task status through the specified sequence.
+- **Choose status**: right-click a card's checkbox (or focus it and press
+  Shift+F10 or the context menu key), press and hold it on a phone or tablet, or
+  choose **Choose status…** from the task menu. A grid of statuses opens; pick
+  one to set it in one step. Picking a done status moves the card to **Done**,
+  an archive status archives it, and an ignored status hides it. A plain click
+  still completes, cycles, or advances the card as before. The same works on a
+  subtask's checkbox, for that subtask only. In **Select** mode, do it on a
+  selected card's selection circle to set every selected card at once; a
+  status is outlined only if all of them already have it. See
+  [Status picker](#status-picker) for which statuses the grid offers.
 - **Advance**: choose **Advance** from the card action mode selector beside the total task count above the board, then click a card's arrow to move it to the next configured column. The workflow runs from **Uncategorized** through custom columns to **Done**, then **Archived**, regardless of the board's visual direction or hidden columns.
 - **Cancel or restore**: use the task menu to switch between cancelled and active.
 - **Archive**: archive tasks from the task menu or bulk menu. By default this marks open tasks done and adds the `#archived` tag. Boards configured to replace the tag with an archive status write their first archive marker instead. Completing or archiving a task never removes its priority.

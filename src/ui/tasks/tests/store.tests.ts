@@ -27,20 +27,20 @@ const placementTags: ColumnPlacementTagTable = {
 	todo: ["todo"],
 } as never;
 
+beforeEach(() => {
+	vi.useFakeTimers();
+	vi.stubGlobal("window", {
+		setTimeout: globalThis.setTimeout,
+		clearTimeout: globalThis.clearTimeout,
+	});
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.useRealTimers();
+});
+
 describe("createTasksStore", () => {
-	beforeEach(() => {
-		vi.useFakeTimers();
-		vi.stubGlobal("window", {
-			setTimeout: globalThis.setTimeout,
-			clearTimeout: globalThis.clearTimeout,
-		});
-	});
-
-	afterEach(() => {
-		vi.unstubAllGlobals();
-		vi.useRealTimers();
-	});
-
 	it("reinitializes from the current vault files and publishes an empty scope immediately", async () => {
 		const firstFile = createFile("first.md");
 		const secondFile = createFile("second.md");
@@ -110,6 +110,36 @@ describe("createTasksStore", () => {
 	});
 });
 
+describe("known status markers (SPEC 0063)", () => {
+	it("forgets a status once its last task line is edited or its file deleted", async () => {
+		const first = createFile("first.md");
+		const second = createFile("second.md");
+		const contents = new Map([
+			["first.md", "- [?] Ask #todo\n- [/] Doing #todo"],
+			["second.md", "- [?] Also ask #todo\n- [>] Later #todo"],
+		]);
+		const vault = createVault([first, second], contents);
+		const { initialise, knownStatusMarkers } = createStoreHarness(vault, () => null);
+
+		initialise();
+		await settleStoreUpdates();
+		expect([...knownStatusMarkers()].sort()).toEqual(["/", ">", "?"]);
+
+		contents.set("first.md", "- [/] Ask #todo\n- [/] Doing #todo");
+		vault.emit("modify", first);
+		await settleStoreUpdates();
+		expect([...knownStatusMarkers()].sort()).toEqual(["/", ">", "?"]);
+
+		vault.emit("delete", second);
+		await settleStoreUpdates();
+		expect([...knownStatusMarkers()].sort()).toEqual(["/"]);
+
+		vault.files = [];
+		initialise();
+		expect(knownStatusMarkers().size).toBe(0);
+	});
+});
+
 function createFile(path: string): TFile {
 	return new (TFile as unknown as { new(path: string): TFile })(path);
 }
@@ -122,7 +152,7 @@ function createStoreHarness(
 		...defaultSettings,
 		columns,
 	});
-	const { tasksStore, initialise } = createTasksStore(
+	const { tasksStore, initialise, knownStatusMarkers } = createTasksStore(
 		vault as never,
 		{} as never,
 		() => undefined,
@@ -141,7 +171,7 @@ function createStoreHarness(
 		snapshots.push(tasks.map((task) => ({ content: task.content })));
 	});
 
-	return { initialise, snapshots, taskSnapshots };
+	return { initialise, snapshots, taskSnapshots, knownStatusMarkers };
 }
 
 function createVault(files: TFile[], contents: Map<string, string>) {

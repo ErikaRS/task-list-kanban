@@ -56,6 +56,7 @@ export async function updateMapsFromFile({
 	taskIdsByFileHandle,
 	tasksByTaskId,
 	metadataByTaskId,
+	statusMarkersByFileHandle,
 	vault,
 	columnDefinitionsStore,
 	columnPlacementTagTableStore,
@@ -73,6 +74,12 @@ export async function updateMapsFromFile({
 	tasksByTaskId: Map<string, Task>;
 	metadataByTaskId: Map<string, Metadata>;
 	taskIdsByFileHandle: Map<TFile, Set<string>>;
+	/**
+	 * When given, records how often each status marker occurs on the file's
+	 * task lines, cards or not: ignored, archived, excluded-tag, and nested
+	 * tasks too (SPEC 0063).
+	 */
+	statusMarkersByFileHandle?: Map<TFile, Map<string, number>>;
 	// Only reads — so the dashboard's stats pass can substitute a
 	// `cachedRead` facade for the tasks store's live vault (SPEC 0033).
 	vault: Pick<Vault, "read">;
@@ -110,6 +117,9 @@ export async function updateMapsFromFile({
 		};
 
 		const { nodesByRowIndex, parentByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
+		if (statusMarkersByFileHandle) {
+			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
+		}
 		for (const node of nodesByRowIndex.values()) {
 			if (node.kind !== "task" || node.taskVisibility !== "visible"
 				|| (treatNestedTasksAsSubtasks && hasOwningTaskAncestor(node, parentByRowIndex))) continue;
@@ -128,6 +138,15 @@ export async function updateMapsFromFile({
 	} catch (error) {
 		console.error(`Failed to update task cache for ${fileHandle.path}`, error);
 	}
+}
+
+/** How often each status marker occurs among a file's task nodes. */
+export function countStatusMarkers(nodes: Iterable<SourceBlockNode>): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const node of nodes) {
+		if (node.kind === "task") counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
+	}
+	return counts;
 }
 
 function cacheParsedTask({

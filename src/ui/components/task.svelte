@@ -13,9 +13,10 @@
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
 	import Icon from "./icon.svelte";
-	import { Component, Keymap, MarkdownRenderer, Platform, type App } from "obsidian";
+	import { Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
 	import type { Readable } from "svelte/store";
-	import { onDestroy } from "svelte";
+	import { getContext, onDestroy } from "svelte";
+	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import { EDITABLE_DATE_PROPERTY_KEYS, getPropertyWriteAdapter } from "../../parsing/properties/write";
@@ -24,6 +25,8 @@
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
 	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
+	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -111,6 +114,48 @@
 				: advanceDestination
 					? `Advance to ${$columnTagTableStore[advanceDestination] ?? advanceDestination}`
 					: "Next column unavailable";
+
+	// SPEC 0063: right-click or long-press the leading control, or ⋯ → Choose status….
+	let leadingControlEl: HTMLButtonElement | undefined;
+	$: statusPickerTrigger = taskActions ? { open: () => openCardStatusPicker() } : undefined;
+	$: leadingControlLabel = cardActionMode === "advance" ? advanceActionLabel : "Advance status";
+
+	const selectedCards = getContext<SelectedCards | undefined>(SELECTED_CARDS);
+	let selectControlEl: HTMLButtonElement | undefined;
+	$: pickerAnchorEl = isSelectionMode ? selectControlEl : leadingControlEl;
+	$: selectControlLabel = isSelected ? "Deselect for bulk actions" : "Select for bulk actions";
+
+	/** In Select mode a selected card picks for every selected card (SPEC 0063). */
+	function statusPickerTargets(): { ids: string[]; bulk: boolean } {
+		if (!isSelectionMode || !isSelected) return { ids: [task.id], bulk: false };
+		const ids = selectedCards?.getIds() ?? selectedTaskIds;
+		return { ids: ids.includes(task.id) ? ids : [task.id], bulk: true };
+	}
+
+	function openCardStatusPicker(returnFocus?: HTMLElement) {
+		const actions = taskActions;
+		const anchor = pickerAnchorEl;
+		if (!actions || !anchor) return;
+		const { ids, bulk } = statusPickerTargets();
+		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
+		const title = task.content.length > 60 ? `${task.content.slice(0, 59)}…` : task.content;
+		openStatusPicker({
+			anchor,
+			returnFocus,
+			sections: actions.getStatusChoices(ids),
+			currentMarker: actions.getSharedStatus(ids),
+			label: ids.length > 1 ? `Choose status for ${ids.length} selected cards` : `Choose status for ${title}`,
+			onPick: (marker) => {
+				actions.setTaskStatus(ids, marker).then(
+					() => { if (bulk) selectedCards?.clear(ids); },
+					(error: unknown) => new Notice(`Could not change status: ${error instanceof Error ? error.message : String(error)}`),
+				);
+			},
+			getVisibleBottom: Platform.isMobile
+				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
+				: undefined,
+		});
+	}
 
 	function activateCardMarker() {
 		if (!taskActions) return;
@@ -569,11 +614,15 @@
 			{:else if isSelectionMode}
 				<!-- Selection checkbox (square icons) -->
 				<button
-					class="icon-button select-task"
+					class="icon-button select-task status-picker-trigger"
 					class:is-selected={isSelected}
 					role="checkbox"
-					aria-label={isSelected ? "Deselect for bulk actions" : "Select for bulk actions"}
+					aria-label={selectControlLabel}
 					aria-checked={isSelected}
+					title={Platform.isMobile ? undefined : `${selectControlLabel} · Right-click to choose status`}
+					data-touch-drag="ignore"
+					bind:this={selectControlEl}
+					use:statusPickerGesture={statusPickerTrigger}
 					on:click={onToggleSelection}
 					tabindex="0"
 				>
@@ -586,13 +635,18 @@
 			{:else}
 				<!-- Done checkbox (circle icons) -->
 				<button
-					class="icon-button toggle-done-task"
+					class="icon-button toggle-done-task status-picker-trigger"
 					class:is-done={task.done}
 					class:usesStatusMarker={displayStatusIsCustom}
 					role={cardActionMode === "done" ? "checkbox" : undefined}
-					aria-label={cardActionMode === "advance" ? advanceActionLabel : "Advance status"}
+					aria-label={leadingControlLabel}
 					aria-checked={cardActionMode === "done" ? task.done : undefined}
+					aria-haspopup={cardActionMode === "done" ? undefined : "dialog"}
+					title={Platform.isMobile ? undefined : `${leadingControlLabel} · Right-click to choose status`}
+					data-touch-drag="ignore"
 					disabled={cardActionMode === "advance" && advanceDestination === null}
+					bind:this={leadingControlEl}
+					use:statusPickerGesture={statusPickerTrigger}
 					on:click={activateCardMarker}
 					tabindex="0"
 				>
@@ -691,10 +745,10 @@
 							<Icon name="lucide-arrow-up-right" size={16} />
 						</button>
 					{/if}
-					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 				</div>
 			{:else}
-				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 			{/if}
 			{/if}
 		</svelte:fragment>
