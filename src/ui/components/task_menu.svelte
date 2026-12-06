@@ -16,7 +16,9 @@
 	function showMenu(e: MouseEvent) {
 		const menu = new Menu();
 
-		const target = (e.target as Element | null)?.closest("button") ?? undefined;
+		// The ⋯ IconButton is a div with role="button", not a <button>, so take the
+		// element the listener is on rather than searching for a <button> ancestor.
+		const target = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined;
 		if (!target) {
 			return;
 		}
