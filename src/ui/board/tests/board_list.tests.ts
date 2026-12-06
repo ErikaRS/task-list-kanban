@@ -13,6 +13,7 @@ import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { cancelTouchDrag, LONG_PRESS_MS } from "../../dnd/touch_drag";
+import { parseTaskColors } from "../task_colors";
 
 vi.mock("obsidian", () => {
 	class Stub {}
@@ -116,6 +117,26 @@ async function parseTask(contents: string): Promise<Task> {
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: true });
 	return [...tasks.values()][0]!;
 }
+
+it.each([false, true])("updates card accents in List hierarchy (group dominant: %s) without changing column colors", async groupDominant => {
+	const task = await parseTask("- [ ] Write #urgent");
+	const colored = {
+		...matrix,
+		secondaryAxis: [{ ...matrix.secondaryAxis[0]!, label: "Tasks", meta: { source: { kind: "file" as const } } }],
+		primaryAxis: [{ ...matrix.primaryAxis[0]!, meta: { color: "#AA0000" } }],
+		cells: { doing: { __default__: { ...matrix.cells.doing!.__default__!, tasks: [task], isEmpty: false } } },
+	};
+	const host = mount(false, { matrix: colored, isVerticalFlow: groupDominant, taskActions: undefined,
+		taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] }) });
+	await tick();
+	const card = () => host.querySelector<HTMLElement>(".task")!;
+	// The prop must cross BoardList -> BoardCell -> Task in both hierarchy branches.
+	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#123456");
+	component!.$set({ taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#654321" }] }) });
+	await tick();
+	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#654321");
+	expect(host.querySelector<HTMLElement>("[style*='--column-color']")!.style.getPropertyValue("--column-color")).toBe("#AA0000");
+});
 
 // SPEC 0062: a touch long-press on the card body lifts it, and lifting the
 // finger over another column's cell runs that cell's drop.

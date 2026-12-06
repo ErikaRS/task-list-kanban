@@ -1,4 +1,4 @@
-Status: DRAFT — design decisions recorded; implementation not started
+Status: IN_PROGRESS — implemented on feature branch; owner manual acceptance pending
 
 # SPEC 0064: Task Accent Colors by File, Tag, Status, or Priority
 
@@ -24,7 +24,7 @@ as the default. Unmatched cards use a configurable default color whose built-in
 default is the same theme grey as uncolored columns. Tag rules use ordered
 first-match. Reuse the existing file/path picker; rename tracking is out of
 scope. Colors are board settings with global defaults, excluded from saved
-views. Implementation details below may evolve as the feature is built.
+views. Implementation details below describe the feature branch; manual acceptance remains open.
 
 ## User Requirements
 
@@ -353,25 +353,24 @@ be refined during implementation without expanding the agreed scope.
 
 ## Implementation Plan
 
-This task produces a draft only. Update the spec to `IN_PROGRESS` when
-implementation starts. Each slice includes its persistence, editor, rendering,
-and verification; there is no model-only or UI-only phase.
+All four implementation slices are in place. Automated validation passed;
+manual acceptance remains open for the owner.
 
-### Phase 1: Working file/folder accents
+### Phase 1: Working file/folder accents — implementation ready; manual acceptance pending
 
 **Goal:** Configure file/folder colors and a fallback, save/reopen, and see
 consistent accents on non-archived board/embed cards while Column stays default.
 
-1. [ ] Use the recorded decisions as the implementation scope.
-2. [ ] Add the optional setting, tolerant loader, global-default eligibility,
+1. ✅ Use the recorded decisions as the implementation scope.
+2. ✅ Add the optional setting, tolerant loader, global-default eligibility,
    and whole-object inheritance/pin/reset behavior.
-3. [ ] Add File/Column settings and file/folder/fallback color editors reusing
+3. ✅ Add File/Column settings and file/folder/fallback color editors reusing
    the existing file/path picker and color-picker interactions, validation,
    and draft/save behavior. Default fallback uses the column-grey theme token.
-4. [ ] Implement the resolver and shared display-prop wiring; apply File/folder
+4. ✅ Implement the resolver and shared display-prop wiring; apply File/folder
    accents in Table, List/mobile, and embeds. Guard archived tasks and keep
    the archive pane uncolored, including when custom fallback is configured.
-5. [ ] Verify exact-file/deepest-folder/root precedence, path boundaries,
+5. ✅ Verify exact-file/deepest-folder/root precedence, path boundaries,
    unmatched fallback, old-board compatibility, inheritance/reset, and
    persistence at their owning layer.
 6. [ ] Run `npm run build` and `npm test`; perform the applicable manual checks
@@ -379,20 +378,20 @@ consistent accents on non-archived board/embed cards while Column stays default.
 
 **Deliverable:** A usable file/folder-color feature with no changes to task source.
 
-**Implemented by:** Not implemented.
+**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
 
-### Phase 2: Working ordered tag accents
+### Phase 2: Working ordered tag accents — implementation ready; manual acceptance pending
 
 **Goal:** Configure tag colors, resolve overlapping matches, and switch sources
 without losing mappings, on every surface supported by Phase 1.
 
-1. [ ] Add ordered Tag rows with suggestions/manual entry and accessible
+1. ✅ Add ordered Tag rows with suggestions/manual entry and accessible
    add/edit/remove/reorder actions; keep all source lists when switching.
-2. [ ] Match original header tags, including placement/hidden tags, using the
+2. ✅ Match original header tags, including placement/hidden tags, using the
    shared resolver; preserve existing filtering and nested-task rules.
-3. [ ] Verify tag rule order, exact nested-tag behavior, header-only matching, and
+3. ✅ Verify tag rule order, exact nested-tag behavior, header-only matching, and
    movement/completion updates in the owning helper/model tests.
-4. [ ] Add representative renderer/embed wiring checks where existing
+4. ✅ Add representative renderer/embed wiring checks where existing
    tests cannot catch a lost prop or stale settings update; avoid repeating
    the resolver's full case matrix through components.
 5. [ ] Run both quality gates, complete applicable manual checks, and update
@@ -400,48 +399,61 @@ without losing mappings, on every surface supported by Phase 1.
 
 **Deliverable:** File/folder and Tag modes work end to end; archives stay neutral.
 
-**Implemented by:** Not implemented.
+**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
 
-### Phase 3: Working schema-dependent status accents
+### Phase 3: Working schema-dependent status accents — implementation ready; manual acceptance pending
 
 **Goal:** Color cards by their current checkbox marker with the selected schema,
 including Done cards, while preserving mappings across schema changes.
 
-1. [ ] Add Status settings, schema-keyed persistence, known-marker suggestions,
+1. ✅ Add Status settings, schema-keyed persistence, known-marker suggestions,
    custom marker validation, and explicit Unchecked handling.
-2. [ ] Gate Status/Priority options on a selected task schema; retain an
+2. ✅ Gate Status/Priority options on a selected task schema; retain an
    unavailable saved source and mappings with fallback when the schema is None.
-3. [ ] Resolve status from the active schema's parsed header and update colors
+3. ✅ Resolve status from the active schema's parsed header and update colors
    after status actions or schema changes, on every non-archived surface.
-4. [ ] Verify exact markers, unchecked space, distinct `x`/`X`, schema switching,
+4. ✅ Verify exact markers, unchecked space, distinct `x`/`X`, schema switching,
    inheritance, Done matching, and archive/restore behavior at the owning layers.
 5. [ ] Run both quality gates, perform applicable manual checks, and document
    status coloring and schema-unavailable behavior.
 
 **Deliverable:** Schema-gated Status coloring works in live boards and embeds.
 
-**Implemented by:** Not implemented.
+**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
 
-### Phase 4: Working schema-dependent priority accents
+### Phase 4: Working schema-dependent priority accents — implementation ready; manual acceptance pending
 
 **Goal:** Color cards by priority as parsed by the selected task schema, with
 separate mappings for each schema and an optional No priority match.
 
-1. [ ] Add Tasks Plugin level selection and Dataview scalar-value entry,
+1. ✅ Add Tasks Plugin level selection and Dataview scalar-value entry,
    schema-keyed mappings, No priority, and normalized duplicate validation.
-2. [ ] Resolve only the active schema's parsed priority; preserve colors for
+2. ✅ Resolve only the active schema's parsed priority; preserve colors for
    matching Done cards and keep all archived cards uncolored.
-3. [ ] Verify schema isolation, level/weight mapping, Dataview text and numeric
+3. ✅ Verify schema isolation, level/weight mapping, Dataview text and numeric
    equality, zero versus missing, explicit No priority versus unmatched values,
    unsupported types, and switching through None at the owning layers.
-4. [ ] Add representative interaction/lifecycle checks for the property editor
+4. ✅ Add representative interaction/lifecycle checks for the property editor
    and schema changes; reuse resolver coverage rather than repeating it.
 5. [ ] Run both quality gates, complete remaining manual checks, and update
    README, architecture, this spec, and the index with implementation links.
 
 **Deliverable:** All five sources satisfy the agreed behavior end to end.
 
-**Implemented by:** Not implemented.
+**Implemented by:** Implementation branch `codex/task-accent-colors`; commit/PR link pending.
+
+### Automated verification — 2026-12-05
+
+- ✅ `npm run build` under Node 22 (TypeScript, Svelte checks, production build).
+- ✅ `npm test`: 87 files, 1,253 tests passed, with file isolation enabled.
+- ✅ `npm run lint`.
+- Resolver coverage lives in `board/tests/task_colors.tests.ts`; sparse
+  persistence and global inheritance/pin/reset extend the existing settings
+  suites. Editor interaction tests exercise invalid draft recovery, ordering
+  and focus, schema retention, path-picker selection, and immediate normalized
+  matching. Existing List and embed suites cover the shared renderer wiring.
+- README and architecture are updated. Manual checks below are reserved for
+  the owner and have not been marked passed.
 
 ### Validation strategy and manual acceptance
 

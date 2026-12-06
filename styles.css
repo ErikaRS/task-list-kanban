@@ -1501,6 +1501,45 @@ If your plugin does not need CSS, delete this file.
 	border: 0;
 }
 
+/* Shared by board settings and the inline global board-default editor. */
+.task-colors-editor .task-color-source,
+.task-colors-editor .task-color-default,
+.task-colors-editor .task-color-rule,
+.task-colors-editor .task-color-input {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	flex-wrap: wrap;
+	box-sizing: border-box;
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-rule {
+	padding: var(--size-4-2) 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.task-colors-editor .task-color-rule > input {
+	flex: 1 1 140px;
+	min-width: 0;
+	width: 140px;
+}
+
+.task-colors-editor .task-color-input input[type="text"] {
+	width: 100px;
+	min-width: 0;
+}
+
+.task-colors-editor .task-color-error {
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+}
+
+.task-colors-editor input[aria-invalid="true"] {
+	outline: 1px solid var(--text-error);
+}
+
 .column-editor-rename-option {
 	display: none;
 	align-items: center;

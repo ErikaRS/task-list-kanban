@@ -1,4 +1,6 @@
 import { getNewTaskHeadingError } from "../tasks/task_insertion";
+import { TaskColorsEditor } from "./task_colors_editor";
+import { taskColorValidationError } from "../board/task_colors";
 import { App, Modal, Setting, TFile, setIcon } from "obsidian";
 import { mount, unmount } from "svelte";
 import { ConfirmModal } from "./confirm_modal";
@@ -102,6 +104,7 @@ export interface SettingsSubmitOptions {
 }
 
 export class SettingsModal extends Modal {
+	private taskColorsEditor: TaskColorsEditor | undefined;
 	private originalSettingsSnapshot: string;
 	private readonly originalPathScopeSnapshot: string;
 	private readonly originalSettings: SettingValues;
@@ -394,6 +397,7 @@ export class SettingsModal extends Modal {
 
 	/** Rebuilds the whole modal body (used when a reset changes field values). */
 	private rerender() {
+		this.taskColorsEditor?.destroy();
 		const scrollTop = this.scrollWrapper?.scrollTop ?? 0;
 		for (const destroy of this.mountedColumnControls) {
 			destroy();
@@ -430,7 +434,7 @@ export class SettingsModal extends Modal {
 			this.dailyNotePathMessageEl.setText(dailyNotePathIssue?.message ?? "");
 			this.dailyNotePathMessageEl.toggleClass("is-warning", dailyNotePathIssue?.level === "warning");
 		}
-		this.validationError = columnError ?? pathScopeError ?? headingError ?? dailyNotePathError;
+		this.validationError = columnError ?? pathScopeError ?? headingError ?? dailyNotePathError ?? taskColorValidationError(this.settings.taskColors);
 		if (this.pathScopeErrorEl) {
 			this.pathScopeErrorEl.setText(pathScopeError ?? "");
 			this.pathScopeErrorEl.style.visibility = pathScopeError ? "visible" : "hidden";
@@ -1490,6 +1494,11 @@ export class SettingsModal extends Modal {
 			"Property parsing, card property display, and nested task behavior.",
 			["propertySchema", "propertyDisplay", "treatNestedTasksAsSubtasks"],
 		);
+		const taskColorsSection = createSection(
+			"task-colors", "Task colors",
+			"Choose which task detail sets each card's accent color.",
+			["taskColors"],
+		);
 		const newTasksSection = createSection(
 			"new-tasks", "New tasks",
 			"Choose where new tasks are inserted in every destination file.",
@@ -1527,6 +1536,9 @@ export class SettingsModal extends Modal {
 		void this.refreshAvailableColumnTags();
 
 		this.renderTaskPropertiesSection(taskPropertiesSection);
+		this.taskColorsEditor?.destroy();
+		this.createOverrideChip(taskColorsSection, ["taskColors"]);
+		this.taskColorsEditor = new TaskColorsEditor(this.app, taskColorsSection.createDiv(), this.settings, () => this.touchSettings());
 		this.renderNewTasksSection(newTasksSection);
 		this.renderScopeSection(scopeSection);
 		this.renderDisplaySection(displaySection);
@@ -1660,6 +1672,7 @@ export class SettingsModal extends Modal {
 					.setValue(this.settings.propertySchema ?? PropertySchemaOption.None)
 					.onChange((value) => {
 						this.settings.propertySchema = value as PropertySchemaOption;
+						this.taskColorsEditor?.refresh();
 						this.updateDirtyBanner();
 					});
 			})
@@ -2253,6 +2266,7 @@ export class SettingsModal extends Modal {
 	}
 
 	onClose() {
+		this.taskColorsEditor?.destroy();
 		if (this.embeddedSubmitTimer) {
 			window.clearTimeout(this.embeddedSubmitTimer);
 			this.embeddedSubmitTimer = null;

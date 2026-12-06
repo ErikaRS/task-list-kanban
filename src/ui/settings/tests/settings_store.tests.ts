@@ -15,6 +15,7 @@ import {
 import { ColumnOrderMode } from "../../../parsing/properties/comparators";
 import { migrateColumnDefinitions } from "../../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID } from "../../tasks/task_grouping";
+import { emptyTaskColors, parseTaskColors } from "../../board/task_colors";
 
 function parseSettings(overrides: Record<string, unknown>) {
 	return parseSettingsString(JSON.stringify(overrides));
@@ -25,6 +26,22 @@ function roundtripSettings(overrides: Partial<typeof defaultSettings>) {
 }
 
 describe("Sparse overrides parsing (SPEC 0030)", () => {
+	it("keeps absent color settings sparse and isolates malformed rows from other settings", () => {
+		expect(parseSettingsOverrides("{}")).not.toHaveProperty("taskColors");
+		const parsed = parseSettingsOverrides(JSON.stringify({ scope: "everywhere", columns: ["Work"], taskColors: {
+			source: "priority", defaultColor: "invalid", priority: { tasks: [null], dataview: [{ value: "high", color: "#123456" }] },
+		} }));
+		expect(parsed.scope).toBe(ScopeOption.Everywhere);
+		expect(parsed.columns?.[0]?.label).toBe("Work");
+		expect(parsed.taskColors).toEqual({ ...emptyTaskColors(), source: "priority", priority: { dataview: [{ value: "high", color: "#123456" }] } });
+	});
+
+	it("round-trips inactive color collections and excludes colors from saved views", () => {
+		const taskColors = parseTaskColors({ source: "tag", files: [{ kind: "folder", path: "Projects", color: "#123456" }], tags: [{ tag: "urgent", color: "#654321" }], status: { tasks: [{ marker: " ", color: "#112233" }] }, priority: { dataview: [{ value: null, color: "#223344" }] } });
+		const parsed = parseSettingsOverrides(toSettingsString({ taskColors, savedViews: [{ id: "v", name: "Work", query: "tag:work", taskColors } as SavedView] }));
+		expect(parsed.taskColors).toEqual(taskColors);
+		expect(parsed.savedViews).toEqual([{ id: "v", name: "Work", query: "tag:work" }]);
+	});
 	it("parses archive-status settings without promoting absent defaults", () => {
 		expect(parseSettingsOverrides(JSON.stringify({
 			replaceArchiveTagWithStatus: true,

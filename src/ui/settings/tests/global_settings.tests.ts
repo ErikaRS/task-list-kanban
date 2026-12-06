@@ -3,6 +3,7 @@ import { get, writable } from "svelte/store";
 import { ColumnOrderMode } from "../../../parsing/properties/comparators";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import { migrateColumnDefinitions } from "../../columns/definitions";
+import { parseTaskColors } from "../../board/task_colors";
 import {
 	FlowDirection,
 	ScopeOption,
@@ -20,6 +21,24 @@ import {
 } from "../global_settings";
 
 describe("global settings parsing", () => {
+	it("inherits color collections as one object, with pin/reset and explicit empty board overrides", () => {
+		const taskColors = parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] });
+		const globals = writable(parseGlobalSettings({ boardDefaults: { taskColors } }));
+		const inherited = createInheritedSettingsStore(globals);
+		const board = createSettingsStore(inherited);
+		expect(get(board).taskColors).toEqual(taskColors);
+		expect(board.getOverrides()).not.toHaveProperty("taskColors");
+		board.pinOverrides(["taskColors"]);
+		const changed = { ...taskColors, tags: [] };
+		globals.set(parseGlobalSettings({ boardDefaults: { taskColors: changed } }));
+		expect(get(board).taskColors).toEqual(taskColors);
+		board.clearOverrides(["taskColors"]);
+		expect(get(board).taskColors).toEqual(changed);
+		board.load({ taskColors: changed });
+		globals.set(parseGlobalSettings({ boardDefaults: { taskColors } }));
+		expect(get(board).taskColors).toEqual(changed);
+		board.destroy();
+	});
 	it("treats an absent default view as no layout defaults", () => {
 		const parsed = parseGlobalSettings({});
 

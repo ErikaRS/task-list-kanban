@@ -17,6 +17,7 @@
 	import type { TaskActions } from "../tasks/actions";
 	import ColumnHeader from "../components/ColumnHeader.svelte";
 	import BoardCell from "./BoardCell.svelte";
+	import type { TaskColorSettings } from "./task_colors";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import type { ManualOrderStore } from "../tasks/manual_order";
@@ -35,6 +36,7 @@
 	} from "./list_layout";
 
 	export let app: App;
+	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let matrix: BoardMatrix;
 	export let taskActions: TaskActions | undefined = undefined;
 	/** Read-only boards only: a card click (outside links) opens the board. */
@@ -154,6 +156,7 @@
 						{/if}
 						{#if !isCellFolded(pBucket, sBucket)}
 							<BoardCell
+							{taskColors}
 							{app}
 							cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
 							primaryTasks={tasksByPrimary[pBucket.id] ?? []}
@@ -232,6 +235,7 @@
 						</header>
 						{#if !isCellFolded(pBucket, sBucket)}
 							<BoardCell
+								{taskColors}
 								{app}
 								cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
 								primaryTasks={tasksByPrimary[pBucket.id] ?? []}

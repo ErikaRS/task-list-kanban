@@ -39,6 +39,25 @@ This plugin follows a modular architecture with clear separation between parsing
 - `ListSectionHeader.svelte` renders group headings in the list. List cards pass `dense` to `task.svelte` for the one-line card with its inline toolbar.
 - CSS classes in the list keep their historical `mobile-*` names.
 
+**Task Accent Colors** (`src/ui/board/task_colors.ts`, SPEC 0064)
+- `taskColors` is one optional board setting eligible for global board defaults;
+  saved views exclude it. Its loader normalizes valid rows and isolates bad
+  color data without resetting unrelated settings. Inheritance/pin/reset applies
+  to the entire color configuration.
+- `settings/task_colors_editor.ts` edits drafts in both the board modal and
+  global-defaults editor, using the existing path/tag suggestions and native
+  color-picker interaction. Valid drafts publish canonical paths/tags/values;
+  invalid drafts retain input and block saving.
+- `boardDisplayProps` supplies the setting to Table/List and `BoardCell`, which
+  resolves an accent per task. Column headings/drop indicators retain column
+  colors. File rules beat the deepest ancestor-folder rule; tag rules use
+  configured order and the original header, including hidden placement tags.
+  Status/Priority read only the selected schema's original-header properties
+  and are gated when that schema is None. Separate schema mappings are retained.
+- `task.svelte` uses the resolved accent and its existing theme-grey fallback.
+  Done cards match normally. `archive_column.svelte` receives no color settings,
+  so archive cards stay neutral. No task parser inputs or write paths change.
+
 **Embedded Boards** (`src/ui/embed/`, SPEC 0057)
 
 A `task-list-kanban` code block renders a read-only board in a note. It is a

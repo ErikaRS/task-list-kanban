@@ -8,6 +8,7 @@
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
+	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
@@ -50,6 +51,7 @@
 	export let cardActionMode: CardActionMode = "done";
 	export let workflowColumns: ColumnTag[] = [];
 	export let accentColor: string | undefined = undefined;
+	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let treatNestedTasksAsSubtasks: boolean = false;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
@@ -259,7 +261,7 @@
 					selectedTaskIds={selectedIds}
 					{taskSecondaryIds}
 					{doneColumnName}
-					{accentColor}
+					accentColor={resolveTaskAccent(task, taskColors, propertySchemaOption, accentColor)}
 					{isManualOrder}
 					isPinned={pinnedIds.has(task.id)}
 					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}

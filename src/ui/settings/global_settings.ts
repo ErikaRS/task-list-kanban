@@ -64,6 +64,7 @@ export interface GlobalSettingsStore extends Writable<GlobalSettings> {
 }
 
 export const BOARD_DEFAULT_SETTING_KEYS = [
+	"taskColors",
 	"newTaskHeading",
 	"newTaskPosition",
 	"dailyNotePath",
