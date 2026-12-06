@@ -17,6 +17,14 @@
 	export let dragEnabled = false;
 	export let onDragStart: (e: DragEvent) => void = () => {};
 	export let onDragEnd: (e: DragEvent) => void = () => {};
+
+	// On a touchscreen, touch drags through the touch-drag controller even on
+	// the grip, so a native drag that follows a touch press is cancelled.
+	let lastPointerType = "mouse";
+	function handleGripDragStart(e: DragEvent) {
+		if (dragEnabled && lastPointerType === "mouse") onDragStart(e);
+		else e.preventDefault();
+	}
 </script>
 
 <div
@@ -35,7 +43,8 @@
 				title="Drag to move"
 				aria-hidden="true"
 				draggable={dragEnabled}
-				on:dragstart={(e) => { if (dragEnabled) onDragStart(e); else e.preventDefault(); }}
+				on:pointerdown={(e) => (lastPointerType = e.pointerType)}
+				on:dragstart={handleGripDragStart}
 				on:dragend={onDragEnd}
 			>
 				<Icon name="lucide-grip-vertical" size={16} />

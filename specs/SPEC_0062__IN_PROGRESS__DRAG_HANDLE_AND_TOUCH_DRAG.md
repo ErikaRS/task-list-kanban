@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 in progress)
+Status: IN_PROGRESS (Phase 1 complete; owner confirmed its manual checks on 2026-12-05. Phase 2 implemented; its PR callout and manual device checks are open)
 
 # SPEC 0062: Drag from the Handle (Mouse) and Long-Press Drag (Touch)
 
@@ -269,11 +269,11 @@ to hit and clear of the color strip.
 **Goal:** On touch, a long-press anywhere on a card or subtask row picks it up
 and drags it to the same targets as a mouse drag.
 
-1. [ ] Add the `use:dropZone` action and move the native handlers in
+1. ✅ Add the `use:dropZone` action and move the native handlers in
    `BoardCell`, `ListSectionHeader`, `DesktopAxisHeader`, and `TaskSourceRow`
    onto adapters. Mouse behavior stays the same, and the existing drop tests
    still pass.
-2. [ ] Add `touch_drag.ts`:
+2. ✅ Add `touch_drag.ts`:
    - the press, lift, drag, drop, and cancel steps;
    - the floating copy and auto-scroll;
    - click suppression after a lift;
@@ -283,7 +283,7 @@ and drags it to the same targets as a mouse drag.
    Wire it to cards and subtask rows for non-mouse pointers. Hide the grip on
    phones, turn off the touch callout and selection on cards under touch, and
    hide the floating add button while a card is lifted.
-3. [ ] Unit-test the controller with fake timers:
+3. ✅ Unit-test the controller with fake timers:
    - a press held 500 ms lifts;
    - movement or lifting before then cancels;
    - after a lift, the click is swallowed;
@@ -291,7 +291,7 @@ and drags it to the same targets as a mouse drag.
    - a drop outside every zone writes nothing;
    - `pointercancel` aborts;
    - an opted-out control never lifts.
-4. [ ] Add one component test: a touch long-press on a card body, a move over
+4. ✅ Add one component test: a touch long-press on a card body, a move over
    another column's cell, and a lift move the card through `executeDropPlan`.
 5. [ ] Update the README's Task Actions **Move** bullet, the subtask grip
    sentence, and Manual sorting for both input types, with a short
@@ -312,6 +312,21 @@ and drags it to the same targets as a mouse drag.
 **Deliverable:** On phones and tablets, press, hold, and drag moves cards and
 subtasks. The README and commits describe both drag changes for the release
 notes.
+
+**Implementation notes:**
+
+- Adapter methods also receive the zone element (`over(point, zone)`), so
+  per-card reorder slots and subtask rows can measure themselves without a
+  binding each.
+- Native `dragleave` ignores moves onto the zone's own children, so zones no
+  longer flicker as the pointer crosses card content.
+- The drop handlers no longer fall back to `text/plain` drag data: every drag
+  they accept comes from the drag stores.
+- A press inside a subtask row is claimed by the row, so its card never also
+  starts a timer. Read-only and editing rows register or start nothing.
+- The floating add button is hidden through a `body.tlk-touch-dragging` class.
+  Compact empty cells keep theirs, because it sits in the normal flow.
+- The README's "Changed in" note names 2.28.0, the next minor release.
 
 **Implemented by:**
 

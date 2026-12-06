@@ -102,7 +102,7 @@ it("drags the card and each subtask row only from its grip, except on read-only 
 	const draggable = Array.from(host.querySelectorAll("[draggable='true']"));
 	expect(draggable).toHaveLength(3);
 	expect(draggable.every((el) => el.classList.contains("task-line-drag-handle"))).toBe(true);
-	expect(host.querySelector(".task")?.getAttribute("draggable")).toBe("false");
+	expect(host.querySelector(".task")?.hasAttribute("draggable")).toBe(false);
 	component?.$destroy();
 	const readonlyHost = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
 	expect(readonlyHost.querySelector(".task-line-drag-handle, [draggable='true']")).toBeNull();

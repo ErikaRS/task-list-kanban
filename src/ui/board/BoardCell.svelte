@@ -10,6 +10,7 @@
 	import TaskComponent from "../components/task.svelte";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore } from "../dnd/store";
+	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
 		taskSelectionStore,
@@ -120,26 +121,26 @@
 		return placeBefore ? overPos : overPos + 1;
 	}
 
-	function handleReorderDragOver(e: DragEvent, overTaskId: string) {
-		if (!isManualReorderDrag) return;
-		e.preventDefault();
-		e.stopPropagation();
-		const target = e.currentTarget as HTMLElement;
-		const rect = target.getBoundingClientRect();
-		reorderPlaceBefore = e.clientY < rect.top + rect.height / 2;
-		reorderOverId = overTaskId;
-		if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+	// A card's slot is a drop zone for manual reordering. It sits inside the
+	// cell's zone and wins over it, as native events bubble (SPEC 0062).
+	function reorderZone(overTaskId: string): DropZoneAdapter {
+		return {
+			accepts: () => isManualReorderDrag,
+			over: (point, zone) => {
+				const rect = zone.getBoundingClientRect();
+				reorderPlaceBefore = point.y < rect.top + rect.height / 2;
+				reorderOverId = overTaskId;
+			},
+			leave: () => {
+				reorderOverId = null;
+			},
+			drop: () => handleReorderDrop(overTaskId),
+		};
 	}
 
-	function handleReorderDragLeave() {
-		reorderOverId = null;
-	}
-
-	async function handleReorderDrop(e: DragEvent, overTaskId: string) {
+	async function handleReorderDrop(overTaskId: string) {
 		const actions = taskActions;
 		if (!isManualReorderDrag || !draggingData || !actions) return;
-		e.preventDefault();
-		e.stopPropagation();
 		const draggedId = draggingData.draggedTaskIds[0];
 		const placeBefore = reorderPlaceBefore;
 		reorderOverId = null;
@@ -162,44 +163,23 @@
 	});
 	$: canDrop = dropPlan !== null;
 
-	function handleDragOver(e: DragEvent) {
-		if (readonly) return;
-		e.preventDefault();
-		if (!canDrop) {
-			if (e.dataTransfer) {
-				e.dataTransfer.dropEffect = "none";
-			}
-			return;
-		}
+	const cellZone: DropZoneAdapter = {
+		accepts: () => canDrop,
+		over: () => {
+			isDraggedOver = true;
+		},
+		leave: () => {
+			isDraggedOver = false;
+		},
+		drop: () => handleDrop(),
+	};
 
-		isDraggedOver = true;
-		if (e.dataTransfer) {
-			e.dataTransfer.dropEffect = "move";
-		}
-	}
-
-	function handleDragLeave(e: DragEvent) {
-		isDraggedOver = false;
-	}
-
-	async function handleDrop(e: DragEvent) {
+	async function handleDrop() {
 		const actions = taskActions;
-		if (!actions) return;
-		e.preventDefault();
 		isDraggedOver = false;
 		const plan = dropPlan;
-		if (!plan || !draggingData) {
-			return;
-		}
-
-		const droppedIds =
-			draggingData.draggedTaskIds.length > 0
-				? draggingData.draggedTaskIds
-				: (() => {
-						const id = e.dataTransfer?.getData("text/plain");
-						return id ? [id] : [];
-					})();
-
+		if (!actions || !plan || !draggingData) return;
+		const droppedIds = draggingData.draggedTaskIds;
 		if (droppedIds.length === 0) return;
 
 		await executeDropPlan({
@@ -218,7 +198,6 @@
 </script>
 
 <!-- The cell is hidden if the column/row is collapsed (unless vertical flow, though horizontal flow is default) -->
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="tasks-wrapper"
 	class:mobile-list-cell={isCompactEmpty}
@@ -229,9 +208,7 @@
 	class:compact-empty={isCompactEmpty && cell.isEmpty}
 	class:drop-active={!!draggingData && !isManualReorderDrag}
 	class:drop-hover={isDraggedOver}
-	on:dragover={handleDragOver}
-	on:dragleave={handleDragLeave}
-	on:drop={handleDrop}
+	use:dropZone={readonly ? undefined : cellZone}
 >
 	{#if taskActions}
 	<NewTaskControls
@@ -258,9 +235,7 @@
 				class:drop-before={isManualReorderDrag && reorderOverId === task.id && reorderPlaceBefore}
 				class:drop-after={isManualReorderDrag && reorderOverId === task.id && !reorderPlaceBefore}
 				role="presentation"
-				on:dragover={(e) => handleReorderDragOver(e, task.id)}
-				on:drop={(e) => handleReorderDrop(e, task.id)}
-				on:dragleave={handleReorderDragLeave}
+				use:dropZone={readonly ? undefined : reorderZone(task.id)}
 			>
 				<TaskComponent
 					{app}

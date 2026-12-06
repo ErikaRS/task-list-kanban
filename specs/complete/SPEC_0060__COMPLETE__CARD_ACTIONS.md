@@ -46,6 +46,9 @@ hides "+ Subtask"), and the manual-order drag handle position from SPEC 0020.
    while the row is hovered, because both can be dragged. A row shows it only
    when it can be dragged: not on read-only cards or while it is being edited.
    The grip no longer sits in the card's action slot in manual order.
+   *Amended by [SPEC 0062](../SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md):
+   with a mouse, the grip is now the only drag source, drawn faintly at rest;
+   touch drags with a long-press anywhere on the row.*
 **Embedded board impact:** both buttons, the action row, and the drag handles
 render only when `taskActions` is defined, so read-only embedded boards
 (SPEC 0057) show none of them.

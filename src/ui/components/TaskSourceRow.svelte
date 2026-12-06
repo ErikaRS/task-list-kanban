@@ -18,7 +18,9 @@
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import Icon from "./icon.svelte";
 	import { subtaskDraggingStore } from "../dnd/store";
-	import { dragsFromWholeRow, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
+	import { dropZone, type DropPoint, type DropZoneAdapter } from "../dnd/drop_zone";
+	import { hasTextSelectionWithin, setRowDragImage } from "./task_drag";
+	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
 
 	export let app: App;
 	export let task: Task;
@@ -38,9 +40,14 @@
 
 	let isDragging = false;
 	let rowEl: HTMLDivElement | undefined;
-	// SPEC 0062: with a mouse only the grip drags (see task.svelte).
-	const wholeRowDrag = dragsFromWholeRow(Platform.isMobile);
+	// SPEC 0062: a mouse drags from the grip; touch and pen long-press anywhere
+	// on the row, which wins over its card.
 	$: dragEnabled = !editTarget && !readonly;
+	const touchSource: TouchDragSource = {
+		canDrag: () => dragEnabled,
+		start: () => beginDrag(),
+		end: () => endDrag(),
+	};
 	let isDraggedOver = false;
 	let dropBefore = false;
 	let dropAfter = false;
@@ -294,11 +301,18 @@
 		}).open();
 	}
 
-	// The row root only starts drags when the whole row is the drag source. On
-	// desktop, drags of selected text or links pass through to the card, which
-	// ignores them too.
-	function handleRowDragStart(e: DragEvent) {
-		if (wholeRowDrag) handleDragStart(e);
+	function beginDrag() {
+		isDragging = true;
+		subtaskDraggingStore.set({
+			taskId: task.id,
+			draggedRowIndex: node.rowIndex,
+			draggedIndentation: node.indentation,
+		});
+	}
+
+	function endDrag() {
+		isDragging = false;
+		subtaskDraggingStore.set(null);
 	}
 
 	function handleDragStart(e: DragEvent) {
@@ -308,12 +322,7 @@
 			return;
 		}
 		setRowDragImage(e, rowEl);
-		isDragging = true;
-		subtaskDraggingStore.set({
-			taskId: task.id,
-			draggedRowIndex: node.rowIndex,
-			draggedIndentation: node.indentation,
-		});
+		beginDrag();
 		if (e.dataTransfer) {
 			e.dataTransfer.setData("text/plain", `${task.id}:${node.rowIndex}`);
 			e.dataTransfer.dropEffect = "move";
@@ -322,24 +331,34 @@
 
 	function handleDragEnd(e: DragEvent) {
 		e.stopPropagation();
-		isDragging = false;
-		subtaskDraggingStore.set(null);
+		endDrag();
 	}
 
-	function handleDragOver(e: DragEvent) {
-		if (readonly || !$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
-		if ($subtaskDraggingStore.draggedRowIndex === node.rowIndex) return;
+	// Rows of the same card take a dragged subtask. A nested row sits inside
+	// its parent's zone and wins over it (SPEC 0062).
+	const rowZone: DropZoneAdapter = {
+		accepts: () =>
+			!readonly &&
+			$subtaskDraggingStore?.taskId === task.id &&
+			$subtaskDraggingStore.draggedRowIndex !== node.rowIndex,
+		over: (point, zone) => showDropIndicator(point, zone),
+		leave: () => {
+			isDraggedOver = false;
+			dropBefore = false;
+			dropAfter = false;
+		},
+		drop: () => handleDrop(),
+	};
 
-		e.preventDefault();
-		e.stopPropagation();
+	function showDropIndicator(point: DropPoint, zone: HTMLElement) {
 		isDraggedOver = true;
 
-		const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		const relativeY = e.clientY - rect.top;
+		const rect = zone.getBoundingClientRect();
+		const relativeY = point.y - rect.top;
 		dropBefore = relativeY < rect.height / 2;
 		dropAfter = !dropBefore;
 
-		const mouseX = e.clientX - rect.left;
+		const mouseX = point.x - rect.left;
 		const hoveredRowDepth = depth;
 		const maxDepth = dropBefore ? hoveredRowDepth : hoveredRowDepth + 1;
 		// Depth steps are 26px from the left padding, which is wider when the
@@ -349,17 +368,8 @@
 		dragIndicatorDepth = Math.min(maxDepth, Math.max(1, Math.floor((mouseX - markerLeft - 4) / 26)));
 	}
 
-	function handleDragLeave(e: DragEvent) {
-		e.stopPropagation();
-		isDraggedOver = false;
-		dropBefore = false;
-		dropAfter = false;
-	}
-
-	function handleDrop(e: DragEvent) {
+	function handleDrop() {
 		if (!taskActions || !$subtaskDraggingStore || $subtaskDraggingStore.taskId !== task.id) return;
-		e.preventDefault();
-		e.stopPropagation();
 		isDraggedOver = false;
 
 		const draggedRowIndex = $subtaskDraggingStore.draggedRowIndex;
@@ -392,12 +402,8 @@
 	class:drop-after={isDraggedOver && dropAfter}
 	style:--drag-indicator-depth={dragIndicatorDepth}
 	bind:this={rowEl}
-	draggable={wholeRowDrag && dragEnabled}
-	on:dragstart={handleRowDragStart}
-	on:dragend={handleDragEnd}
-	on:dragover={handleDragOver}
-	on:dragleave={handleDragLeave}
-	on:drop={handleDrop}
+	use:touchDrag={readonly ? undefined : touchSource}
+	use:dropZone={readonly ? undefined : rowZone}
 >
 	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>

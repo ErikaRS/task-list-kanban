@@ -16,15 +16,6 @@ export function canStartTaskDrag({
 }
 
 /**
- * Whether the whole card or subtask row is the native drag source. With a
- * mouse only the grip drags (SPEC 0062 Phase 1); mobile keeps whole-row native
- * drag until the touch-drag controller (Phase 2) replaces it.
- */
-export function dragsFromWholeRow(isMobile: boolean): boolean {
-	return isMobile;
-}
-
-/**
  * A drag that starts on the grip shows the whole card or row under the
  * pointer, held where it was grabbed, so it looks like dragging the card.
  */

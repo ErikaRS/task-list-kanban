@@ -22,7 +22,8 @@
 	import { toDisplayProperties, stripDisplayedPropertiesFromContent } from "../../parsing/properties/display";
 	import { renderTaskMarkdownSource } from "./task_markdown";
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
-	import { canStartTaskDrag, dragsFromWholeRow, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
+	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
+	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -81,10 +82,13 @@
 	let isMobileEditing = false;
 	let isDragging = false;
 	let cardEl: HTMLDivElement | undefined;
-	// SPEC 0062: with a mouse only the grip drags; mobile keeps whole-card drag
-	// until the touch-drag controller lands.
-	const wholeCardDrag = dragsFromWholeRow(Platform.isMobile);
+	// SPEC 0062: a mouse drags from the grip; touch and pen long-press anywhere.
 	$: dragEnabled = !readonly && canStartTaskDrag({ isEditing, isMobileEditing });
+	const touchSource: TouchDragSource = {
+		canDrag: () => dragEnabled,
+		start: () => void beginDrag(),
+		end: () => handleDragEnd(),
+	};
 	// SPEC 0059: the chevron folds everything nested under the card, on any
 	// card with nested content.
 	let folded = false;
@@ -117,19 +121,8 @@
 		}
 	}
 
-	// The card root only starts drags when the whole card is the drag source.
-	// On desktop it still sees drags of selected text or links bubble up.
-	function handleCardDragStart(e: DragEvent) {
-		if (wholeCardDrag) handleDragStart(e);
-	}
-
-	function handleDragStart(e: DragEvent) {
-		// Selected text in an editor can emit a native drag event which bubbles
-		// to this card. Do not interpret it as a task move.
-		if (!canStartTaskDrag({ isEditing, isMobileEditing })) return;
-		// The grip's own dragstart must not reach the card root's handler too.
-		e.stopPropagation();
-
+	/** Records the drag (mouse or touch); returns the dragged task IDs. */
+	function beginDrag(): string[] {
 		isDragging = true;
 
 		// In selection mode with this task selected, drag all selected tasks
@@ -144,6 +137,15 @@
 			draggedTaskIds: taskIds,
 			taskSecondaryIds,
 		});
+		return taskIds;
+	}
+
+	function handleDragStart(e: DragEvent) {
+		// Selected text in an editor can emit a native drag event. Do not
+		// interpret it as a task move.
+		if (!canStartTaskDrag({ isEditing, isMobileEditing })) return;
+		e.stopPropagation();
+		const taskIds = beginDrag();
 
 		if (e.dataTransfer) {
 			e.dataTransfer.setData("text/plain", task.id);
@@ -541,14 +543,12 @@
 		class:has-drag-handle={!readonly}
 		class:grip-fine-pointer-only={Platform.isMobile}
 		bind:this={cardEl}
+		use:touchDrag={readonly ? undefined : touchSource}
 		role={readonly ? "link" : "group"}
 		tabindex={readonly ? 0 : undefined}
-		draggable={wholeCardDrag && dragEnabled}
 		style:--task-accent-color={accentColor}
 		style:--subtask-fade-hold="{FADE_HOLD_MS}ms"
 		style:--subtask-fade-duration="{FADE_OUT_MS}ms"
-		on:dragstart={handleCardDragStart}
-		on:dragend={handleDragEnd}
 		on:click={(e) => { if (readonly) onOpenCard(e); }}
 		on:keydown={(e) => {
 			if (readonly && e.key === "Enter") {
@@ -872,6 +872,16 @@
 
 		&.is-dragging {
 			opacity: 0.15;
+		}
+
+		// Touch long-presses lift the card (SPEC 0062): no iOS callout, link
+		// preview, or text selection. Text is selected in the editor instead.
+		@media (pointer: coarse) {
+			&:not(.is-readonly) {
+				-webkit-touch-callout: none;
+				-webkit-user-select: none;
+				user-select: none;
+			}
 		}
 
 		&.is-readonly {

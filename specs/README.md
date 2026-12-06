@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Phase 1 (mouse drags from the grip) complete; owner confirmed its manual checks on 2026-12-05. Phase 2 in progress. Behavior change for the release notes.
+- [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Phase 1 (mouse drags from the grip) complete; owner confirmed its manual checks on 2026-12-05. Phase 2 (touch long-press drag) implemented; PR callout and iOS/Android manual checks open. Behavior change for the release notes.
 - [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; depends on SPEC 0062. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
 
 ## Completed and historical specs

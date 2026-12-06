@@ -9,6 +9,7 @@
 	import GroupLabel from "./GroupLabel.svelte";
 	import { getBoardTaskCount } from "../board_counts";
 	import { isDraggingStore } from "../dnd/store";
+	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
 	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
@@ -61,28 +62,20 @@
 		if (isCollapsibleGroup) onToggleGroupCollapse(bucket.id as SecondaryBucketId);
 	}
 
-	function handleDragOver(e: DragEvent) {
-		if (!bucket.collapsed || readonly) return;
-		e.preventDefault();
-		if (!groupDropPlan) {
-			if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
-			return;
-		}
-		if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-	}
+	// A folded group's header takes drops for the hidden lane. It is outlined
+	// whenever it can take the current drag, so hovering adds nothing.
+	const headerZone: DropZoneAdapter = {
+		accepts: () => bucket.collapsed && groupDropPlan !== null,
+		over: () => {},
+		leave: () => {},
+		drop: () => handleDrop(),
+	};
 
-	async function handleDrop(e: DragEvent) {
-		if (!bucket.collapsed) return;
-		e.preventDefault();
+	async function handleDrop() {
 		const plan = groupDropPlan;
 		const actions = taskActions;
-		if (!plan || !draggingData || !actions) return;
-		const taskIds = draggingData.draggedTaskIds.length > 0
-			? draggingData.draggedTaskIds
-			: (() => {
-				const id = e.dataTransfer?.getData("text/plain");
-				return id ? [id] : [];
-			})();
+		if (!bucket.collapsed || !plan || !draggingData || !actions) return;
+		const taskIds = draggingData.draggedTaskIds;
 		if (taskIds.length === 0) return;
 		await executeDropPlan({
 			plan,
@@ -107,11 +100,10 @@
 {:else}
 	<!-- Only a folded group header accepts a group-only drop. Expanded cells
 		retain their existing drop behaviour, including the legacy Overdue lane. -->
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="group-header" class:collapsed={bucket.collapsed}
 		class:folded={bucket.collapsed && role === "column"}
 		class:drop-target={bucket.collapsed && groupDropPlan !== null}
-		on:dragover={handleDragOver} on:drop={handleDrop}>
+		use:dropZone={readonly ? undefined : headerZone}>
 		{#if isCollapsibleGroup && readonly}
 			<span class="group-collapse is-static" aria-hidden="true">{bucket.collapsed ? "▶" : "▼"}</span>
 		{:else if isCollapsibleGroup}
