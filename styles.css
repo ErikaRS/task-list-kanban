@@ -1533,10 +1533,10 @@ If your plugin does not need CSS, delete this file.
 	gap: var(--size-4-2);
 }
 
-.task-colors-editor .task-color-rules-heading {
+.task-colors-editor .task-color-list-controls {
 	display: flex;
 	align-items: center;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	gap: var(--size-4-2);
 	margin-top: var(--size-4-2);
 }

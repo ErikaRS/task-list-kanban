@@ -148,8 +148,14 @@ export class TaskColorsEditor {
 			status: "",
 			priority: "",
 		};
-		const heading = parent.createDiv({ cls: "task-color-rules-heading" });
-		this.button(heading, "Add", () => {
+		if (descriptions[source]) parent.createEl("p", { text: descriptions[source], cls: "task-color-hint" });
+		const rules = parent.createDiv({ cls: "task-color-rules" });
+		if (source === "file") this.renderPaths(rules);
+		else if (source === "tag") this.renderTags(rules);
+		else if (source === "status" && schema) this.renderStatuses(rules, schema);
+		else if (source === "priority" && schema) this.renderPriorities(rules, schema);
+		const controls = parent.createDiv({ cls: "task-color-list-controls" });
+		this.button(controls, "Add", () => {
 			if (source === "file") this.draft.files.push({ kind: "file", path: "", color: "" });
 			else if (source === "tag") this.draft.tags.push({ tag: "", color: "" });
 			else if (source === "status" && schema) (this.draft.status[schema] ??= []).push({ marker: " ", color: "" });
@@ -159,12 +165,6 @@ export class TaskColorsEditor {
 			const targets = this.container.querySelectorAll<HTMLInputElement | HTMLSelectElement>(".task-color-rule:last-child .task-color-target input, .task-color-rule:last-child .task-color-target select");
 			targets[0]?.focus();
 		}, `Add ${names[source].toLowerCase()} color`);
-		if (descriptions[source]) parent.createEl("p", { text: descriptions[source], cls: "task-color-hint" });
-		const rules = parent.createDiv({ cls: "task-color-rules" });
-		if (source === "file") this.renderPaths(rules);
-		else if (source === "tag") this.renderTags(rules);
-		else if (source === "status" && schema) this.renderStatuses(rules, schema);
-		else if (source === "priority" && schema) this.renderPriorities(rules, schema);
 	}
 
 	private ruleRow(parent: HTMLElement) {

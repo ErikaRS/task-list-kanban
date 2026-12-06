@@ -86,7 +86,8 @@ mapping rules as one configuration. The source name carries the normal inheritan
 control. Its default and rules sit in a compact connected group beneath
 it, with no mapping-list header or full setting-row separators. Mapping rows align
 target, swatch/hex, and compact icon actions. Use X icons for removal, small
-up/down icons for tag order, and a single right-aligned Add button. Narrow
+up/down icons for tag order, and a single left-aligned Add button beneath the
+mapping list, like Add column. Narrow
 containers wrap each target above its color/actions, keeping controls readable.
 
 Tag mode offers tag suggestions and manual entry. Use known vault values for
