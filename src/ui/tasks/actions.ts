@@ -26,6 +26,7 @@ import {
 	type EditableDatePropertyKey,
 } from "../../parsing/properties";
 import { createSwimlanePropertyTransform } from "./swimlane_property";
+import { getStatusChoices, getStatusRole, type StatusChoiceSection, type StatusChoiceSettings } from "./status_choices";
 import { showFilePickerMenu, type PinnedPickerEntry } from "../components/file_picker_menu";
 import {
 	buildOrderEntries,
@@ -50,6 +51,7 @@ import {
 	changeColumnTransform,
 	replaceStatusMarker,
 	replacePlacementTags,
+	type ArchiveOptions,
 	type ColumnChangeOptions,
 } from "./column_change";
 
@@ -90,6 +92,14 @@ export type TaskActions = {
 	moveTasksToColumn: (ids: string[], column: ColumnTag | DefaultColumns) => Promise<void>;
 	markDone: (id: string) => Promise<void>;
 	toggleDone: (id: string) => Promise<void>;
+	/**
+	 * Sets each task's status marker in one step (SPEC 0063), writing what the
+	 * matching action writes: a marker change, Move to Done, Cancel task, or
+	 * Archive task. Tasks already at `status` are left alone.
+	 */
+	setTaskStatus: (ids: string[], status: string) => Promise<void>;
+	/** The status picker's grid for these tasks: the board's statuses plus each task's own. */
+	getStatusChoices: (ids: string[]) => StatusChoiceSection[];
 	/**
 	 * Applies one or more date edits to one task in a single write. An empty
 	 * value clears that date. Separate writes per field would go through the
@@ -203,6 +213,7 @@ export function createTaskActions({
 	getDailyNoteSource = () => ({ kind: "unconfigured" }),
 	getPropertySchemaOption,
 	getStatusMarkerOrder,
+	getStatusChoiceSettings,
 	getKeepColumnTagOnCompletion = () => false,
 	getCurrentDate,
 	getManualOrder,
@@ -226,6 +237,8 @@ export function createTaskActions({
 	getDailyNoteSource?: () => DailyNoteSource;
 	getPropertySchemaOption: () => PropertySchemaOption;
 	getStatusMarkerOrder: () => string;
+	/** The board's effective status settings; without them the picker offers only the tasks' own statuses. */
+	getStatusChoiceSettings?: () => StatusChoiceSettings;
 	getKeepColumnTagOnCompletion?: () => boolean;
 	getCurrentDate?: () => Date;
 	getManualOrder: () => ManualOrderStore;
@@ -442,6 +455,50 @@ export function createTaskActions({
 			task.isSourceTaskLineComplete(row), task.isSourceTaskLineComplete(next), formatLocalDate(getCurrentDate?.() ?? new Date()));
 	}
 
+	/** Rewrites a task's line for a new status, by the path the status's role calls for. */
+	function setStatusTransform(task: Task, row: string, status: string): string {
+		switch (getStatusRole(status, task.statusRoleSettings)) {
+			case "done":
+				// Done to another done marker keeps the completion date.
+				return task.done
+					? replaceStatusMarker(row, status)
+					: changeColumnTransform(row, { ...getColumnChangeOptions(task, "done"), doneStatusMarker: status });
+			case "archive":
+				return archiveTransform(row, { ...getArchiveOptions(task), archiveStatusMarker: status });
+			default:
+				return changeTaskStatus(task, row, status);
+		}
+	}
+
+	async function setTaskStatus(ids: string[], status: string) {
+		const changing = ids.filter((id) => tasksByTaskId.get(id)?.displayStatus !== status);
+		const archived = changing.filter((id) => {
+			const task = tasksByTaskId.get(id);
+			return task && getStatusRole(status, task.statusRoleSettings) === "archive";
+		});
+		const archivedFiles = [...collectTaskEntriesByFile(archived).keys()];
+		await editTasks(changing, (task, row) => setStatusTransform(task, row, status));
+		archivedFiles.forEach((file) => onArchiveWrite?.(file.path));
+		const ignored = changing.some((id) => {
+			const task = tasksByTaskId.get(id);
+			return task && getStatusRole(status, task.statusRoleSettings) === "ignored";
+		});
+		if (ignored) new Notice(`[${status}] is ignored on this board, so the task is no longer shown.`);
+	}
+
+	function getArchiveOptions(task: Task): ArchiveOptions {
+		return {
+			fromColumn: getSourceColumn(task),
+			columnDefinitions: getColumnDefinitions(),
+			propertySchemaOption: getPropertySchemaOption(),
+			doneStatusMarker: task.doneStatusMarker,
+			wasDone: task.done,
+			addCompletionDate: formatLocalDate(getCurrentDate?.() ?? new Date()),
+			archiveStatusMarker: task.archiveStatusMarker,
+			keepColumnTag: getKeepColumnTagOnCompletion(),
+		};
+	}
+
 	function getTaskWithMetadata(id: string): { task: Task; metadata: Metadata } | null {
 		const metadata = metadataByTaskId.get(id);
 		const task = tasksByTaskId.get(id);
@@ -646,12 +703,19 @@ export function createTaskActions({
 				notifyMissingTasks(1, 0);
 				return;
 			}
-			const next = task.nextStatus(getStatusMarkerOrder());
-			if (next.done) {
-				await editTaskColumns([id], "done");
-				return;
-			}
-			await editTaskSourceRows([id], (row) => changeTaskStatus(task, row, next.status));
+			await setTaskStatus([id], task.nextStatus(getStatusMarkerOrder()).status);
+		},
+
+		setTaskStatus,
+
+		getStatusChoices(ids) {
+			const tasks = ids.map((id) => tasksByTaskId.get(id)).filter((task): task is Task => !!task);
+			const settings = getStatusChoiceSettings?.() ?? {
+				...(tasks[0]?.statusRoleSettings ?? { doneStatusMarkers: "", cancelledStatusMarkers: "", ignoredStatusMarkers: "", replaceArchiveTagWithStatus: false, archiveStatusMarkers: "" }),
+				statusMarkerOrder: getStatusMarkerOrder(),
+				columnDefinitions: getColumnDefinitions(),
+			};
+			return getStatusChoices(settings, tasks.map((task) => task.displayStatus));
 		},
 
 		async updateContent(id, content, dateEdits = [], expectedSource) {
@@ -820,16 +884,7 @@ export function createTaskActions({
 
 		async archiveTasks(ids) {
 			const files = [...collectTaskEntriesByFile(ids).keys()];
-			await editTasks(ids, (task, row) => archiveTransform(row, {
-				fromColumn: getSourceColumn(task),
-				columnDefinitions: getColumnDefinitions(),
-				propertySchemaOption: getPropertySchemaOption(),
-				doneStatusMarker: task.doneStatusMarker,
-				wasDone: task.done,
-				addCompletionDate: formatLocalDate(getCurrentDate?.() ?? new Date()),
-				archiveStatusMarker: task.archiveStatusMarker,
-				keepColumnTag: getKeepColumnTagOnCompletion(),
-			}));
+			await editTasks(ids, (task, row) => archiveTransform(row, getArchiveOptions(task)));
 			files.forEach(file => onArchiveWrite?.(file.path));
 		},
 

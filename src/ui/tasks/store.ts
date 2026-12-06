@@ -165,6 +165,15 @@ export function createTasksStore(
 		getDailyNoteSource,
 		getPropertySchemaOption: () => get(settingsStore).propertySchema ?? PropertySchemaOption.None,
 		getStatusMarkerOrder: () => get(settingsStore).statusMarkerOrder ?? "",
+		getStatusChoiceSettings: () => {
+			const settings = get(settingsStore);
+			return {
+				...getMarkerSettings(settings),
+				statusMarkerOrder: settings.statusMarkerOrder ?? "",
+				columnDefinitions: get(columnDefinitionsStore),
+				doneColumnName: settings.doneColumnName,
+			};
+		},
 		getKeepColumnTagOnCompletion: () => get(settingsStore).keepColumnTagOnCompletion ?? false,
 		getManualOrder: () => get(settingsStore).manualOrder ?? {},
 		setManualOrder: (next) => {

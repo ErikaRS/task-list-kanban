@@ -24,6 +24,8 @@
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
 	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
+	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -111,6 +113,31 @@
 				: advanceDestination
 					? `Advance to ${$columnTagTableStore[advanceDestination] ?? advanceDestination}`
 					: "Next column unavailable";
+
+	// SPEC 0063: right-click or long-press the leading control, or ⋯ → Choose status….
+	let leadingControlEl: HTMLButtonElement | undefined;
+	$: statusPickerTrigger = taskActions ? { open: () => openCardStatusPicker() } : undefined;
+	$: leadingControlLabel = cardActionMode === "advance" ? advanceActionLabel : "Advance status";
+
+	function openCardStatusPicker(returnFocus?: HTMLElement) {
+		const actions = taskActions;
+		const anchor = leadingControlEl;
+		if (!actions || !anchor) return;
+		const ids = [task.id];
+		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
+		const title = task.content.length > 60 ? `${task.content.slice(0, 59)}…` : task.content;
+		openStatusPicker({
+			anchor,
+			returnFocus,
+			sections: actions.getStatusChoices(ids),
+			currentMarker: task.displayStatus,
+			label: `Choose status for ${title}`,
+			onPick: (marker) => void actions.setTaskStatus(ids, marker),
+			getVisibleBottom: Platform.isMobile
+				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
+				: undefined,
+		});
+	}
 
 	function activateCardMarker() {
 		if (!taskActions) return;
@@ -586,13 +613,18 @@
 			{:else}
 				<!-- Done checkbox (circle icons) -->
 				<button
-					class="icon-button toggle-done-task"
+					class="icon-button toggle-done-task status-picker-trigger"
 					class:is-done={task.done}
 					class:usesStatusMarker={displayStatusIsCustom}
 					role={cardActionMode === "done" ? "checkbox" : undefined}
-					aria-label={cardActionMode === "advance" ? advanceActionLabel : "Advance status"}
+					aria-label={leadingControlLabel}
 					aria-checked={cardActionMode === "done" ? task.done : undefined}
+					aria-haspopup="dialog"
+					title={Platform.isMobile ? undefined : `${leadingControlLabel} · Right-click to choose status`}
+					data-touch-drag="ignore"
 					disabled={cardActionMode === "advance" && advanceDestination === null}
+					bind:this={leadingControlEl}
+					use:statusPickerGesture={statusPickerTrigger}
 					on:click={activateCardMarker}
 					tabindex="0"
 				>
@@ -691,10 +723,10 @@
 							<Icon name="lucide-arrow-up-right" size={16} />
 						</button>
 					{/if}
-					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={leadingControlEl ? openCardStatusPicker : undefined} />
 				</div>
 			{:else}
-				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} />
+				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={leadingControlEl ? openCardStatusPicker : undefined} />
 			{/if}
 			{/if}
 		</svelte:fragment>
@@ -958,6 +990,25 @@
 
 				&.is-selected :global(svg) {
 					color: var(--interactive-accent);
+				}
+			}
+
+			// SPEC 0063: a long-press opens the status picker, so no iOS callout,
+			// selection, or double-tap zoom. Touch gets a 44×32 hit area
+			// without moving the marker.
+			&.status-picker-trigger {
+				position: relative;
+				-webkit-touch-callout: none;
+				user-select: none;
+				-webkit-user-select: none;
+				touch-action: manipulation;
+
+				@media (pointer: coarse) {
+					&::before {
+						content: "";
+						position: absolute;
+						inset: -6px -12px;
+					}
 				}
 			}
 

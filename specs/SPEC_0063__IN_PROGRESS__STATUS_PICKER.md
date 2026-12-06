@@ -1,4 +1,4 @@
-Status: IN_PROGRESS (spec drafted; implementation not started; depends on SPEC 0062)
+Status: IN_PROGRESS (Phase 1 in progress)
 
 # SPEC 0063: Status Picker on the Status Marker
 
@@ -388,25 +388,25 @@ from SPEC 0062's touch dragging:
 
 ## Implementation Plan
 
-### Phase 1: Picker on cards with configured statuses
+### Phase 1: Picker on cards with configured statuses 🚧 IN PROGRESS
 
 **Goal:** Right-clicking, long-pressing, or choosing ⋯ → **Choose status…** lets
 the user set any configured status in one step.
 
-1. [ ] Add `getStatusChoices` with unit tests: section assignment when a marker
+1. ✅ Add `getStatusChoices` with unit tests: section assignment when a marker
    has more than one role, open-row ordering, column-name names, archive
    markers only when status archiving is on, and duplicate removal.
-2. [ ] Add `setTaskStatus` and route `toggleDone` through it. Add one action
+2. ✅ Add `setTaskStatus` and route `toggleDone` through it. Add one action
    test per row of the write table. Include a chosen done marker with and
    without keep-column-metadata, leaving a status column, and archiving with a
    chosen archive marker.
-3. [ ] Add `StatusPicker.svelte`: portal, backdrop, placement within the mobile
+3. ✅ Add `StatusPicker.svelte`: portal, backdrop, placement within the mobile
    visible area, grid, keyboard, and dismissal.
-4. [ ] Wire `contextmenu`, the long-press timer, click suppression, the 1 s
+4. ✅ Wire `contextmenu`, the long-press timer, click suppression, the 1 s
    `contextmenu` guard, `data-touch-drag="ignore"`, and the touch CSS on the
    card's leading control in Done and Advance modes. Add **Choose status…** to
    `task_menu.svelte`. Update the tooltip.
-5. [ ] Add component tests for the wiring:
+5. ✅ Add component tests for the wiring:
    - `contextmenu` opens the picker and picking calls `setTaskStatus`;
    - a touch long-press on the marker opens it, doesn't lift the card, and the
      click that follows doesn't cycle;

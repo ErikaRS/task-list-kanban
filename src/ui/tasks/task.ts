@@ -19,6 +19,7 @@ import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from 
 import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
 import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
+import type { StatusRoleSettings } from "./status_choices";
 import {
 	flattenSourceBlockNodes,
 	getVisibleSourceTaskDescendants,
@@ -433,6 +434,17 @@ export class Task {
 		return this.replaceArchiveTagWithStatus
 			? Array.from(this.archiveStatusMarkers)[0] ?? this.doneStatusMarker
 			: undefined;
+	}
+
+	/** The marker settings this task was parsed with, for classifying a status (SPEC 0063). */
+	get statusRoleSettings(): StatusRoleSettings {
+		return {
+			doneStatusMarkers: this.doneStatusMarkers,
+			cancelledStatusMarkers: this.cancelledStatusMarkers,
+			ignoredStatusMarkers: this.ignoredStatusMarkers,
+			replaceArchiveTagWithStatus: this.replaceArchiveTagWithStatus,
+			archiveStatusMarkers: this.archiveStatusMarkers,
+		};
 	}
 
 	get isCancelled(): boolean {
