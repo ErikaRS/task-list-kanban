@@ -78,9 +78,11 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0063 — Status Picker on the Status Marker](complete/SPEC_0063__COMPLETE__STATUS_PICKER.md) — Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05; implemented in [#241]({P}/pull/241). Refs [#175]({P}/issues/175).
 - [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
+- [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
+
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0065**. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0066**. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

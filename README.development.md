@@ -13,8 +13,10 @@
 Keep the primary checkout clean on `main` and do development in the existing
 worktree on a `codex/` branch. Use `git worktree list` to find the checkouts.
 Reuse the development worktree for subsequent issues once previous work has
-landed, preserving unfinished changes. Use a temporary review worktree to test
-PRs without interrupting development.
+landed, preserving unfinished changes. Put every new development or review
+worktree in the `worktrees/` subdirectory of the primary checkout; do not create
+worktrees in `/tmp` or `/private/tmp`. Use a review worktree there to test PRs
+without interrupting development.
 
 ## Build & Development Commands
 

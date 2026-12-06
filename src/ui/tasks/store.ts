@@ -26,11 +26,14 @@ export function createTasksStore(
 	getDailyNoteSource?: () => DailyNoteSource,
 ): {
 	tasksStore: Writable<Task[]>;
+	tasksReadyStore: Readable<boolean>;
 	taskActions: TaskActions;
-	initialise: () => void;
+	initialise: () => Promise<void>;
 	knownStatusMarkers: () => Set<string>;
 } {
 	const tasksStore = writable<Task[]>([]);
+	const tasksReadyStore = writable(false);
+	let initialisationGeneration = 0;
 	let timer: number | undefined;
 
 	const tasksByTaskId = new Map<string, Task>();
@@ -83,8 +86,10 @@ export function createTasksStore(
 	}
 
 	function processFile(fileHandle: TFile) {
-		updateMapsFromFile({
+		const generation = initialisationGeneration;
+		return updateMapsFromFile({
 			fileHandle,
+			isCurrent: () => generation === initialisationGeneration,
 			tasksByTaskId,
 			metadataByTaskId,
 			taskIdsByFileHandle,
@@ -94,35 +99,39 @@ export function createTasksStore(
 			columnPlacementTagTableStore,
 			...getMarkerSettings(get(settingsStore)),
 		}).then(
-			() => {
+			(success) => {
+				if (generation !== initialisationGeneration) return false;
 				debounceSetTasks();
+				return success;
 			},
 			(error: unknown) => {
 				console.error("Failed to process task file", error);
+				return false;
 			},
 		);
 	}
 
-	function initialise() {
+	async function initialise() {
+		const generation = ++initialisationGeneration;
+		tasksReadyStore.set(false);
 		tasksByTaskId.clear();
 		metadataByTaskId.clear();
 		taskIdsByFileHandle.clear();
 		statusMarkersByFileHandle.clear();
 		publishTasksImmediately();
 
-		for (const fileHandle of vault.getMarkdownFiles()) {
-			if (!shouldHandle(fileHandle)) {
-				continue;
-			}
-
-			processFile(fileHandle);
-		}
+		const results = await Promise.all(vault.getMarkdownFiles()
+			.filter(shouldHandle).map(processFile));
+		if (generation !== initialisationGeneration) return;
+		publishTasksImmediately();
+		// Failed reads must not make saved view state look redundant.
+		tasksReadyStore.set(results.every(Boolean));
 	}
 
 	registerEvent(
 		vault.on("modify", (fileHandle) => {
 			if (fileHandle instanceof TFile && shouldHandle(fileHandle)) {
-				processFile(fileHandle);
+				void processFile(fileHandle);
 			}
 		})
 	);
@@ -130,7 +139,7 @@ export function createTasksStore(
 	registerEvent(
 		vault.on("create", (fileHandle) => {
 			if (fileHandle instanceof TFile && shouldHandle(fileHandle)) {
-				processFile(fileHandle);
+				void processFile(fileHandle);
 			}
 		})
 	);
@@ -155,7 +164,7 @@ export function createTasksStore(
 	registerEvent(
 		vault.on("rename", (fileHandle) => {
 			if (fileHandle instanceof TFile) {
-				initialise();
+				void initialise();
 			}
 		})
 	);
@@ -202,5 +211,5 @@ export function createTasksStore(
 		prepareFileContentsForWrite,
 	});
 
-	return { tasksStore, taskActions, initialise, knownStatusMarkers };
+	return { tasksStore, tasksReadyStore, taskActions, initialise, knownStatusMarkers };
 }

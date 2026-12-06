@@ -22,7 +22,7 @@
 	import { listCellKey, shouldUseListRenderer, shouldUseMobileBoardLayout } from "./board/list_layout";
 	import { mobileKeyboardBoardLayout } from "./mobile_editor_layout";
 	import { mobileVisibleBottom } from "./mobile_visible_area";
-	import { boardDisplayProps, presentBoard, resolveBoardFilter } from "./board/board_presentation";
+	import { boardDisplayProps, presentBoard, resolveBoardFilter, toggleBoardSectionCollapse, boardFoldStateChanged } from "./board/board_presentation";
 	import ViewEditor from "./view_editor.svelte";
 	import {
 		normalizeTagIncludeList,
@@ -115,6 +115,7 @@
 
 	export let app: App;
 	export let tasksStore: Writable<Task[]>;
+	export let tasksReadyStore: Readable<boolean> = readable(true);
 	export let archiveReader: ArchivePageReader | undefined = undefined;
 	export let taskActions: TaskActions;
 	export let openSettings: () => Promise<void>;
@@ -388,49 +389,26 @@
 	// Ticks at local midnight so $TODAY filters re-evaluate without a reload.
 	const todayStore = createTodayStore();
 
-	function toggleColumnCollapse(col: ColumnTag | DefaultColumns) {
-		const isCurrentlyCollapsed = $collapsedColumnsStore.has(col as string);
-		settingsStore.update(s => {
-			const collapsed = s.collapsedColumns ?? [];
-			const tag = col as string;
-			return {
-				...s,
-				collapsedColumns: isCurrentlyCollapsed
-					? collapsed.filter(c => c !== tag)
-					: [...collapsed, tag],
-			};
-		});
+	function toggleSectionCollapse(kind: "column" | "group" | "cell", id: string, folded: boolean, defaultCollapsed: boolean) {
+		const next = toggleBoardSectionCollapse($settingsStore, kind, id, folded, defaultCollapsed);
+		settingsStore.update(s => ({ ...s, ...next }));
 		requestSave();
+	}
+
+	function toggleColumnCollapse(col: ColumnTag | DefaultColumns) {
+		const bucket = activeMatrix.primaryAxis.find(bucket => bucket.id === col);
+		toggleSectionCollapse("column", col, bucket?.collapsed ?? false, bucket?.defaultCollapsed ?? false);
 	}
 
 	function toggleGroupCollapse(groupId: string) {
-		settingsStore.update(s => {
-			const collapsed = s.collapsedGroups ?? [];
-			return {
-				...s,
-				collapsedGroups: collapsed.includes(groupId)
-					? collapsed.filter(id => id !== groupId)
-					: [...collapsed, groupId],
-			};
-		});
-		requestSave();
+		const bucket = activeMatrix.secondaryAxis.find(bucket => bucket.id === groupId);
+		toggleSectionCollapse("group", groupId, bucket?.collapsed ?? false, bucket?.defaultCollapsed ?? false);
 	}
 
-	// List-only fold of one group within one column (SPEC 0055). Table
-	// ignores these; stale keys are kept, like collapsedGroups, because a
-	// filter can hide a bucket temporarily.
 	function toggleCellCollapse(primaryId: ColumnTag | DefaultColumns, secondaryId: string) {
 		const key = listCellKey(secondaryId, primaryId);
-		settingsStore.update(s => {
-			const collapsed = s.collapsedCells ?? [];
-			return {
-				...s,
-				collapsedCells: collapsed.includes(key)
-					? collapsed.filter(k => k !== key)
-					: [...collapsed, key],
-			};
-		});
-		requestSave();
+		const cell = activeMatrix.cells[primaryId]?.[secondaryId];
+		toggleSectionCollapse("cell", key, cell?.collapsed ?? false, cell?.defaultCollapsed ?? false);
 	}
 
 	$: tags = $tasksStore.reduce((acc, curr) => {
@@ -1069,8 +1047,15 @@
 		settings: $settingsStore,
 		filter: appliedFilter,
 		collapsedColumns: $collapsedColumnsStore,
+		foldsReady: $tasksReadyStore,
 		today: $todayStore,
 	});
+	// Persist expiry only after all task files have loaded, never from a
+	// transient empty/partial index or an invalid filter.
+	$: if ($tasksReadyStore && !appliedFilter.error && boardFoldStateChanged($settingsStore, presentation.foldState)) {
+		settingsStore.update(s => ({ ...s, ...presentation.foldState }));
+		requestSave();
+	}
 	$: filteredTasks = presentation.filteredTasks;
 	$: activeMatrix = presentation.matrix;
 	$: renderedMatrix = presentation.renderedMatrix;

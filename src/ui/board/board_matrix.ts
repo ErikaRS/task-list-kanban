@@ -22,6 +22,8 @@ export interface AxisBucket<TId extends string = string> {
 	label: string;
 	kind: "column" | "group";
 	collapsed: boolean;
+	/** Current automatic default, supplied by board presentation. */
+	defaultCollapsed?: boolean;
 	meta?: {
 		color?: string;
 		value?: GroupBucket["value"];
@@ -35,6 +37,9 @@ export interface BoardCell {
 	secondaryId: SecondaryBucketId;
 	tasks: Task[];
 	isEmpty: boolean;
+	/** Presentation-only effective fold used by inner List sections. */
+	collapsed?: boolean;
+	defaultCollapsed?: boolean;
 }
 
 export interface BoardMatrix {

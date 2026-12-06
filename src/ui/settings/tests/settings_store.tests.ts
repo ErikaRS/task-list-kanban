@@ -772,3 +772,19 @@ it("roundtrips text columns and ordered text grouping in board and saved views",
 	expect(parsed.groupSource).toEqual(source);
 	expect(parsed.savedViews?.[0]?.group).toEqual({ source, direction: "desc" });
 });
+
+// An invalid new field must not discard unrelated existing board settings.
+it("keeps empty-section collapse optional, round trips it, and isolates invalid values", () => {
+	expect(parseSettingsOverrides("{}")).not.toHaveProperty("collapseEmptySections");
+	expect(parseSettings({}).collapseEmptySections).toBe(false);
+	expect(roundtripSettings({ collapseEmptySections: true }).collapseEmptySections).toBe(true);
+	expect(parseSettingsOverrides('{"collapseEmptySections":"yes","columnWidth":450}'))
+		.toEqual({ collapseEmptySections: false, columnWidth: 450 });
+});
+
+// Expanded exceptions must survive saves and reloads without becoming global defaults.
+it("round trips expanded section exceptions without promoting absent state", () => {
+	const expandedSections = [JSON.stringify(["cell", JSON.stringify(["home", "doing"])])];
+	expect(roundtripSettings({ expandedSections }).expandedSections).toEqual(expandedSections);
+	expect(parseSettingsOverrides("{}")).not.toHaveProperty("expandedSections");
+});

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
 	boardTaskCountLabel,
+	boardSectionKey,
+	toggleBoardSectionCollapse,
 	presentBoard,
 	resolveBoardFilter,
 } from "../board_presentation";
 import { defaultSettings, VisibilityOption, type SettingValues } from "../../settings/settings_store";
 import { createNameModeColumns, parseTask } from "../../tasks/tests/task_test_helpers";
+import { listCellKey } from "../list_layout";
 import type { Task } from "../../tasks/task";
 
 const today = new Date(Date.UTC(2026, 10, 23));
@@ -76,5 +79,119 @@ describe("boardTaskCountLabel", () => {
 
 	it("marks the count as active-only when the archive column shows", () => {
 		expect(boardTaskCountLabel([open], [open], false, true)).toBe("Total: 1 tasks (active)");
+	});
+});
+
+// SPEC 0065: these cases own automatic fold decisions. Renderer tests only
+// need to cover consuming a cell fold and dispatching the expansion action.
+describe("empty section collapse", () => {
+	const work = task("- [ ] Write #doing #project/work", 0);
+	const groupSource = { kind: "tag-prefix" as const, prefix: "project/", includeTags: ["project/work", "project/home"] };
+	const workId = "tag-prefix:project/:project/work";
+	const homeId = "tag-prefix:project/:project/home";
+	const config = settings({ collapseEmptySections: true, groupSource });
+	const render = (tasks: Task[], overrides: Partial<SettingValues> = {}, query = "", foldsReady = true) =>
+		presentBoard({ tasks, settings: { ...config, ...overrides }, filter: resolveBoardFilter(query, []), foldsReady, today });
+
+	it("folds empty axes and cells after filtering, then opens them when tasks return", () => {
+		const populated = render([work]);
+		expect(populated.matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(false);
+		expect(populated.matrix.secondaryAxis.find(b => b.id === workId)?.collapsed).toBe(false);
+		expect(populated.matrix.secondaryAxis.find(b => b.id === homeId)?.collapsed).toBe(true);
+		expect(populated.matrix.cells.doing?.[homeId]?.collapsed).toBe(true);
+		expect(populated.matrix.cells.doing?.[workId]?.collapsed).toBe(false);
+		const filtered = render([work], {}, "#missing");
+		expect(filtered.matrix.primaryAxis.every(b => b.collapsed)).toBe(true);
+		expect(filtered.matrix.secondaryAxis.every(b => b.collapsed)).toBe(true);
+		expect(render([work]).matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(false);
+	});
+
+	it("leaves old boards and the synthetic ungrouped lane expanded", () => {
+		expect(render([], { collapseEmptySections: undefined }).matrix.primaryAxis.every(b => !b.collapsed)).toBe(true);
+		const ungrouped = render([], { groupSource: { kind: "none" } });
+		expect(ungrouped.matrix.secondaryAxis[0]?.collapsed).toBe(false);
+		// Special-column visibility still decides whether the header exists.
+		expect(ungrouped.matrix.primaryAxis.map(b => b.id)).toEqual(["doing", "done"]);
+	});
+
+	it("counts tasks in manually folded groups and preserves explicit column folds", () => {
+		const folded = render([work], { collapsedGroups: [workId] });
+		expect(folded.matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(false);
+		expect(folded.matrix.cells.doing?.[workId]?.tasks).toEqual([work]);
+		const manual = render([work], { collapsedColumns: ["doing"] });
+		expect(manual.matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(true);
+	});
+
+	it.each([
+		["column", "doing", "collapsedColumns"],
+		["group", workId, "collapsedGroups"],
+		["cell", listCellKey(workId, columns[0]!.id), "collapsedCells"],
+	] as const)("persists only exceptions and expires them on matching defaults (%s)", (kind, id, field) => {
+		const folded = (result: ReturnType<typeof render>) => kind === "column"
+			? result.matrix.primaryAxis.find(b => b.id === id)?.collapsed
+			: kind === "group" ? result.matrix.secondaryAxis.find(b => b.id === id)?.collapsed
+			: result.matrix.cells.doing?.[workId]?.collapsed;
+
+		// Expanded + empty is an exception, so reopening preserves it.
+		const expanded = toggleBoardSectionCollapse(config, kind, id, true, true);
+		expect(expanded.expandedSections).toEqual([boardSectionKey(kind, id)]);
+		expect(expanded[field]).toEqual([]);
+		expect(folded(render([], expanded))).toBe(false);
+		// Task arrival makes the exception redundant. It must not come back
+		// after the area empties again, including after settings are reloaded.
+		const populated = render([work], expanded);
+		expect(populated.foldState.expandedSections).toEqual([]);
+		expect(folded(populated)).toBe(false);
+		expect(folded(render([], populated.foldState))).toBe(true);
+
+		// Folded + populated survives task additions and reopening.
+		const manual = toggleBoardSectionCollapse(config, kind, id, false, false);
+		expect(manual[field]).toEqual([id]);
+		expect(folded(render([work, task("- [ ] More #doing #project/work", 1)], manual))).toBe(true);
+		// Becoming empty resets that exception; the next task unfolds it.
+		const empty = render([], manual);
+		expect(empty.foldState[field]).toEqual([]);
+		expect(folded(empty)).toBe(true);
+		expect(folded(render([work], empty.foldState))).toBe(false);
+
+		// Clicking back to either default removes the exception immediately.
+		const normalEmpty = toggleBoardSectionCollapse({ ...config, ...expanded }, kind, id, false, true);
+		expect(normalEmpty.expandedSections).toEqual([]);
+		expect(normalEmpty[field]).toEqual([]);
+		const normalPopulated = toggleBoardSectionCollapse({ ...config, ...manual }, kind, id, true, false);
+		expect(normalPopulated.expandedSections).toEqual([]);
+		expect(normalPopulated[field]).toEqual([]);
+	});
+
+	it("does not discard exceptions while indexing or when a filter fails to parse", () => {
+		const overrides = { collapsedColumns: ["doing"], expandedSections: [boardSectionKey("group", homeId)] };
+		const loading = render([], overrides, "", false);
+		expect(loading.foldState.collapsedColumns).toEqual(["doing"]);
+		expect(render([work], overrides, "(foo OR").foldState.collapsedColumns).toEqual(["doing"]);
+		expect(render([work], overrides).foldState.collapsedColumns).toEqual(["doing"]);
+		expect(render([], overrides).foldState.collapsedColumns).toEqual([]);
+	});
+
+	it("expires exceptions on valid filter transitions and retains absent sections", () => {
+		const filtered = render([work], { collapsedColumns: ["doing"], collapsedGroups: ["absent-group"] }, "#missing");
+		expect(filtered.foldState.collapsedColumns).toEqual([]);
+		expect(filtered.foldState.collapsedGroups).toEqual(["absent-group"]);
+		expect(render([work], filtered.foldState).matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(false);
+	});
+
+	it("expires folds when dynamic groups disappear and when an empty bookend hides itself", () => {
+		const cell = listCellKey("file:tasks.md", columns[0]!.id);
+		const result = render([], { groupSource: { kind: "file" }, collapsedGroups: ["file:tasks.md"], collapsedCells: [cell, listCellKey("file:tasks.md", "uncategorised")],
+			collapsedColumns: ["uncategorised"], uncategorizedVisibility: VisibilityOption.Auto });
+		expect(result.foldState.collapsedGroups).toEqual([]);
+		expect(result.foldState.collapsedCells).toEqual([]);
+		expect(result.foldState.collapsedColumns).toEqual([]);
+	});
+
+	it("keeps manual folding with automatic collapse off and drops redundant expansions", () => {
+		const result = render([], { collapseEmptySections: false, collapsedColumns: ["doing"], expandedSections: [boardSectionKey("column", "done")] });
+		expect(result.matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(true);
+		expect(result.foldState.collapsedColumns).toEqual(["doing"]);
+		expect(result.foldState.expandedSections).toEqual([]);
 	});
 });

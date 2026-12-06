@@ -86,6 +86,7 @@ export const BOARD_DEFAULT_SETTING_KEYS = [
 	"excludedTaskTags",
 	"showFilepath",
 	"consolidateTags",
+	"collapseEmptySections",
 	"propertyDisplay",
 ] as const satisfies readonly (keyof SettingValues)[];
 
