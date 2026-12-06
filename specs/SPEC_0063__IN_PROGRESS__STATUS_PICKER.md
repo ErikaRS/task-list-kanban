@@ -23,7 +23,7 @@ in the board's notes can be set without adding it to settings. Statuses found
 this way have no names, which is why the picker is a grid of glyphs rather than
 a list of names.
 
-**Depends on [SPEC 0062](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
+**Depends on [SPEC 0062](complete/SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md).**
 After SPEC 0062, a touch long-press anywhere on a card picks the card up. This
 spec marks the status controls `data-touch-drag="ignore"` (SPEC 0062's
 opt-out), so a long-press there opens the picker instead. The release notes

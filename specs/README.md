@@ -6,8 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](SPEC_0062__IN_PROGRESS__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Phase 1 (mouse drags from the grip) complete; owner confirmed its manual checks on 2026-12-05. Phase 2 (touch long-press drag) implemented; iOS/Android manual checks open. [#237](https://github.com/ErikaRS/task-list-kanban/pull/237). Behavior change for the release notes.
-- [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; depends on SPEC 0062. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
+- [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; SPEC 0062, which it depends on, is complete. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
 
 ## Drafts for review
 
@@ -78,6 +77,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0059 — Subtask Folding: Sub-bullets and Completed Subtasks](complete/SPEC_0059__COMPLETE__SUBTASK_FOLDING.md) — Owner confirmed all manual acceptance checks on 2026-11-28; Refs [#215](https://github.com/ErikaRS/task-list-kanban/issues/215), [#216](https://github.com/ErikaRS/task-list-kanban/issues/216).
 - [0060 — Card Actions](complete/SPEC_0060__COMPLETE__CARD_ACTIONS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
 - [0061 — Hide Card-Owning Nested Tasks From Parent Cards](complete/SPEC_0061__COMPLETE__HIDE_NESTED_CARD_TASKS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
+- [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](complete/SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05; released in 2.28.0 ([#237](https://github.com/ErikaRS/task-list-kanban/pull/237)).
 
 ## Numbering and maintenance
 
