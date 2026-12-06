@@ -162,6 +162,37 @@ Column display options:
 
 **Keep column metadata when completing**, below **Add column**: leave a task's column tag in place when it is completed or archived, and its text column literal when archived, for example `- [x] Write report #doing`. Done and Archived still take priority over the kept metadata, so the task shows in Done or stays hidden. Unchecking the task returns it to that column, and dragging it to another column swaps the tag or literal as usual. Completing or moving to Done always preserves text literals and priority, regardless of this setting. Status-based columns cannot be kept, because completing a task changes its status. Off by default.
 
+### Task Colors
+
+In **Task colors** in board settings, choose what sets each card's accent bar:
+
+- **Column** keeps the existing column color (the default).
+- **Path** maps source files or folders to colors using the existing path
+  picker. Folders include all descendant files. An exact file rule wins over
+  a folder rule; otherwise, the deepest matching folder wins. Paths are
+  literal settings and are not updated after renames.
+- **Tag** uses the first matching rule in the configured order. Drag a rule's
+  grip to change that order. Tags match
+  exactly, including case; `project` does not match `project/alpha`. Placement
+  tags and tags hidden from card display can still match.
+- **Status** matches the checkbox marker, including Unchecked and Done
+  markers. **Priority** matches the selected task schema's priority values.
+  Both appear only when a **Property schema** is selected under **Task properties**. Tasks Plugin
+  priorities use named levels; Dataview accepts text and numbers. **No priority**
+  can have its own color, separate from the default for unmapped values.
+
+Unmatched cards use **Default color**, which starts as the same theme grey as
+uncolored columns. Each mapping has a color picker and `#RRGGBB` input.
+Column headings keep their own colors. Done cards use the same matching rules
+as open cards; archived cards remain uncolored.
+
+Color definitions are board settings that can inherit from global board
+defaults. A board override replaces the whole color configuration. Saved
+views do not capture or apply colors. Changing sources or task schemas keeps
+their mapping lists; with no schema selected, a saved Status/Priority source
+uses the default color until a schema is enabled again. Color settings never
+write task Markdown, and embedded boards use the same colors.
+
 ### Tag Display
 
 Enable **Consolidate tags** in settings to move non-column tags to the card footer.

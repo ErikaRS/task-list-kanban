@@ -8,10 +8,6 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0063 — Status Picker on the Status Marker](SPEC_0063__IN_PROGRESS__STATUS_PICKER.md) — Spec drafted; SPEC 0062, which it depends on, is complete. Refs [#175](https://github.com/ErikaRS/task-list-kanban/issues/175).
 
-## Drafts for review
-
-- [0064 — Task Accent Colors by File, Tag, Status, or Priority](SPEC_0064__DRAFT__TASK_ACCENT_COLORS.md) — Includes recursive folder rules, schema-gated Status/Priority, and uncolored archived cards; design decisions recorded, implementation not started. Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
-
 ## Completed and historical specs
 
 Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as obsolete history.
@@ -78,6 +74,8 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0060 — Card Actions](complete/SPEC_0060__COMPLETE__CARD_ACTIONS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#225](https://github.com/ErikaRS/task-list-kanban/issues/225).
 - [0061 — Hide Card-Owning Nested Tasks From Parent Cards](complete/SPEC_0061__COMPLETE__HIDE_NESTED_CARD_TASKS.md) — Owner confirmed all manual acceptance checks on 2026-12-05; Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
 - [0062 — Drag from the Handle (Mouse) and Long-Press Drag (Touch)](complete/SPEC_0062__COMPLETE__DRAG_HANDLE_AND_TOUCH_DRAG.md) — Owner confirmed all manual acceptance checks, desktop and mobile, on 2026-12-05; released in 2.28.0 ([#237](https://github.com/ErikaRS/task-list-kanban/pull/237)).
+
+- [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
 ## Numbering and maintenance
 
