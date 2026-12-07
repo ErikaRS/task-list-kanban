@@ -57,6 +57,8 @@
 	export let treatNestedTasksAsSubtasks = false;
 	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
 	export let showMovedSubtaskRows = true;
+	/** SPEC 0068: subtask rows can be dragged onto a column as their own card. */
+	export let movableSubtaskCards = false;
 	export let taskCountLabel = "";
 	/** TTB/BTT: groups are visual columns and semantic columns are visual rows. */
 	export let isVerticalFlow = false;
@@ -116,6 +118,7 @@
 			{consolidateTags}
 			{excludedTags}
 			{treatNestedTasksAsSubtasks}
+			{movableSubtaskCards}
 			{showMovedSubtaskRows}
 			isVerticalFlow={projection.cellVerticalFlow}
 			{targetTaskFile}

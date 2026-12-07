@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type App, TFile } from "obsidian";
+	import { Notice, type App, TFile } from "obsidian";
 	import type { NewTaskTarget } from "../tasks/actions";
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
 	import type { ColumnTag, ColumnTagTable } from "../columns/columns";
@@ -10,7 +10,7 @@
 	import TaskComponent from "../components/task.svelte";
 	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
 	import NewTaskControls from "./NewTaskControls.svelte";
-	import { isDraggingStore } from "../dnd/store";
+	import { isDraggingStore, subtaskDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
@@ -55,6 +55,8 @@
 	export let treatNestedTasksAsSubtasks: boolean = false;
 	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
 	export let showMovedSubtaskRows: boolean = true;
+	/** SPEC 0068: subtask rows can be dragged onto a column as their own card. */
+	export let movableSubtaskCards: boolean = false;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
 	export let isManualOrder: boolean = false;
@@ -167,8 +169,13 @@
 	});
 	$: canDrop = dropPlan !== null;
 
+	// SPEC 0068: a subtask row being dragged can land in any column. Dropping
+	// it on the parent's own column reattaches the row; another column makes
+	// the row a detached card there.
+	$: subtaskDrag = movableSubtaskCards && !readonly ? $subtaskDraggingStore : null;
+
 	const cellZone: DropZoneAdapter = {
-		accepts: () => canDrop,
+		accepts: () => subtaskDrag !== null || canDrop,
 		over: () => {
 			isDraggedOver = true;
 		},
@@ -181,6 +188,12 @@
 	async function handleDrop() {
 		const actions = taskActions;
 		isDraggedOver = false;
+		const draggedSubtask = subtaskDrag;
+		if (draggedSubtask) {
+			taskActions?.moveSourceTaskRowToColumn(draggedSubtask.taskId, draggedSubtask.draggedRowIndex, column)
+				.catch((error: unknown) => new Notice(error instanceof Error ? error.message : String(error)));
+			return;
+		}
 		const plan = dropPlan;
 		if (!actions || !plan || !draggingData) return;
 		const droppedIds = draggingData.draggedTaskIds;
@@ -210,7 +223,7 @@
 	class:collapsed={isCollapsed && !isVerticalFlow}
 	class:vertical-collapsed={isCollapsed && isVerticalFlow}
 	class:compact-empty={isCompactEmpty && cell.isEmpty}
-	class:drop-active={!!draggingData && !isManualReorderDrag}
+	class:drop-active={(!!draggingData && !isManualReorderDrag) || !!subtaskDrag}
 	class:drop-hover={isDraggedOver}
 	use:dropZone={readonly ? undefined : cellZone}
 >

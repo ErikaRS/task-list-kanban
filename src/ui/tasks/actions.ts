@@ -117,6 +117,12 @@ export type TaskActions = {
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
 	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
+	/**
+	 * SPEC 0068: moves a subtask row to a column of its own by rewriting only
+	 * its placement fragments. The row stays where it is in the Markdown; the
+	 * board renders it as a detached card. The parent's column reattaches it.
+	 */
+	moveSourceTaskRowToColumn: (id: string, rowIndex: number, column: ColumnTag | DefaultColumns) => Promise<void>;
 	addSourceBlockRow: (
 		id: string,
 		rowIndex: number,
@@ -505,6 +511,40 @@ export function createTaskActions({
 		}
 	}
 
+	/**
+	 * SPEC 0068: moves a subtask row to `column` by rewriting only the
+	 * placement fragments of that one line. With the parent card's column
+	 * the old tag is left behind/removed, so the row reattaches; with any
+	 * other column the row becomes that column's detached card.
+	 */
+	async function moveSourceTaskRowColumn(id: string, rowIndex: number, column: ColumnTag | DefaultColumns): Promise<void> {
+		const entry = getTaskWithMetadata(id);
+		if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
+		const original = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		if (!original || original.kind !== "task") {
+			throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+		}
+		const nextRow = changeColumnTransform(original.rawLine, {
+			fromColumn: entry.task.sourceRowColumn(rowIndex),
+			toColumn: column,
+			columnDefinitions: getColumnDefinitions(),
+			propertySchemaOption: getPropertySchemaOption(),
+			doneStatusMarker: entry.task.doneStatusMarker,
+		});
+		if (nextRow === original.rawLine) return;
+
+		if (original.source) {
+			const source = original.source;
+			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
+				replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
+		} else {
+			await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
+				if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before moving it.");
+				return nextRow;
+			} }], prepareFileContentsForWrite);
+		}
+	}
+
 	async function setTaskStatus(ids: string[], status: string) {
 		const changing = ids.filter((id) => tasksByTaskId.get(id)?.displayStatus !== status);
 		const archived = changing.filter((id) => {
@@ -622,6 +662,10 @@ export function createTaskActions({
 
 		async moveTasksToColumn(ids, column) {
 			await editTaskColumns(ids, column);
+		},
+
+		async moveSourceTaskRowToColumn(id, rowIndex, column) {
+			await moveSourceTaskRowColumn(id, rowIndex, column);
 		},
 
 		async reorderTask(groupId, columnTag, displayOrderIds, draggedId, targetIndex) {

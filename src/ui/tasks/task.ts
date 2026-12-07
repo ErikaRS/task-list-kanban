@@ -683,6 +683,30 @@ export class Task {
 		return { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };
 	}
 
+	/**
+	 * The column encoded on a nested task row of this task, for subtask
+	 * column moves (SPEC 0068). Same rule as this card's `taggedColumn`,
+	 * applied to the row's own line: a placement tag or a text literal
+	 * matched against the card's column definitions. Status, priority, and
+	 * done markers resolve to undefined, so a move only rewrites placement
+	 * info that the detached-card rule reads.
+	 */
+	sourceRowColumn(rowIndex: number): ColumnTag | undefined {
+		const node = this.findSourceBlockNode(rowIndex);
+		if (!node || node.kind !== "task") return undefined;
+		const parsed = parseSourceTaskLine(node.rawLine);
+		if (!parsed) return undefined;
+		const tags = getTagsFromContent(parsed.content);
+		const matchedColumn = resolveMatchedColumnDefinition(this.columnDefinitions, {
+			tags,
+			content: parsed.content,
+			status: node.status,
+		});
+		return matchedColumn && (usesTextMatching(matchedColumn) || Array.from(tags).some((tag) => isPlacementTag(matchedColumn, tag)))
+			? matchedColumn.id
+			: undefined;
+	}
+
 	isSourceTaskLineComplete(rawLine: string): boolean {
 		const parsed = parseSourceTaskLine(rawLine);
 		return !!parsed && (this.isSourceTaskStatusDone(parsed.status)

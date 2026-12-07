@@ -81,10 +81,10 @@ parent links; interactions (opening the parent, dragging) stay off because
   its nested notes, never its nested tasks.
 - "Plan launch" card: progress 0/2; hint row "Book venue → Planning"; rows
   "Make schedule" and "notes from kickoff" unchanged.
-- Dragging "Book venue" to Todo reattaches it: tag rewritten, hint row becomes
-  a normal subtask row.
-- Done parent (no column) + child tagged for an active column: child detaches,
-  hint resolves against `done`. Archived rows never detach.
+- Dragging "Book venue" onto another column (any cell) rewrites its row's
+  placement tag so it becomes that column's card; dragging it back to the
+  parent's column — or to uncategorised — reattaches it and normal row.
+- Moving **Plan launch** still moves all five lines, as before.
 
 ## Implementation Plan
 
@@ -102,11 +102,18 @@ parent link and hint rows; without the setting nothing changes.
 **Deliverable:** Boards and embeds render detached cards read-correctly.
 
 ### Phase 2: Moves and reattachment
-**Goal:** Dragging works and homecoming reattaches without new write code.
+**Goal:** The first move and the return work from the board UI directly.
 
-1. ✅ Verify moves ride `moveTasksToColumn` (placement-tag rewrite only).
-2. ✅ Reattach test: same-column tag parses without a card.
-3. ✅ Parent hint click calls `taskActions.viewFile(parentTask.id)`; disabled
+1. ✅ New action `moveSourceTaskRowToColumn` (`actions.ts`): rewrites only a
+   subtask row's placement fragments via the existing
+   `changeColumnTransform`; `Task.sourceRowColumn` resolves the row's own
+   column the same way `taggedColumn` does.
+2. ✅ `BoardCell`'s cell drop zone also accepts a dragged subtask row when
+   `movableSubtaskCards` is on: dropping on another column detaches it,
+   dropping on the parent's column reattaches it.
+3. ✅ Reattach test: same-column tag parses without a card; stale rows
+   reject without writing (`actions.tests.ts`, SPEC 0068 describe).
+4. ✅ Parent hint click calls `taskActions.viewFile(parentTask.id)`; disabled
    without actions.
 
 **Deliverable:** Subtasks can be moved and pulled back from the board UI.
