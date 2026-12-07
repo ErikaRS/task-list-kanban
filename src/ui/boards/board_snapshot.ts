@@ -74,6 +74,7 @@ export const PARSE_SETTING_KEYS = [
 	"excludedTaskTags",
 	"propertySchema",
 	"treatNestedTasksAsSubtasks",
+	"movableSubtaskCards",
 ] as const satisfies readonly (keyof SettingValues)[];
 
 /**

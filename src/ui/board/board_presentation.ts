@@ -106,6 +106,7 @@ export function boardDisplayProps(settings: SettingValues) {
 		propertyDisplay: settings.propertyDisplay ?? PropertyDisplayMode.None,
 		propertySchemaOption: settings.propertySchema ?? PropertySchemaOption.None,
 		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
+		showMovedSubtaskRows: settings.showMovedSubtaskRows ?? true,
 		uncategorizedColumnName: settings.uncategorizedColumnName,
 		doneColumnName: settings.doneColumnName,
 	};

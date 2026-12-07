@@ -1713,6 +1713,36 @@ export class SettingsModal extends Modal {
 			.then((setting) =>
 				this.createOverrideChip(setting.nameEl, ["treatNestedTasksAsSubtasks"]),
 			);
+
+		new Setting(container)
+			.setName("Allow subtasks to move to their own column")
+			.setDesc("With nested tasks as subtasks: a nested task carrying its own column tag becomes a movable card in that column, with a hint pointing back to its parent card. Dragging it back home reattaches it.")
+			.addToggle((toggle) => {
+				toggle
+					.setValue(this.settings.movableSubtaskCards ?? false)
+					.onChange((value) => {
+						this.settings.movableSubtaskCards = value;
+						this.updateDirtyBanner();
+					});
+			})
+			.then((setting) =>
+				this.createOverrideChip(setting.nameEl, ["movableSubtaskCards"]),
+			);
+
+		new Setting(container)
+			.setName("Show moved subtask rows in parent cards")
+			.setDesc("With movable subtask cards: keep the moved subtask inside the parent card as a row pointing to the column its card lives in. Turn off to hide moved rows from the parent card entirely.")
+			.addToggle((toggle) => {
+				toggle
+					.setValue(this.settings.showMovedSubtaskRows ?? true)
+					.onChange((value) => {
+						this.settings.showMovedSubtaskRows = value;
+						this.updateDirtyBanner();
+					});
+			})
+			.then((setting) =>
+				this.createOverrideChip(setting.nameEl, ["showMovedSubtaskRows"]),
+			);
 	}
 
 	private renderNewTasksSection(container: HTMLDivElement) {

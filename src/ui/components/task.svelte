@@ -8,7 +8,7 @@
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceRows from "./TaskSourceRows.svelte";
 	import FoldChevron from "./FoldChevron.svelte";
-	import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants } from "../tasks/source_block";
+	import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants, withoutDetachedSubtreeNodes } from "../tasks/source_block";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
@@ -63,6 +63,8 @@
 	export let isPinned: boolean = false;
 	export let onUnpin: () => void = () => {};
 	export let treatNestedTasksAsSubtasks: boolean = false;
+	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	export let showMovedSubtaskRows: boolean = true;
 	/**
 	 * Dense list card (SPEC 0055): one line with the card actions, go to file
 	 * and menu as an always-visible toolbar (SPEC 0060). Table cards put the
@@ -511,7 +513,32 @@
 
 	$: ({ closed: completedSubtasksCount, total: totalSubtasksCount, percentage: completionPercentage } = task.subtaskProgress);
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
-	$: canFold = !readonly && task.previewSourceChildren.length > 0;
+
+	// SPEC 0068 movable subtask cards: rows whose cards live in another
+	// column carry their subtree on their own card, so the parent preview
+	// keeps them as plain hint rows — or hides them entirely when the board
+	// hides moved rows. The full sourceChildren stay untouched for writes,
+	// progress, and filters.
+	$: movedRowColumns = new Map(task.detachedSubtaskRows);
+	$: parentTask = task.parentTask;
+	$: cardPreview = withoutDetachedSubtreeNodes(
+		task.previewSourceChildren,
+		new Set(movedRowColumns.keys()),
+		!showMovedSubtaskRows,
+	);
+	$: movedRowLabels = (() => {
+		const labels = new Map<number, string>();
+		for (const [rowIndex, column] of movedRowColumns) {
+			labels.set(
+				rowIndex,
+				column === "done"
+					? doneColumnName ?? "Done"
+					: $columnTagTableStore[column as keyof ColumnTagTable] ?? column,
+			);
+		}
+		return labels;
+	})();
+	$: canFold = !readonly && cardPreview.length > 0;
 
 	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
 	let hideCompleted = false;
@@ -546,9 +573,15 @@
 	onDestroy(() => fadeTimers.forEach(clearTimeout));
 
 	$: renderedChildren = hidingCompleted
-		? filterCompletedSourceNodes(task.previewSourceChildren,
+		? filterCompletedSourceNodes(cardPreview,
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
-		: task.previewSourceChildren;
+		: cardPreview;
+
+	/** Opens the card the subtask moved away from (SPEC 0068). */
+	function openParentTask(e: MouseEvent | KeyboardEvent) {
+		const parent = task.parentTask;
+		if (!readonly && parent) taskActions?.viewFile(parent.id, e);
+	}
 </script>
 
 {#snippet cardActions()}
@@ -603,6 +636,19 @@
 		}}
 >
 	<!-- Task row -->
+	{#if parentTask}
+		<!-- SPEC 0068: a detached subtask card points back to its parent card. -->
+		<button
+			type="button"
+			class="parent-hint"
+			disabled={readonly}
+			title={parentTask.content}
+			on:click|stopPropagation={openParentTask}
+		>
+			<span class="parent-hint-glyph" aria-hidden="true">↳</span>
+			<span class="parent-hint-name">{parentTask.content}</span>
+		</button>
+	{/if}
 	<TaskLineRow variant="card" hasActions={!readonly}
 		dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -761,6 +807,7 @@
 				{task}
 				{taskActions}
 				nodes={renderedChildren}
+				movedRowLabels={movedRowLabels}
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}
@@ -1397,6 +1444,50 @@
 		&:focus-visible {
 			outline: 2px solid var(--background-modifier-border-focus);
 			outline-offset: 1px;
+		}
+	}
+
+	/* SPEC 0068: the detached card's hint back to its parent card. */
+	.parent-hint {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
+		min-width: 0;
+		margin: 0 0 2px;
+		padding: 1px 4px;
+		border: 0;
+		border-radius: var(--radius-s);
+		background: transparent;
+		color: var(--text-muted);
+		font-size: var(--font-ui-smaller);
+		text-align: left;
+		cursor: pointer;
+
+		&:disabled {
+			cursor: default;
+		}
+
+		&:not(:disabled):hover {
+			background: var(--background-modifier-hover);
+			color: var(--text-normal);
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--background-modifier-border-focus);
+			outline-offset: 1px;
+		}
+
+		.parent-hint-glyph {
+			flex: none;
+			color: var(--interactive-accent);
+			font-weight: 600;
+		}
+
+		.parent-hint-name {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 	}
 </style>

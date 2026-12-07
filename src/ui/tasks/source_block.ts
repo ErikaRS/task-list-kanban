@@ -114,4 +114,29 @@ export function flattenSourceBlockNodes(nodes: SourceBlockNode[]): SourceBlockNo
 	]);
 }
 
+/**
+ * The source tree to preview inside a parent card whose subtasks can move
+ * to their own column (SPEC 0068). A row whose card now lives in another
+ * column carries its subtree on its own card, so the row is replaced by a
+ * copy without its subtree — or dropped entirely (with its subtree) when the
+ * board hides moved rows. As in `filterCompletedSourceNodes`, kept nodes are
+ * copies and row indexes are unchanged, so row actions still address the
+ * right rows and the parsed tree is never mutated.
+ */
+export function withoutDetachedSubtreeNodes(
+	nodes: SourceBlockNode[],
+	detachedRowIndexes: ReadonlySet<number>,
+	dropRows: boolean,
+): SourceBlockNode[] {
+	return nodes.flatMap((node) => {
+		if (detachedRowIndexes.has(node.rowIndex)) {
+			return dropRows ? [] : [{ ...node, sourceChildren: [] }];
+		}
+		return [{
+			...node,
+			sourceChildren: withoutDetachedSubtreeNodes(node.sourceChildren, detachedRowIndexes, dropRows),
+		}];
+	});
+}
+
 const sourceTaskLineRegex = /^(\s*)([-*+])\s\[([^[\]]*)\]\s(.+)/;

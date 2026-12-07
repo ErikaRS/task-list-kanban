@@ -53,6 +53,8 @@
 	export let accentColor: string | undefined = undefined;
 	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let treatNestedTasksAsSubtasks: boolean = false;
+	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	export let showMovedSubtaskRows: boolean = true;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
 	export let isManualOrder: boolean = false;
@@ -251,6 +253,7 @@
 						{consolidateTags}
 						{excludedTags}
 						{treatNestedTasksAsSubtasks}
+						{showMovedSubtaskRows}
 						displayColumn={column}
 						displaySecondaryId={cell.secondaryId}
 						isSelectionMode={isSelectMode}

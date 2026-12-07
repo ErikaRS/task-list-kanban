@@ -45,6 +45,7 @@ export function getMarkerSettings(settings: SettingValues) {
 		),
 		propertySchema: getSchemaImpl(settings.propertySchema ?? PropertySchemaOption.None),
 		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
+		movableSubtaskCards: settings.movableSubtaskCards ?? false,
 	};
 }
 
@@ -69,6 +70,7 @@ export async function updateMapsFromFile({
 	excludedTaskTags,
 	propertySchema,
 	treatNestedTasksAsSubtasks,
+	movableSubtaskCards,
 	isCurrent = () => true,
 }: {
 	fileHandle: TFile;
@@ -95,6 +97,7 @@ export async function updateMapsFromFile({
 	excludedTaskTags: Set<string>;
 	propertySchema: PropertySchema;
 	treatNestedTasksAsSubtasks?: boolean;
+	movableSubtaskCards?: boolean;
 	/** Reject obsolete asynchronous reads before touching the shared cache. */
 	isCurrent?: () => boolean;
 }) {
@@ -124,12 +127,49 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
+		// Movable subtask cards (SPEC 0068): a nested task with explicit
+		// placement info that points at a column other than its nearest
+		// owning card's column becomes a card there, with a link back to
+		// that card. Every other nested row stays inside its parent card,
+		// so a subtask is shown exactly once either way. Parents are always
+		// earlier rows, so `cardByRowIndex` is filled before a child runs.
+		const movableMode = movableSubtaskCards && (treatNestedTasksAsSubtasks ?? false);
+		const cardByRowIndex = new Map<number, Task>();
 		for (const node of nodesByRowIndex.values()) {
-			if (node.kind !== "task" || node.taskVisibility !== "visible"
-				|| (treatNestedTasksAsSubtasks && hasOwningTaskAncestor(node, parentByRowIndex))) continue;
+			if (node.kind !== "task" || node.taskVisibility !== "visible") continue;
+			let parentCard: Task | undefined = undefined;
+			if (movableMode) {
+				let ancestor = parentByRowIndex.get(node.rowIndex);
+				while (ancestor) {
+					if (ancestor.kind === "task" && ancestor.taskVisibility !== "ignored") {
+						const ancestorCard = cardByRowIndex.get(ancestor.rowIndex);
+						if (ancestorCard) {
+							parentCard = ancestorCard;
+							break;
+						}
+					}
+					ancestor = parentByRowIndex.get(ancestor.rowIndex);
+				}
+			}
+			// A possibly detached row previews without its subtree: it is
+			// either its own card (detached) or a row inside its parent
+			// (attached, discarded Task) — never a nested repeat.
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, node.sourceChildren, node.source, treatNestedTasksAsSubtasks ?? false);
+				node.rowIndex, parseContext, node.sourceChildren, node.source,
+				(movableMode && parentCard) ? false : (treatNestedTasksAsSubtasks ?? false));
+			const ownColumn = task.taggedColumn ?? task.column;
+			if (movableMode && parentCard && ownColumn && ownColumn !== "archived"
+				&& ownColumn !== effectiveCardColumn(parentCard)) {
+				parentCard.markDetachedSubtaskRow(node.rowIndex, ownColumn);
+				task.parentTask = parentCard;
+				cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
+				cardByRowIndex.set(node.rowIndex, task);
+				previousTaskIds.delete(task.id);
+				continue;
+			}
+			if ((treatNestedTasksAsSubtasks ?? false) && hasOwningTaskAncestor(node, parentByRowIndex)) continue;
 			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
+			cardByRowIndex.set(node.rowIndex, task);
 			previousTaskIds.delete(task.id);
 		}
 
@@ -153,6 +193,11 @@ export function countStatusMarkers(nodes: Iterable<SourceBlockNode>): Map<string
 		if (node.kind === "task") counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
 	}
 	return counts;
+}
+
+/** The column a card is shown in, including the implicit buckets. */
+function effectiveCardColumn(task: Task): string {
+	return task.done ? "done" : task.column ?? "uncategorised";
 }
 
 function cacheParsedTask({

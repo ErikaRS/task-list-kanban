@@ -10,6 +10,8 @@
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
 	export let nodes: SourceBlockNode[] = [];
+	/** SPEC 0068: for subtask rows moved to their own column, rowIndex → column label. */
+	export let movedRowLabels: ReadonlyMap<number, string> = new Map();
 	export let isSelectionMode = false;
 	export let depth = 0;
 	/** Rows just closed under Hide completed, fading before they leave (SPEC 0059). */
@@ -22,6 +24,7 @@
 		{task}
 		{taskActions}
 		{node}
+		movedLabel={movedRowLabels.get(node.rowIndex)}
 		{isSelectionMode}
 		{depth}
 		fadingOut={fadingRowIndexes.has(node.rowIndex)}

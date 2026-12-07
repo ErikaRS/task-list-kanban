@@ -186,6 +186,17 @@ only: row actions, writes, and filters still use `sourceChildren`. The archive
 column previews the same children. A generated outer list wrapper is unwrapped
 because the row supplies its own marker; inner Markdown retains its formatting.
 
+With **Allow subtasks to move to their own column** on (SPEC 0068), the parser
+lets nested tasks with explicit placement info for a column other than their
+nearest owning card's column through as cards with a `parentTask` link; the
+card the subtask left records it in `detachedSubtaskRows`. The parent card
+previews those rows via `withoutDetachedSubtreeNodes`, keeping them as hint
+rows pointing at their column, or dropping them with their subtree when
+`showMovedSubtaskRows` is off. A detached card previews without its subtree
+(`includeDescendantsInFilters` off). Writes never change: moving the parent
+still moves the subtask's lines, and the existing column move rewrites only
+the subtask's own placement tag, so dragging it back home reattaches it.
+
 ### Key Design Patterns
 
 - **Observer Pattern**: File system events trigger task store updates

@@ -1,0 +1,132 @@
+Status: IN_PROGRESS
+
+# SPEC 0068: Movable Subtask Cards (Jira-Style)
+
+## Feature Request Summary
+
+Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222) (second
+half: subtasks should be movable independently while **Treat nested tasks as
+subtasks** is on).
+
+With nested mode on, a board shows only the root task as a card, so there is
+nothing to drag into another column — moving "the card" moves the parent.
+A visual draft for this spec lives in
+`tmp_specs/issue222-subtask-cards-mockup.html` (untracked).
+
+Core idea, as in Jira: a subtask becomes its own card in another column when
+its own line carries explicit placement info for a column other than its
+nearest owning card's column. Otherwise it stays a row inside the parent card.
+Either way it is never shown twice. No new Markdown, no new frontmatter.
+
+## User Requirements
+
+1. With nested mode on and the new setting on, a nested task with its own
+   column placement tag becomes a movable card in that column. Its card shows
+   a parent hint (the parent card's text) at the top.
+2. A subtask without its own placement info — or with a tag for the parent's
+   column — stays inside the parent card, as before.
+3. The detached card exists exactly once. The parent card keeps its subtask in
+   the progress count and, with **Show moved subtask rows in parent cards**
+   (default on), renders its row as a plain hint row pointing at the column;
+   with the setting off, the parent hides the row and its subtree.
+4. Detachment resolves against the nearest owning *card*; rows in between
+   (attached subtasks with no card) don't block it.
+5. Writes still act on the complete Markdown item: moving the parent moves the
+   subtask's lines with it, and the subtask keeps its own column tag. The
+   existing column move (Drag to another card) only rewrites the subtask's
+   placement tag — dragging the detached card back to the parent's column
+   reattaches it. Progress, row actions, and filters keep using the full
+   `sourceChildren`.
+6. Without the new setting, or with nested mode off, behavior is unchanged.
+
+## High-Level Design
+
+- **Parse** (`updateMapsFromFile` in `tasks.ts`): when
+  `movableSubtaskCards` + `treatNestedTasksAsSubtasks` are on, each visible
+  nested task is parsed as a `Task`. If its `taggedColumn ?? column` differs
+  from the nearest owning card's effective column (`done` / `column` /
+  `uncategorised`), it is cached as a card with `parentTask` set and
+  `includeDescendantsInFilters` off (spec-0061-style preview: its own notes
+  show, its nested tasks never repeat), and the owning card records the row in
+  `detachedSubtaskRows` (rowIndex → column id). Parents are always earlier
+  rows, so a single pass fills the card map. Archived nested rows are not
+  detached (SPEC 0050).
+- **Display** (`task.svelte`): the parent's preview filters
+  `previewSourceChildren` through `withoutDetachedSubtreeNodes`
+  (`source_block.ts`), keeping detached rows as copy rows without their
+  subtree, or dropping them when `showMovedSubtaskRows` is off. Every kept row
+  gets a `→ <column>` hint chip. A detached card renders a parent hint at the
+  top (click opens the parent's card via `viewFile`; disabled read-only).
+- **Placement**: detached cards are ordinary tasks; the matrix places them by
+  their own tags. No matrix changes.
+- **Settings**: `movableSubtaskCards` (parse-affecting; in
+  `PARSE_SETTING_KEYS`, so it changes what a board parses), `showMovedSubtaskRows`
+  (display-only; flows through `boardDisplayProps`).
+
+**Embedded board impact (SPEC 0057):** embeds render the same components and
+spread `boardDisplayProps(settings)`, so they show the same cards, hints, and
+parent links; interactions (opening the parent, dragging) stay off because
+`taskActions` is undefined.
+
+## Detailed Behavior
+
+```markdown
+- [ ] Plan launch #todo
+  - [ ] Book venue #planning      → own card in "Planning"
+  - [ ] Make schedule             → row inside the parent card
+  - notes from kickoff            → row inside the parent card
+```
+
+- "Book venue" card: in Planning, parent hint "↳ Plan launch" on top, shows
+  its nested notes, never its nested tasks.
+- "Plan launch" card: progress 0/2; hint row "Book venue → Planning"; rows
+  "Make schedule" and "notes from kickoff" unchanged.
+- Dragging "Book venue" to Todo reattaches it: tag rewritten, hint row becomes
+  a normal subtask row.
+- Done parent (no column) + child tagged for an active column: child detaches,
+  hint resolves against `done`. Archived rows never detach.
+
+## Implementation Plan
+
+### Phase 1: Detached cards are parsed and shown
+**Goal:** A nested task with its own column tag is a card in that column, with
+parent link and hint rows; without the setting nothing changes.
+
+1. ✅ `Task.markDetachedSubtaskRow` / `detachedSubtaskRows` / `parentTask`.
+2. ✅ Parser pass in `updateMapsFromFile` with nearest-card resolution.
+3. ✅ `withoutDetachedSubtreeNodes` + parent card preview in `task.svelte`.
+4. ✅ Tests: detach / attach / reattach / nearest-card / settings-off
+   (`tasks.tests.ts`, movable subtask cards).
+5. ✅ `npm run build`, `npm test` (1313 passing), `npm run lint`.
+
+**Deliverable:** Boards and embeds render detached cards read-correctly.
+
+### Phase 2: Moves and reattachment
+**Goal:** Dragging works and homecoming reattaches without new write code.
+
+1. ✅ Verify moves ride `moveTasksToColumn` (placement-tag rewrite only).
+2. ✅ Reattach test: same-column tag parses without a card.
+3. ✅ Parent hint click calls `taskActions.viewFile(parentTask.id)`; disabled
+   without actions.
+
+**Deliverable:** Subtasks can be moved and pulled back from the board UI.
+
+### Phase 3: Settings, docs, spec index
+**Goal:** The two settings are reachable everywhere and documented.
+
+1. ✅ Settings UI toggles with override chips.
+2. ✅ `movableSubtaskCards` in `PARSE_SETTING_KEYS`; `showMovedSubtaskRows` in
+   `boardDisplayProps`; prop chains for Table & List.
+3. ✅ README, README.architecture.md, this spec, spec index.
+**Deliverable:** Feature is configurable per board (frontmatter) and globally.
+
+### Manual acceptance checks
+
+- ✅ Nested mode on, movable on: subtask with own tag shows once, in its
+  column, with parent hint; parent shows the hint row (status: implemented;
+  verified via `tasks.tests.ts`).
+- ⬜ Manual: drag detached card to a third column; it moves and keeps its hint.
+- ⬜ Manual: drag it back to the parent's column; it reintegrates.
+- ⬜ Manual: `showMovedSubtaskRows` off hides the row in the parent card.
+- ⬜ Manual: an embedded board matches the board.
+- ⬜ Manual: moving the parent card moves the detached row's lines with it.

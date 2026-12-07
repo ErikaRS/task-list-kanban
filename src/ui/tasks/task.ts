@@ -689,6 +689,27 @@ export class Task {
 			|| isArchivedTaskString(rawLine, this.replaceArchiveTagWithStatus, this.archiveStatusMarkers));
 	}
 
+	/**
+	 * Subtask rows that moved to a column of their own and became cards
+	 * elsewhere (SPEC 0068): rowIndex → the column id their card lives in.
+	 * Set by the parser only in movable mode; display only — writes, row
+	 * lookup, progress, and filters keep using the full `sourceChildren`.
+	 */
+	private readonly _detachedSubtaskRows = new Map<number, string>();
+	markDetachedSubtaskRow(rowIndex: number, column: string): void {
+		this._detachedSubtaskRows.set(rowIndex, column);
+	}
+	get detachedSubtaskRows(): ReadonlyMap<number, string> {
+		return this._detachedSubtaskRows;
+	}
+
+	/**
+	 * The nearest ancestor card this subtask moved away from (SPEC 0068),
+	 * set by the parser on detached subtask cards. Display only: the parent
+	 * hint at the top of the card.
+	 */
+	parentTask: Task | undefined = undefined;
+
 	private findSourceBlockNode(rowIndex: number): SourceBlockNode | null {
 		return flattenSourceBlockNodes(this.sourceChildren).find((node) => node.rowIndex === rowIndex) ?? null;
 	}

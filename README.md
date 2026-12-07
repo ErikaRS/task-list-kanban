@@ -327,6 +327,17 @@ within its card the same way you move a card: with a mouse, drag its grip to the
 left of the checkbox; on a phone or tablet, press and hold the subtask, then drag.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
+Enable **Allow subtasks to move to their own column** to move subtasks out of
+their parent card: a nested task carrying its own column tag becomes a movable
+card in that column, with a hint at its top pointing back to the parent card.
+Dragging it back to the parent's column reattaches it. The parent keeps
+counting the moved subtask in its progress bar, and — with **Show moved
+subtask rows in parent cards** on — keeps a row pointing at the column the
+card lives in; with it off, the parent hides that row instead. The setting
+requires **Treat nested tasks as subtasks**; with that off, every nested task
+is a card of its own anyway. This display always shows a subtask exactly once,
+and embedded boards behave like the board.
+
 Any card with nested content has a fold chevron to hide or show all of its
 nested items, including cards with only sub-bullets or notes. Cards with a
 subtask progress bar also offer **Hide completed subtasks** when there are

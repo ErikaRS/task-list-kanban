@@ -26,6 +26,8 @@
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
+	/** SPEC 0068: set when this row's subtask card lives in another column. */
+	export let movedLabel: string | undefined = undefined;
 	export let isSelectionMode = false;
 	export let depth = 0;
 	/** Fades the row (and its nested rows) out before Hide completed drops it. */
@@ -445,6 +447,9 @@
 			></div>
 		{/if}
 		<svelte:fragment slot="actions">
+			{#if movedLabel}
+				<span class="moved-hint" title={`This subtask's card lives in ${movedLabel}. Drag it back to its parent's column to reattach it.`}>→ {movedLabel}</span>
+			{/if}
 			{#if !isSelectionMode && !editTarget && !readonly}
 				<button
 					type="button"
@@ -613,6 +618,16 @@
 		min-width: 20px;
 		text-align: center;
 		color: var(--text-muted);
+	}
+
+	/* SPEC 0068: moved subtask rows keep pointing at their column. */
+	.moved-hint {
+		flex: none;
+		margin-left: auto;
+		padding-left: 8px;
+		color: var(--text-faint);
+		font-size: var(--font-ui-smaller);
+		white-space: nowrap;
 	}
 
 	.is-ignored-task .source-row-preview {

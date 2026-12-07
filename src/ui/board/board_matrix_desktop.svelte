@@ -55,6 +55,8 @@
 	export let manualOrder: ManualOrderStore = {};
 	export let reorderEnabled = false;
 	export let treatNestedTasksAsSubtasks = false;
+	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	export let showMovedSubtaskRows = true;
 	export let taskCountLabel = "";
 	/** TTB/BTT: groups are visual columns and semantic columns are visual rows. */
 	export let isVerticalFlow = false;
@@ -114,6 +116,7 @@
 			{consolidateTags}
 			{excludedTags}
 			{treatNestedTasksAsSubtasks}
+			{showMovedSubtaskRows}
 			isVerticalFlow={projection.cellVerticalFlow}
 			{targetTaskFile}
 			{targetFileIsDefault}

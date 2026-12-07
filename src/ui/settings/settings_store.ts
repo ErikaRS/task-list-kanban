@@ -306,6 +306,8 @@ const settingsObject = z.object({
 	propertySchema: z.enum(PropertySchemaOption).catch(PropertySchemaOption.None).optional(),
 	propertyDisplay: z.enum(PropertyDisplayMode).catch(PropertyDisplayMode.None).optional(),
 	treatNestedTasksAsSubtasks: z.boolean().optional(),
+	movableSubtaskCards: z.boolean().optional(),
+	showMovedSubtaskRows: z.boolean().optional(),
 	columnOrderMode: z.enum(ColumnOrderMode).catch(ColumnOrderMode.FileOrder).optional(),
 	sortProperty: z.string().nullable().optional(),
 	sortDirection: z.enum(["asc", "desc"]).catch("asc").optional(),
@@ -374,6 +376,10 @@ export interface SettingValues {
 	propertySchema?: PropertySchemaOption;
 	propertyDisplay?: PropertyDisplayMode;
 	treatNestedTasksAsSubtasks?: boolean;
+	/** SPEC 0068: nested subtasks with their own column tag become movable cards. */
+	movableSubtaskCards?: boolean;
+	/** SPEC 0068: moved subtasks stay in the parent card as hint rows. */
+	showMovedSubtaskRows?: boolean;
 	columnOrderMode?: ColumnOrderMode;
 	sortProperty?: string | null;
 	sortDirection?: SortDirection;
@@ -424,6 +430,8 @@ export const defaultSettings: SettingValues = {
 	propertySchema: PropertySchemaOption.None,
 	propertyDisplay: PropertyDisplayMode.None,
 	treatNestedTasksAsSubtasks: false,
+	movableSubtaskCards: false,
+	showMovedSubtaskRows: true,
 	columnOrderMode: ColumnOrderMode.FileOrder,
 	sortProperty: null,
 	sortDirection: "asc",

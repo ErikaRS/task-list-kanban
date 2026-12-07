@@ -62,6 +62,8 @@
 	export let manualOrder: ManualOrderStore = {};
 	export let reorderEnabled = false;
 	export let treatNestedTasksAsSubtasks = false;
+	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	export let showMovedSubtaskRows = true;
 	export let taskCountLabel = "";
 	export let isVerticalFlow = false;
 	/** Platform mobile uses the floating add action; desktop List uses the inline composer (SPEC 0055). */
@@ -171,6 +173,7 @@
 							{consolidateTags}
 							{excludedTags}
 							{treatNestedTasksAsSubtasks}
+							{showMovedSubtaskRows}
 							isVerticalFlow={false}
 							{targetTaskFile}
 							{targetFileIsDefault}
@@ -250,6 +253,7 @@
 								{consolidateTags}
 								{excludedTags}
 								{treatNestedTasksAsSubtasks}
+								{showMovedSubtaskRows}
 								isVerticalFlow={false}
 								{targetTaskFile}
 								{targetFileIsDefault}
