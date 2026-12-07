@@ -118,7 +118,29 @@ parent link and hint rows; without the setting nothing changes.
 
 **Deliverable:** Subtasks can be moved and pulled back from the board UI.
 
-### Phase 3: Settings, docs, spec index
+### Phase 3: Two detached subtasks of one parent render as one card
+**Goal:** In a column that holds two or more detached subtasks of the same
+parent, they render as a single Jira-style card.
+
+1. ✅ `deriveBoardCellItems` (`board/subtask_group.ts`): a presentation rule
+   that collapses the cell's detached subtasks per parent into one item (two
+   or more) while keeping the cell's order; rows carry the parent-card
+   preview, stripped of each row's subtree.
+2. ✅ `SubtaskGroupCard.svelte`: parent hint over the parent's rows rendered
+   through `TaskSourceRows`, so status, row editing, reorder, delete, and
+   onto-column drags keep working; read-only without `taskActions`.
+3. ✅ Tests: two rows collapse, order and singletons, different parents stay
+   separate (`board/tests/subtask_group.tests.ts`).
+4. ✅ `npm run build`, `npm test`, `npm run lint`.
+
+**Deliverable:** Same-parent subtasks in one column share one card;
+singletons keep the full card features.
+
+**Embedded board impact (SPEC 0057):** the grouping is part of the shared
+cell rendering, so embedded boards collapse identically and show the group
+read-only.
+
+### Phase 4: Settings, docs, spec index
 **Goal:** The two settings are reachable everywhere and documented.
 
 1. ✅ Settings UI toggles with override chips.

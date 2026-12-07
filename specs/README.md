@@ -8,7 +8,7 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
-- [0068 — Movable Subtask Cards (Jira-Style)](SPEC_0068__IN_PROGRESS__MOVABLE_SUBTASK_CARDS.md) — In progress; subtasks with their own column tag become movable cards with a parent hint, unique display in the parent and the detached card. Parser, preview, settings, and docs are in; drag/reattach and manual checks remain. Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
+- [0068 — Movable Subtask Cards (Jira-Style)](SPEC_0068__IN_PROGRESS__MOVABLE_SUBTASK_CARDS.md) — In progress; subtasks with their own column tag become movable cards with a parent hint, unique display in the parent and the detached card, drag to and from columns, and same-parent subtasks collapse into one card per column. Parser, preview, drag, grouping, settings, and docs are in; manual checks remain. Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
 
 ## Completed and historical specs
 

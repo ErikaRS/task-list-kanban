@@ -336,7 +336,10 @@ subtask rows in parent cards** on — keeps a row pointing at the column the
 card lives in; with it off, the parent hides that row instead. The setting
 requires **Treat nested tasks as subtasks**; with that off, every nested task
 is a card of its own anyway. This display always shows a subtask exactly once,
-and embedded boards behave like the board.
+and embedded boards behave like the board. When a column holds two or more
+detached subtasks of the same parent card, they render together as a single
+card (a parent hint over that parent's rows); a lone detached subtask keeps
+the full card features.
 
 Any card with nested content has a fold chevron to hide or show all of its
 nested items, including cards with only sub-bullets or notes. Cards with a
