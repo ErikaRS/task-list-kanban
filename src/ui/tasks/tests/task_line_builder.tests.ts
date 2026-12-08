@@ -7,7 +7,7 @@ describe("buildNewTaskLine", () => {
 		expect(buildNewTaskLine({
 			content: "Title  \nnote  \nnext\n\n- [ ] Child\n  detail\n\n```md\n- [ ] example\n```",
 			column: "doing" as never, columnDefinitions: [], getPlacementTagsForColumn: () => ["doing"],
-			propertySchemaOption: PropertySchemaOption.TasksPlugin, dateProperties: { due: "2026-11-24" },
+			propertySchemaOption: PropertySchemaOption.TasksPlugin, propertyValues: { due: "2026-11-24" },
 		})).toBe("- [ ] Title #doing 📅 2026-11-24  \n  note  \n  next\n\n  - [ ] Child\n    detail\n\n  ```md\n  - [ ] example\n  ```");
 	});
 	it("creates an uncategorized task without placement tags", () => {
@@ -56,9 +56,23 @@ describe("buildNewTaskLine", () => {
 				getPlacementTagsForColumn: () => [],
 				propertySchemaOption: PropertySchemaOption.Dataview,
 				groupProperty: { key: "scheduled", value: "2026-09-30" },
-				dateProperties: { scheduled: "2026-10-02", due: "2026-10-05" },
+				propertyValues: { scheduled: "2026-10-02", due: "2026-10-05" },
 			}),
 		).toBe("- [ ] Plan trip [scheduled:: 2026-10-02] [due:: 2026-10-05]");
+	});
+
+	it("lets a priority picked in the new-task form override the lane's priority", () => {
+		expect(
+			buildNewTaskLine({
+				content: "Fix bug",
+				column: "uncategorised",
+				columnDefinitions: [],
+				getPlacementTagsForColumn: () => [],
+				propertySchemaOption: PropertySchemaOption.TasksPlugin,
+				groupProperty: { key: "priority", value: 4 },
+				propertyValues: { priority: "lowest" },
+			}),
+		).toBe("- [ ] Fix bug ⏬");
 	});
 
 	it("writes a priority lane's value", () => {

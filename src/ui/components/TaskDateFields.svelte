@@ -1,17 +1,14 @@
 <script lang="ts">
 	import {
-		EDITABLE_DATE_PROPERTY_KEYS,
-		formatLocalDate,
-		getPropertyByKey,
+		getChangedPropertyEdits,
+		getEditablePropertyValues,
 		getPropertyWriteAdapter,
 		PropertySchemaOption,
-		type EditableDatePropertyKey,
+		type EditablePropertyKey,
 	} from "../../parsing/properties";
 	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
-	import DateInputFields from "./DateInputFields.svelte";
-
-	type EditableDateKey = EditableDatePropertyKey;
+	import PropertyInputFields, { emptyPropertyFieldValues, type PropertyFieldValues } from "./PropertyInputFields.svelte";
 
 	export let task: Task;
 	export let taskActions: TaskActions;
@@ -23,25 +20,18 @@
 	export let onEditingDatesChange: (editing: boolean) => void = () => {};
 
 	let isDateEditing = false;
-	let draftDateValues: Record<EditableDateKey, string> = { due: "", scheduled: "", start: "" };
+	let draftValues: PropertyFieldValues = { ...emptyPropertyFieldValues };
 	let wasShowingDateInputs = false;
 
 	$: dateEditingEnabled = getPropertyWriteAdapter(propertySchemaOption) !== null;
-	$: dateValues = Object.fromEntries(
-		EDITABLE_DATE_PROPERTY_KEYS.map((key) => [key, getDateValue(key)]),
-	) as Record<EditableDateKey, string>;
+	$: currentValues = getEditablePropertyValues(propertySchemaOption, task.properties);
 	$: showDateInputs = dateEditingEnabled && (isTaskEditing || isDateEditing);
 	$: onEditingDatesChange(showDateInputs);
 	$: {
 		if (showDateInputs && !wasShowingDateInputs) {
-			draftDateValues = { ...dateValues };
+			draftValues = { ...currentValues };
 		}
 		wasShowingDateInputs = showDateInputs;
-	}
-
-	function getDateValue(key: EditableDateKey): string {
-		const property = getPropertyByKey(task.properties, key);
-		return property?.value instanceof Date ? formatLocalDate(property.value) : "";
 	}
 
 	// The card's Edit task dates button calls this. Draft initialization
@@ -60,20 +50,18 @@
 		isDateEditing = true;
 	}
 
-	function handleDraftDateChange(key: EditableDateKey, value: string) {
-		draftDateValues = {
-			...draftDateValues,
+	function handleDraftChange(key: EditablePropertyKey, value: string) {
+		draftValues = {
+			...draftValues,
 			[key]: value,
 		};
 	}
 
-	async function saveDraftDates() {
-		const edits = EDITABLE_DATE_PROPERTY_KEYS
-			.map((key) => ({ key, value: draftDateValues[key] ?? "" }))
-			.filter(({ key, value }) => value !== dateValues[key]);
+	async function saveDraftValues() {
+		const edits = getChangedPropertyEdits(currentValues, draftValues);
 		isDateEditing = false;
 		if (edits.length > 0) {
-			await taskActions.applyDateEdits(task.id, edits);
+			await taskActions.applyPropertyEdits(task.id, edits);
 		}
 	}
 </script>
@@ -87,11 +75,12 @@
 		on:mousedown|capture={pinDateEditing}
 		on:focusin={pinDateEditing}
 	>
-		<DateInputFields
-			values={draftDateValues}
-			onDateChange={handleDraftDateChange}
+		<PropertyInputFields
+			values={draftValues}
+			onChange={handleDraftChange}
 			showDoneButton={true}
-			onDone={saveDraftDates}
+			onDone={saveDraftValues}
+			showPriority={false}
 		/>
 	</div>
 {/if}

@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { PropertySchemaOption } from "../property_schema";
-import { formatLocalDate, getPropertyWriteAdapter, getWritablePropertyTarget, updateCompletionDateForTransition } from "../write";
+import { DataviewSchema } from "../dataview_schema";
+import { TasksPluginSchema } from "../tasks_schema";
+import {
+	applyPropertyEdits,
+	formatLocalDate,
+	getChangedPropertyEdits,
+	getEditablePropertyValues,
+	getPropertyWriteAdapter,
+	getWritablePropertyTarget,
+	updateCompletionDateForTransition,
+} from "../write";
 
 const tasksAdapter = getPropertyWriteAdapter(PropertySchemaOption.TasksPlugin)!;
 const dataviewAdapter = getPropertyWriteAdapter(PropertySchemaOption.Dataview)!;
@@ -19,6 +29,29 @@ describe("completion date transitions", () => {
 	it("leaves metadata untouched when no schema is selected", () => {
 		expect(updateCompletionDateForTransition("- [ ] Task ✅ 2026-06-01", PropertySchemaOption.None, true, false))
 			.toBe("- [ ] Task ✅ 2026-06-01");
+	});
+});
+
+describe("editor property values (#244)", () => {
+	const editorValues = (schema: PropertySchemaOption, line: string) =>
+		getEditablePropertyValues(schema, (schema === PropertySchemaOption.TasksPlugin ? new TasksPluginSchema() : new DataviewSchema()).parseProperties(line));
+
+	it.each([
+		["a Tasks emoji as its named level", PropertySchemaOption.TasksPlugin, "- [ ] Fix 🔼", "medium"],
+		["a Dataview level case-insensitively", PropertySchemaOption.Dataview, "- [ ] Fix [priority:: High]", "high"],
+		["an unlisted Dataview value as written", PropertySchemaOption.Dataview, "- [ ] Fix [priority:: 2]", "2"],
+		["no priority as empty", PropertySchemaOption.Dataview, "- [ ] Fix", ""],
+	] as const)("reads %s", (_name, schema, line, priority) => {
+		expect(editorValues(schema, line).priority).toBe(priority);
+	});
+
+	it("edits only the fields that changed, so an untouched unlisted priority is kept", () => {
+		const current = editorValues(PropertySchemaOption.Dataview, "- [ ] Fix [priority:: 2] [due:: 2026-06-01]");
+		expect(getChangedPropertyEdits(current, { ...current, due: "2026-06-15" })).toEqual([{ key: "due", value: "2026-06-15" }]);
+	});
+
+	it("removes the priority when None is picked", () => {
+		expect(applyPropertyEdits(tasksAdapter, "- [ ] Fix ⏫ #today", [{ key: "priority", value: "" }])).toBe("- [ ] Fix #today");
 	});
 });
 

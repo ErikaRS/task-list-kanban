@@ -252,13 +252,18 @@ The **Show properties** setting controls whether parsed metadata appears on task
 - **Pretty**: show formatted property values, with Tasks plugin dates and priorities using familiar labels and icons.
 - **Debug (JSON)**: show the raw parsed data for troubleshooting schemas and unusual task lines.
 
-When the schema is **Tasks Plugin** or **Dataview**, task cards show a calendar button labelled **Edit task dates**. Use it to set or clear due, scheduled, and start dates directly from the board. Table cards keep it in an action row below the task text, and show a date row only when the task has dates. In the List layout it sits on the task line with the card's other controls. New tasks created from the board can include the same dates.
+When the schema is **Tasks Plugin** or **Dataview**, task cards show two buttons for task metadata, so you don't need the Tasks plugin's autosuggest to add it:
 
-Date writes use the selected integration's native format:
+- **Edit task dates** (calendar) sets or clears due, scheduled, and start dates. The same date fields appear below the text while you edit a card.
+- **Set priority** (flag) opens a menu of None, Highest, High, Medium, Low, and Lowest, with the current priority checked. On **Tasks Plugin** boards each level shows the emoji it writes, such as ⏫ High. **None** removes the priority.
+
+Table cards keep these buttons in an action row below the task text, and show a date row only when the task has dates. In the List layout they sit on the task line with the card's other controls. The mobile editor and the new-task form have date fields and a **Priority** dropdown with the same choices. A Dataview priority outside those levels, such as `[priority:: 2]`, appears as its own option and is kept unless you pick another. In the new-task form, a picked priority overrides one the task would get from its column or swimlane; **None** leaves that one in place.
+
+Date and priority writes use the selected integration's native format, replacing an existing value in place:
 
 ```markdown
-- [ ] Send invoice 📅 2026-06-15 ⏳ 2026-06-16 🛫 2026-06-17
-- [ ] Send invoice [due:: 2026-06-15] [scheduled:: 2026-06-16] [start:: 2026-06-17]
+- [ ] Send invoice 📅 2026-06-15 ⏳ 2026-06-16 🛫 2026-06-17 ⏫
+- [ ] Send invoice [due:: 2026-06-15] [scheduled:: 2026-06-16] [start:: 2026-06-17] [priority:: high]
 ```
 
 Completing a task, moving it to Done, or archiving an open task from the board
@@ -651,7 +656,7 @@ but don't stop it from rendering.
 ## Screenshot Refresh Candidates
 
 The current README still uses older screenshots. Useful new or replacement screenshots would be:
-- the main board screenshot, showing current card footers, properties, and the **Edit task dates** calendar button
+- the main board screenshot, showing current card footers, properties, and the **Edit task dates** and **Set priority** buttons
 - the board dashboard and rail, showing board counts, updated/opened metadata, and **Other boards**
 - the saved views controls, showing combined filter/sort/group/flow/width saved views
 - plugin settings, showing board defaults, default view, global saved views, and board rail dock

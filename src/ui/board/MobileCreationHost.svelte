@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { saveMobileCreation, type MobileCreationStore } from "./mobile_creation";
 	import MobileEditorSheet from "../components/MobileEditorSheet.svelte";
-	import { getPropertyWriteAdapter } from "../../parsing/properties";
-	import type { DateFieldValues } from "../components/DateInputFields.svelte";
+	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
+	import { emptyPropertyFieldValues, type PropertyFieldValues } from "../components/PropertyInputFields.svelte";
 	export let session: MobileCreationStore;
 	let content = "";
-	let dates: DateFieldValues = { due: "", scheduled: "", start: "" };
+	let dates: PropertyFieldValues = { ...emptyPropertyFieldValues };
 	let previousId: symbol | undefined;
 	$: if ($session?.id !== previousId) {
 		previousId = $session?.id;
 		content = "";
-		dates = { due: "", scheduled: "", start: "" };
+		dates = { ...emptyPropertyFieldValues };
 	}
 	async function save() {
 		const current = $session;
@@ -34,6 +34,7 @@
 			bind:content
 			bind:dates
 			showDates={getPropertyWriteAdapter($session.propertySchemaOption) !== null}
+			showPriorityIcons={$session.propertySchemaOption === PropertySchemaOption.TasksPlugin}
 			canSubmit={!!$session.file && !!content.trim()}
 			onSave={save}
 			onClose={() => session.set(null)}
