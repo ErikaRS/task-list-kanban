@@ -106,4 +106,4 @@ the banner, and it persists in the board file.
 
 **Deliverable:** Working board intent banner
 
-**Implemented by:**
+**Implemented by:** [#251](https://github.com/ErikaRS/task-list-kanban/pull/251)
