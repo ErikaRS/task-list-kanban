@@ -56,6 +56,21 @@ describe("editor property values (#244)", () => {
 		expect(getChangedPropertyEdits(current, { ...current, due: "2026-06-15" })).toEqual([{ key: "due", value: "2026-06-15" }]);
 	});
 
+	// A line can carry both formats; an edit in one must never touch the other.
+	describe("with both formats on one line", () => {
+		const mixed = "- [ ] Fix ⏫ 📅 2026-06-01 [priority:: low] [due:: 2026-07-01] ^abc";
+		it.each([
+			["Tasks", tasksAdapter, { key: "priority", value: "highest" }, "- [ ] Fix 🔺 📅 2026-06-01 [priority:: low] [due:: 2026-07-01] ^abc"],
+			["Tasks", tasksAdapter, { key: "priority", value: "" }, "- [ ] Fix 📅 2026-06-01 [priority:: low] [due:: 2026-07-01] ^abc"],
+			["Tasks", tasksAdapter, { key: "due", value: "" }, "- [ ] Fix ⏫ [priority:: low] [due:: 2026-07-01] ^abc"],
+			["Dataview", dataviewAdapter, { key: "priority", value: "highest" }, "- [ ] Fix ⏫ 📅 2026-06-01 [priority:: highest] [due:: 2026-07-01] ^abc"],
+			["Dataview", dataviewAdapter, { key: "priority", value: "" }, "- [ ] Fix ⏫ 📅 2026-06-01 [due:: 2026-07-01] ^abc"],
+			["Dataview", dataviewAdapter, { key: "due", value: "" }, "- [ ] Fix ⏫ 📅 2026-06-01 [priority:: low] ^abc"],
+		] as const)("a %s edit leaves the other format alone (%#)", (_name, adapter, edit, expected) => {
+			expect(applyPropertyEdits(adapter, mixed, [edit])).toBe(expected);
+		});
+	});
+
 	it("removes the priority when None is picked", () => {
 		expect(applyPropertyEdits(tasksAdapter, "- [ ] Fix ⏫ #today", [{ key: "priority", value: "" }])).toBe("- [ ] Fix #today");
 	});
