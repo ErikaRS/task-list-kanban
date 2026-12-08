@@ -88,20 +88,27 @@ it("puts date, subtask, and file actions on the task line and opens the date edi
 	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 
-// #225: Table cards put the same date and subtask actions on their own row,
-// and show the date row only when the task has dates or the editor is open.
-it("gives Table cards an action row and hides the empty date row", async () => {
-	const { host } = mount(false);
+// #225: Table cards put the subtask action on its own row.
+// #244: the date and priority buttons moved to the start of their own rows,
+// which stay visible when empty so the buttons have somewhere to live.
+it("puts Table cards' date and priority buttons in their rows", async () => {
+	const { host } = mount(false, "- [ ] Call the bank 🔼");
 	expect(host.querySelector(".task-footer .go-to-file-button")).not.toBeNull();
 	expect(host.querySelector(".task-line-row .card-action")).toBeNull();
-	const row = host.querySelector(".card-action-row")!;
-	expect(row.querySelector('[aria-label="Add subtask"]')).not.toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(true);
+	const actionRow = host.querySelector(".card-action-row")!;
+	expect(actionRow.querySelector('[aria-label="Add subtask"]')).not.toBeNull();
+	expect(actionRow.querySelector('[aria-label="Edit task dates"]')).toBeNull();
 
-	row.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
+	const priorityRow = host.querySelector(".task-priority-row")!;
+	expect(priorityRow.querySelector('[aria-label="Set priority"]')).not.toBeNull();
+	expect(priorityRow.querySelector(".task-property")).not.toBeNull();
+	expect(host.querySelectorAll(".task-property-icon[aria-label='Priority']")).toHaveLength(1);
+
+	const dateRow = host.querySelector(".task-date-properties")!;
+	expect(dateRow.classList.contains("is-empty")).toBe(false);
+	dateRow.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
 	await tick();
 	expect(host.querySelector(".task-date-fields")).not.toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 
 // #244: the flag button's menu checks the current priority and writes the
