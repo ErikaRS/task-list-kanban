@@ -45,6 +45,12 @@ describe("editor property values (#244)", () => {
 		expect(editorValues(schema, line).priority).toBe(priority);
 	});
 
+	// Dates parse at UTC midnight; this fails when run west of UTC if the
+	// editor formats them in local time.
+	it("reads dates as written", () => {
+		expect(editorValues(PropertySchemaOption.TasksPlugin, "- [ ] Fix 📅 2026-06-01").due).toBe("2026-06-01");
+	});
+
 	it("edits only the fields that changed, so an untouched unlisted priority is kept", () => {
 		const current = editorValues(PropertySchemaOption.Dataview, "- [ ] Fix [priority:: 2] [due:: 2026-06-01]");
 		expect(getChangedPropertyEdits(current, { ...current, due: "2026-06-15" })).toEqual([{ key: "due", value: "2026-06-15" }]);

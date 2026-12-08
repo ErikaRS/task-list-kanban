@@ -45,9 +45,11 @@ export function getEditablePropertyValues(
 	schema: PropertySchemaOption,
 	properties: TaskPropertyMap,
 ): EditablePropertyValues {
+	// Date-only values are parsed at UTC midnight (parseDateOnly), so read the
+	// UTC day. Local formatting showed the previous day west of UTC.
 	const date = (key: EditableDatePropertyKey) => {
 		const value = getPropertyByKey(properties, key)?.value;
-		return value instanceof Date ? formatLocalDate(value) : "";
+		return value instanceof Date ? value.toISOString().slice(0, 10) : "";
 	};
 	return {
 		due: date("due"),
