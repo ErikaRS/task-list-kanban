@@ -1,7 +1,7 @@
 import type { Writable } from "svelte/store";
 import type { NewTaskTarget, TaskActions } from "../tasks/actions";
 import type { GroupProperty, NewTaskColumn } from "../tasks/task_line_builder";
-import type { PropertySchemaOption } from "../../parsing/properties";
+import type { EditablePropertyValues, PropertySchemaOption } from "../../parsing/properties";
 export const MOBILE_CREATION = Symbol("mobile-task-creation");
 export interface MobileCreationSession {
 	readonly id: symbol;
@@ -31,9 +31,9 @@ export function captureMobileCreation(session: Omit<MobileCreationSession, "id">
 export async function saveMobileCreation(
 	session: MobileCreationSession,
 	content: string,
-	dates: Partial<Record<"due" | "scheduled" | "start", string>>,
+	values: Partial<EditablePropertyValues>,
 ): Promise<void> {
 	if (!session.file) throw new Error("Choose a destination file before creating the task.");
 	if (!content.trim()) throw new Error("Enter some task text before creating the task.");
-	await session.taskActions.createTask(session.file, content, session.column, session.additionalTags, dates, session.groupProperty, session.additionalText);
+	await session.taskActions.createTask(session.file, content, session.column, session.additionalTags, values, session.groupProperty, session.additionalText);
 }

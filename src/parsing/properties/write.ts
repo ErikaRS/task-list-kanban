@@ -1,6 +1,7 @@
 import { DataviewSchema } from "./dataview_schema";
-import { PropertySchemaOption, type PropertySchema, type TaskProperty } from "./property_schema";
-import { TasksPluginSchema, getTasksPriorityOption } from "./tasks_schema";
+import { getPropertyByKey } from "./normalization";
+import { PropertySchemaOption, type PropertySchema, type TaskProperty, type TaskPropertyMap } from "./property_schema";
+import { TasksPluginSchema, getTasksPriorityOption, getTasksPriorityValueFromWeight } from "./tasks_schema";
 
 export type WritableDatePropertyKey = "due" | "scheduled" | "start" | "completion";
 export type EditableDatePropertyKey = Exclude<WritableDatePropertyKey, "completion">;
@@ -21,6 +22,76 @@ const EDITABLE_DATE_PROPERTY_KEY_SET: Record<EditableDatePropertyKey, true> = {
 export const EDITABLE_DATE_PROPERTY_KEYS = Object.keys(
 	EDITABLE_DATE_PROPERTY_KEY_SET,
 ) as readonly EditableDatePropertyKey[];
+
+/** Properties the date/priority editor fields can set (issue #244). */
+export type EditablePropertyKey = EditableDatePropertyKey | "priority";
+
+/** Editor field values; an empty string means the property is absent. */
+export type EditablePropertyValues = Record<EditablePropertyKey, string>;
+
+/** A changed editor field; an empty value removes the property. */
+export interface PropertyEdit {
+	key: EditablePropertyKey;
+	value: string;
+}
+
+/**
+ * The editor values for a task's current properties. Priority is the named
+ * Tasks-plugin level (`high`, …). A Dataview priority outside those levels,
+ * such as `[priority:: 2]`, is returned as written so the editor can show it
+ * and leave it alone.
+ */
+export function getEditablePropertyValues(
+	schema: PropertySchemaOption,
+	properties: TaskPropertyMap,
+): EditablePropertyValues {
+	const date = (key: EditableDatePropertyKey) => {
+		const value = getPropertyByKey(properties, key)?.value;
+		return value instanceof Date ? formatLocalDate(value) : "";
+	};
+	return {
+		due: date("due"),
+		scheduled: date("scheduled"),
+		start: date("start"),
+		priority: getEditablePriorityValue(schema, getPropertyByKey(properties, "priority")?.value),
+	};
+}
+
+function getEditablePriorityValue(
+	schema: PropertySchemaOption,
+	value: TaskProperty["value"] | undefined,
+): string {
+	if (value === undefined || value === null || value instanceof Date) return "";
+	if (schema === PropertySchemaOption.TasksPlugin) {
+		return typeof value === "number" ? getTasksPriorityValueFromWeight(value) ?? "" : "";
+	}
+	const text = String(value).trim();
+	return getTasksPriorityOption(text.toLowerCase())?.value ?? text;
+}
+
+/** Applies editor field changes to a task's header line in the adapter's format. */
+export function applyPropertyEdits(
+	adapter: PropertyWriteAdapter,
+	rawLine: string,
+	edits: ReadonlyArray<PropertyEdit>,
+): string {
+	return edits.reduce((line, { key, value }) => {
+		if (key === "priority") {
+			return value ? adapter.upsertPriority(line, value) : adapter.removePriority(line);
+		}
+		return value ? adapter.upsertDate(line, key, value) : adapter.removeDate(line, key);
+	}, rawLine);
+}
+
+/** The fields whose values differ from the task's current ones. */
+export function getChangedPropertyEdits(
+	current: EditablePropertyValues,
+	draft: EditablePropertyValues,
+): PropertyEdit[] {
+	return (Object.keys(current) as EditablePropertyKey[])
+		.filter((key) => (draft[key] ?? "") !== current[key])
+		.map((key) => ({ key, value: draft[key] ?? "" }));
+}
 
 export type WritablePropertyTarget =
 	| { kind: "date"; key: EditableDatePropertyKey }

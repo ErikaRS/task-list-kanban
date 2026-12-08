@@ -19,11 +19,13 @@ import { createDuplicateLine } from "./duplicate";
 import { flattenSourceBlockNodes } from "./source_block";
 import { getTaskTagGroupValue } from "./task_grouping";
 import {
+	applyPropertyEdits,
 	formatLocalDate,
 	getPropertyWriteAdapter,
 	updateCompletionDateForTransition,
 	PropertySchemaOption,
-	type EditableDatePropertyKey,
+	type EditablePropertyValues,
+	type PropertyEdit,
 } from "../../parsing/properties";
 import { createSwimlanePropertyTransform } from "./swimlane_property";
 import { getStatusChoices, getStatusRole, type StatusChoiceSection, type StatusChoiceSettings } from "./status_choices";
@@ -103,16 +105,14 @@ export type TaskActions = {
 	/** SPEC 0063: the status every one of these cards has, or undefined if they differ. */
 	getSharedStatus: (ids: string[]) => string | undefined;
 	/**
-	 * Applies one or more date edits to one task in a single write. An empty
-	 * value clears that date. Separate writes per field would go through the
+	 * Applies one or more date or priority edits to one task in a single
+	 * write. An empty value clears that property. Separate writes per field
+	 * would go through the
 	 * task id, which is a hash of the row content and goes stale after the
 	 * first write.
 	 */
-	applyDateEdits: (
-		id: string,
-		edits: ReadonlyArray<{ key: EditableDatePropertyKey; value: string }>,
-	) => Promise<void>;
-	updateContent: (id: string, content: string, dateEdits?: ReadonlyArray<{ key: EditableDatePropertyKey; value: string }>, expectedSource?: MarkdownSource) => Promise<void>;
+	applyPropertyEdits: (id: string, edits: ReadonlyArray<PropertyEdit>) => Promise<void>;
+	updateContent: (id: string, content: string, propertyEdits?: ReadonlyArray<PropertyEdit>, expectedSource?: MarkdownSource) => Promise<void>;
 	updateSourceBlockRow: (id: string, rowIndex: number, content: string, expectedSource?: MarkdownSource) => Promise<void>;
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
@@ -175,7 +175,7 @@ export type TaskActions = {
 		content: string,
 		column: NewTaskColumn,
 		additionalTags?: string[],
-		dateProperties?: Partial<Record<EditableDatePropertyKey, string>>,
+		propertyValues?: Partial<EditablePropertyValues>,
 		groupProperty?: GroupProperty | null,
 		additionalText?: string[],
 	) => Promise<void>;
@@ -759,16 +759,16 @@ export function createTaskActions({
 			return getStatusChoices(settings, [...getKnownStatusMarkers?.() ?? [], ...tasks.map((task) => task.displayStatus)]);
 		},
 
-		async updateContent(id, content, dateEdits = [], expectedSource) {
+		async updateContent(id, content, propertyEdits = [], expectedSource) {
 			const entry = getTaskWithMetadata(id);
 			if (!entry) throw new Error("Task changed. Reopen the editor and try again.");
 			const source = expectedSource ? editableMarkdownSource(expectedSource) : await editableSource(entry.task, entry.metadata);
 			let replacement = content === markdownBody(source) ? source.raw : replaceMarkdownBody(source, content);
-			if (dateEdits.length) {
+			if (propertyEdits.length) {
 				const adapter = getPropertyWriteAdapter(getPropertySchemaOption());
 				const lines = sourceLines(replacement);
 				const trailing = lines[0]!.match(/[ \t]+$/)?.[0];
-				if (adapter) lines[0] = dateEdits.reduce((line, { key, value }) => value ? adapter.upsertDate(line, key, value) : adapter.removeDate(line, key), lines[0]!);
+				if (adapter) lines[0] = applyPropertyEdits(adapter, lines[0]!, propertyEdits);
 				if (trailing) lines[0] = lines[0]!.replace(/[ \t]*$/, trailing);
 				replacement = lines.join("\n");
 			}
@@ -893,16 +893,11 @@ export function createTaskActions({
 			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
 		},
 
-		async applyDateEdits(id, edits) {
+		async applyPropertyEdits(id, edits) {
 			if (edits.length === 0) return;
 			await editTaskSourceRows([id], (row) => {
 				const adapter = getPropertyWriteAdapter(getPropertySchemaOption());
-				if (!adapter) return row;
-				return edits.reduce(
-					(line, { key, value }) =>
-						value ? adapter.upsertDate(line, key, value) : adapter.removeDate(line, key),
-					row,
-				);
+				return adapter ? applyPropertyEdits(adapter, row, edits) : row;
 			});
 		},
 
@@ -1091,7 +1086,7 @@ export function createTaskActions({
 			});
 		},
 
-		async createTask(target, content, column, additionalTags = [], dateProperties = {}, groupProperty = null, additionalText = []) {
+		async createTask(target, content, column, additionalTags = [], propertyValues = {}, groupProperty = null, additionalText = []) {
 			const taskLine = buildNewTaskLine({
 				content,
 				column,
@@ -1099,7 +1094,7 @@ export function createTaskActions({
 				getPlacementTagsForColumn,
 				propertySchemaOption: getPropertySchemaOption(),
 				additionalTags,
-				dateProperties,
+				propertyValues,
 				groupProperty,
 				additionalText,
 			});

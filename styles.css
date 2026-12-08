@@ -2363,7 +2363,8 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	overflow-wrap: anywhere;
 }
 
-.tlk-mobile-editor-root .date-input-field input {
+.tlk-mobile-editor-root .property-input-field input,
+.tlk-mobile-editor-root .property-input-field select {
 	font-size: 16px;
 	min-height: 44px;
 }

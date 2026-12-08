@@ -19,7 +19,8 @@
 	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-	import { EDITABLE_DATE_PROPERTY_KEYS, getPropertyWriteAdapter } from "../../parsing/properties/write";
+	import { EDITABLE_DATE_PROPERTY_KEYS, getEditablePropertyValues, getPropertyWriteAdapter } from "../../parsing/properties/write";
+	import { getPriorityChoices, showPriorityMenu } from "./priority_menu";
 	import { toDisplayProperties, stripDisplayedPropertiesFromContent } from "../../parsing/properties/display";
 	import { renderTaskMarkdownSource } from "./task_markdown";
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
@@ -102,6 +103,15 @@
 	function addSubtask() {
 		folded = false;
 		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
+	}
+	// #244: the flag button sets the priority in the board's metadata format.
+	function openPriorityMenu(e: MouseEvent) {
+		if (!(e.currentTarget instanceof HTMLElement)) return;
+		const current = getEditablePropertyValues(propertySchemaOption, task.properties).priority;
+		const icons = propertySchemaOption === PropertySchemaOption.TasksPlugin;
+		showPriorityMenu(e.currentTarget, getPriorityChoices({ icons, current }), current, (value) => {
+			void taskActions?.applyPropertyEdits(task.id, [{ key: "priority", value }]);
+		});
 	}
 	$: displayStatusIsCustom = task.displayStatus !== " ";
 	$: advanceDestination = nextAdvanceDestination(displayColumn, workflowColumns);
@@ -561,6 +571,15 @@
 			on:click|stopPropagation={() => dateFields?.openEditor()}
 		>
 			<Icon name="lucide-calendar-plus" size={16} />
+		</button>
+		<button
+			type="button"
+			class="card-action set-priority-action"
+			aria-label="Set priority"
+			title="Set priority"
+			on:click|stopPropagation={openPriorityMenu}
+		>
+			<Icon name="lucide-flag" size={16} />
 		</button>
 	{/if}
 	{#if treatNestedTasksAsSubtasks}

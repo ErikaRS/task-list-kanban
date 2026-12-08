@@ -980,7 +980,7 @@ describe("task actions", () => {
 		});
 	});
 
-	describe("date property updates", () => {
+	describe("date and priority property updates", () => {
 		it("sets and clears Tasks-plugin date properties", async () => {
 			const { actions, taskId, contents } = setupActionsForLine(
 				"- [ ] Send invoice 📅 2026-06-01 ^abc123",
@@ -988,11 +988,11 @@ describe("task actions", () => {
 				new TasksPluginSchema(),
 			);
 
-			await actions.applyDateEdits(taskId, [{ key: "due", value: "2026-06-15" }]);
+			await actions.applyPropertyEdits(taskId, [{ key: "due", value: "2026-06-15" }]);
 			expect(contents()).toBe("- [ ] Send invoice 📅 2026-06-15 ^abc123");
 
 			const refreshed = setupActionsForLine(contents(), PropertySchemaOption.TasksPlugin, new TasksPluginSchema());
-			await refreshed.actions.applyDateEdits(refreshed.taskId, [{ key: "due", value: "" }]);
+			await refreshed.actions.applyPropertyEdits(refreshed.taskId, [{ key: "due", value: "" }]);
 			expect(refreshed.contents()).toBe("- [ ] Send invoice ^abc123");
 		});
 
@@ -1003,15 +1003,15 @@ describe("task actions", () => {
 				new DataviewSchema(),
 			);
 
-			await actions.applyDateEdits(taskId, [{ key: "scheduled", value: "2026-06-15" }]);
+			await actions.applyPropertyEdits(taskId, [{ key: "scheduled", value: "2026-06-15" }]);
 			expect(contents()).toBe("- [ ] Send invoice [scheduled:: 2026-06-15] ^abc123");
 
 			const refreshed = setupActionsForLine(contents(), PropertySchemaOption.Dataview, new DataviewSchema());
-			await refreshed.actions.applyDateEdits(refreshed.taskId, [{ key: "scheduled", value: "" }]);
+			await refreshed.actions.applyPropertyEdits(refreshed.taskId, [{ key: "scheduled", value: "" }]);
 			expect(refreshed.contents()).toBe("- [ ] Send invoice ^abc123");
 		});
 
-		it("applies several date edits in one write, treating empty values as clears", async () => {
+		it("applies several date and priority edits in one write, treating empty values as clears", async () => {
 			const { actions, taskId, contents } = setupActionsForLine(
 				"- [ ] Send invoice 📅 2026-06-01 ⏳ 2026-05-20 ^abc123",
 				PropertySchemaOption.TasksPlugin,
@@ -1021,14 +1021,15 @@ describe("task actions", () => {
 			// A single call must handle all fields: separate per-field writes
 			// would look up the task id again after the row content (and thus
 			// the content-hashed id) had already changed.
-			await actions.applyDateEdits(taskId, [
+			await actions.applyPropertyEdits(taskId, [
 				{ key: "due", value: "2026-06-15" },
 				{ key: "scheduled", value: "" },
 				{ key: "start", value: "2026-06-10" },
+				{ key: "priority", value: "high" },
 			]);
 
 			expect(contents()).toBe(
-				"- [ ] Send invoice 📅 2026-06-15 🛫 2026-06-10 ^abc123",
+				"- [ ] Send invoice 📅 2026-06-15 🛫 2026-06-10 ⏫ ^abc123",
 			);
 		});
 
@@ -1039,7 +1040,7 @@ describe("task actions", () => {
 				new NoneSchema(),
 			);
 
-			await actions.applyDateEdits(taskId, [{ key: "start", value: "2026-06-15" }]);
+			await actions.applyPropertyEdits(taskId, [{ key: "start", value: "2026-06-15" }]);
 
 			expect(contents()).toBe("- [ ] Send invoice");
 		});

@@ -13,7 +13,7 @@ import {
 } from "../columns/definitions";
 import {
 	getPropertyWriteAdapter,
-	type EditableDatePropertyKey,
+	type EditablePropertyValues,
 	type PropertySchemaOption,
 } from "../../parsing/properties";
 import { createSwimlanePropertyTransform } from "./swimlane_property";
@@ -34,7 +34,8 @@ export interface NewTaskLineOptions {
 	getPlacementTagsForColumn: (column: ColumnTag) => string[];
 	propertySchemaOption: PropertySchemaOption;
 	additionalTags?: string[];
-	dateProperties?: Partial<Record<EditableDatePropertyKey, string>>;
+	/** Values from the new-task form's date and priority fields. */
+	propertyValues?: Partial<EditablePropertyValues>;
 	groupProperty?: GroupProperty | null;
 	additionalText?: string[];
 }
@@ -46,7 +47,7 @@ export function buildNewTaskLine({
 	getPlacementTagsForColumn,
 	propertySchemaOption,
 	additionalTags = [],
-	dateProperties = {},
+	propertyValues = {},
 	groupProperty = null,
 	additionalText = [],
 }: NewTaskLineOptions): string {
@@ -85,10 +86,15 @@ export function buildNewTaskLine({
 
 	if (adapter) {
 		for (const key of ["due", "scheduled", "start"] as const) {
-			const date = dateProperties[key];
+			const date = propertyValues[key];
 			if (date) {
 				taskLine = adapter.upsertDate(taskLine, key, date);
 			}
+		}
+		// Last, so a priority picked in the form wins over the column's and
+		// lane's. Left at None, the form adds nothing.
+		if (propertyValues.priority) {
+			taskLine = adapter.upsertPriority(taskLine, propertyValues.priority);
 		}
 	}
 
