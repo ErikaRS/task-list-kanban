@@ -79,6 +79,10 @@
 	export let onDeleteSavedView: (view: SavedViewListEntry) => void;
 	export let onToggleSavedViewList: (expanded: boolean) => void;
 
+	/** Board intent (SPEC 0068); the banner edits the same value. */
+	export let intent = "";
+	export let onSetIntent: (intent: string) => void = () => {};
+
 	const flowDirectionOptions: Array<{ value: FlowDirection; label: string }> = [
 		{ value: FlowDirection.LeftToRight, label: "Column dominant ascending (LTR)" },
 		{ value: FlowDirection.RightToLeft, label: "Column dominant descending (RTL)" },
@@ -336,6 +340,22 @@
 	</div>
 	{/if}
 
+	<div class="view-editor-row">
+		<div class="view-editor-label">
+			<span>Intent</span>
+		</div>
+		<div class="view-editor-controls">
+			<input
+				type="text"
+				class="view-editor-text-input view-editor-intent-input"
+				value={intent}
+				placeholder="What's your focus?"
+				aria-label="Board intent"
+				on:input={(e) => onSetIntent(e.currentTarget.value)}
+			/>
+		</div>
+	</div>
+
 	<label class="view-editor-toggle-row">
 		<input type="checkbox" checked={showArchivedColumn}
 			on:change={(e) => onSetShowArchivedColumn(e.currentTarget.checked)} />
@@ -531,6 +551,10 @@
 			box-shadow: none;
 			outline: none;
 		}
+	}
+
+	.view-editor-intent-input {
+		max-width: 360px;
 	}
 
 	.view-editor-icon-button {

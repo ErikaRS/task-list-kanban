@@ -322,6 +322,9 @@ const settingsObject = z.object({
 	openSourceFileSelection: z.record(z.string(), z.boolean()).optional(),
 	openSourceFileOpenMode: z.enum(["all", "unopened"]).optional(),
 	cardActionMode: z.enum(["done", "advance", "select"]).catch("done").optional(),
+	// Board-local intent banner text (SPEC 0068). No global default, not
+	// part of saved views; blank values are never stored.
+	intent: z.string().optional().catch(undefined),
 });
 
 export interface SettingValues {
@@ -382,6 +385,8 @@ export interface SettingValues {
 	openSourceFileSelection?: Record<string, boolean>;
 	openSourceFileOpenMode?: SourceFileOpenMode;
 	cardActionMode?: "done" | "advance" | "select";
+	/** Board intent shown in a banner above the toolbar (SPEC 0068). */
+	intent?: string;
 }
 
 export const defaultSettings: SettingValues = {

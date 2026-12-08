@@ -174,6 +174,38 @@ If your plugin does not need CSS, delete this file.
 	outline: 0;
 }
 
+/* Board intent banner (SPEC 0068): a borderless field that reads as text. */
+.task-list-kanban-view.task-list-kanban-view .board-intent input.board-intent-input {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+	height: auto;
+	min-height: 0;
+	margin: 0;
+	padding: var(--size-2-1) 0;
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid transparent;
+	border-radius: 0;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: calc(var(--font-ui-medium) * 1.2);
+	font-weight: var(--font-semibold);
+	line-height: 1.4;
+}
+
+.task-list-kanban-view.task-list-kanban-view .board-intent input.board-intent-input:hover {
+	background: transparent;
+	border-bottom-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+}
+
+.task-list-kanban-view.task-list-kanban-view .board-intent input.board-intent-input:focus,
+.task-list-kanban-view.task-list-kanban-view .board-intent input.board-intent-input:focus-visible {
+	border-bottom-color: var(--interactive-accent);
+	box-shadow: none;
+	outline: 0;
+}
+
 .task-list-kanban-view.task-list-kanban-view .filter-bar-clear,
 .task-list-kanban-view.task-list-kanban-view .filter-bar-expand {
 	flex: 0 0 auto;

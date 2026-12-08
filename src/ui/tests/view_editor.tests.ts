@@ -8,7 +8,8 @@ vi.mock("obsidian", () => ({ setIcon: vi.fn() }));
 let component: ViewEditor | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
 
-function mount(props: { layout: "table" | "list"; isMobile: boolean; onSetLayout?: (layout: "table" | "list") => void }) {
+function mount(props: { layout: "table" | "list"; isMobile: boolean; onSetLayout?: (layout: "table" | "list") => void;
+	intent?: string; onSetIntent?: (intent: string) => void }) {
 	const host = document.createElement("div");
 	document.body.append(host);
 	const noop = vi.fn();
@@ -50,4 +51,15 @@ it("shows neither Layout nor Card width on mobile, whatever the stored layout", 
 	const view = mount({ layout: "table", isMobile: true });
 	expect(view.layoutGroup()).toBeNull();
 	expect(view.cardWidth()).toBeNull();
+});
+
+// SPEC 0068: the View menu is where an intent is set, and where a cleared one comes back.
+it("shows the board intent and reports edits to it", () => {
+	const onSetIntent = vi.fn();
+	mount({ layout: "table", isMobile: false, intent: "Plan Q1", onSetIntent });
+	const field = document.querySelector<HTMLInputElement>('input[aria-label="Board intent"]')!;
+	expect(field.value).toBe("Plan Q1");
+	field.value = "Plan Q2";
+	field.dispatchEvent(new Event("input", { bubbles: true }));
+	expect(onSetIntent).toHaveBeenCalledWith("Plan Q2");
 });
