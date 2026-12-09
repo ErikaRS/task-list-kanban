@@ -1,4 +1,5 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12
 
 # Board Intent Banner
 
@@ -89,7 +90,7 @@ own user, not a display setting; embeds don't show it, and nothing is added to
 
 ## Implementation Plan
 
-### Phase 1: Intent setting, View menu field, and banner 🚧 IN PROGRESS
+### Phase 1: Intent setting, View menu field, and banner ✅ COMPLETE
 **Goal:** A user can set, edit, and clear a board intent from the View menu or
 the banner, and it persists in the board file.
 
@@ -100,7 +101,7 @@ the banner, and it persists in the board file.
 5. ✅ Test: parsing keeps `intent` and normalization treats blank as unset
 6. ✅ Test: View menu Intent field reports edits
 7. ✅ Test: banner reports edits, Enter leaves the field, and Escape restores the text from focus
-8. Manual: set intent in View menu, edit in banner, clear in banner, reopen the
+8. ✅ Manual (owner confirmed 2026-12-08): set intent in View menu, edit in banner, clear in banner, reopen the
    board; confirm the banner and View field stay in sync and the cleared
    banner stays hidden
 
