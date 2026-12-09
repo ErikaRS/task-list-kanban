@@ -8,6 +8,7 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
+- [0068 — Board Intent Banner](SPEC_0068__IN_PROGRESS__BOARD_INTENT.md) — In progress; an optional per-board intent shown in a banner above the toolbar, set from the View menu. Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 
 ## Completed and historical specs
 

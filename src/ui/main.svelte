@@ -3,6 +3,8 @@
 	import BoardToolbarLayout from "./components/BoardToolbarLayout.svelte";
 	import CardActionModeSelector from "./components/CardActionModeSelector.svelte";
 	import MobileCreationHost from "./board/MobileCreationHost.svelte";
+	import BoardIntentBanner from "./board/BoardIntentBanner.svelte";
+	import { normalizeBoardIntent } from "./board/board_intent";
 	import { MOBILE_CREATION, type MobileCreationSession } from "./board/mobile_creation";
 
 	import {
@@ -1260,6 +1262,14 @@
 		requestSave();
 	}
 
+	// Board-local, like cardActionMode: a blank intent sheds the override,
+	// so no key is left behind in frontmatter (SPEC 0068).
+	$: boardIntent = normalizeBoardIntent($settingsStore.intent);
+	function setIntent(value: string) {
+		settingsStore.update((settings) => ({ ...settings, intent: normalizeBoardIntent(value) }));
+		requestSave();
+	}
+
 	function setShowArchivedColumn(show: boolean) {
 		$settingsStore.showArchivedColumn = show;
 		settingsStore.pinOverrides(["showArchivedColumn"]);
@@ -1309,6 +1319,9 @@
 			/>
 		{/if}
 		<div class="board-body" bind:this={boardContentEl}>
+		<div class="board-intent-container" inert={$dashboardOpenStore}>
+			<BoardIntentBanner intent={boardIntent} onChange={setIntent} />
+		</div>
 		<div class="board-toolbar" class:dashboard-open={$dashboardOpenStore}>
 			<BoardToolbarLayout mobile={isMobileBoardLayout}>
 				<div slot="view" class="view-control" bind:this={viewControlContainer} inert={$dashboardOpenStore}>
@@ -1372,6 +1385,8 @@
 								isMobile={isMobileBoardLayout}
 								onSetLayout={setLayout}
 								showArchivedColumn={$settingsStore.showArchivedColumn ?? false}
+								intent={$settingsStore.intent ?? ""}
+								onSetIntent={setIntent}
 								onSetShowArchivedColumn={setShowArchivedColumn}
 								savedViews={mergedSavedViews}
 								{savedViewListExpanded}
