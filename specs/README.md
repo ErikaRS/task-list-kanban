@@ -8,7 +8,6 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
-- [0068 — Board Intent Banner](SPEC_0068__IN_PROGRESS__BOARD_INTENT.md) — In progress; an optional per-board intent shown in a banner above the toolbar, set from the View menu. Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 
 ## Completed and historical specs
 
@@ -81,10 +80,11 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
 - [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
+- [0068 — Board Intent Banner](complete/SPEC_0068__COMPLETE__BOARD_INTENT.md) — Owner confirmed manual acceptance on 2026-12-08; implemented in [#251](https://github.com/ErikaRS/task-list-kanban/pull/251). Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0068** (0066 is reserved for the Fill-Width Columns draft). **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0069** (0066 is reserved for the Fill-Width Columns draft). **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.
