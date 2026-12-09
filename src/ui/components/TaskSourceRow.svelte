@@ -31,6 +31,9 @@
 	export let depth = 0;
 	/** Fades the row (and its nested rows) out before Hide completed drops it. */
 	export let fadingOut = false;
+	/** #253: when true, the freshly inserted row opens its editor immediately. */
+	export let autoEdit = false;
+	export let onAutoEditHandled: (() => void) | undefined = undefined;
 	let editTarget: {
 		id: string;
 		row: number;
@@ -69,6 +72,15 @@
 		isDraggedOver = false;
 		dropBefore = false;
 		dropAfter = false;
+	}
+
+	let autoEditHandled = false;
+	// #253: a freshly inserted subtask opens its editor immediately, so the
+	// title can be typed without clicking the placeholder preview first.
+	$: if (autoEdit && !autoEditHandled) {
+		autoEditHandled = true;
+		startEditing();
+		onAutoEditHandled?.();
 	}
 
 	const interactiveTagNames = new Set([

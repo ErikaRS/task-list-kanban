@@ -939,13 +939,13 @@ describe("task actions", () => {
 				"- [ ] Parent\n  - [ ] Child",
 			);
 
-			// Add sibling task below Child (rowIndex = 1)
-			await actions.addSourceBlockRow(taskId, 1, "sibling", "task");
+			// Add sibling task below Child (rowIndex = 1); the returned index lets the card auto-open the editor (#253)
+			await expect(actions.addSourceBlockRow(taskId, 1, "sibling", "task")).resolves.toBe(2);
 			expect(contents()).toBe("- [ ] Parent\n  - [ ] Child\n  - [ ] New subtask");
 
 			// Add child raw note under Child (rowIndex = 1)
 			await reload();
-			await actions.addSourceBlockRow(taskId, 1, "child", "raw");
+			await expect(actions.addSourceBlockRow(taskId, 1, "child", "raw")).resolves.toBe(2);
 			expect(contents()).toBe("- [ ] Parent\n  - [ ] Child\n    - New note\n  - [ ] New subtask");
 		});
 

@@ -100,9 +100,13 @@
 		folded = !folded;
 	}
 	// The button stays visible on a folded card; unfold so the new row shows.
+	let autoEditRowIndex: number | undefined = undefined;
 	function addSubtask() {
 		folded = false;
-		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
+		// #253: when the write resolves, auto-open the inserted row's editor.
+		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task").then((newRowIndex) => {
+			if (newRowIndex != null) autoEditRowIndex = newRowIndex;
+		});
 	}
 	// #244: the flag button sets the priority in the board's metadata format.
 	function openPriorityMenu(e: MouseEvent) {
@@ -812,6 +816,8 @@
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}
+				{autoEditRowIndex}
+				onAutoEditHandled={() => autoEditRowIndex = undefined}
 			/>
 		{/if}
 	{/if}

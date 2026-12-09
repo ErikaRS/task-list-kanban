@@ -14,6 +14,9 @@
 	export let depth = 0;
 	/** Rows just closed under Hide completed, fading before they leave (SPEC 0059). */
 	export let fadingRowIndexes: ReadonlySet<number> = new Set();
+	/** #253: the row index of a freshly inserted subtask that should open its editor. */
+	export let autoEditRowIndex: number | undefined = undefined;
+	export let onAutoEditHandled: (() => void) | undefined = undefined;
 </script>
 
 {#each nodes as node (node.rowIndex)}
@@ -25,6 +28,8 @@
 		{isSelectionMode}
 		{depth}
 		fadingOut={fadingRowIndexes.has(node.rowIndex)}
+		autoEdit={node.rowIndex === autoEditRowIndex}
+		{onAutoEditHandled}
 	>
 		{#if node.sourceChildren.length > 0}
 			<svelte:self
@@ -35,6 +40,8 @@
 				{isSelectionMode}
 				depth={depth + 1}
 				{fadingRowIndexes}
+				{autoEditRowIndex}
+				{onAutoEditHandled}
 			/>
 		{/if}
 	</TaskSourceRow>

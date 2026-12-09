@@ -120,12 +120,13 @@ export type TaskActions = {
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
 	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
+	/** @returns the inserted row's file index, so the caller can auto-open its editor (#253); undefined when nothing was inserted. */
 	addSourceBlockRow: (
 		id: string,
 		rowIndex: number,
 		location: "child" | "sibling",
 		kind: "task" | "raw",
-	) => Promise<void>;
+	) => Promise<number | undefined>;
 	deleteSourceBlockRow: (id: string, rowIndex: number) => Promise<void>;
 	moveSourceBlockRow: (
 		id: string,
@@ -845,6 +846,7 @@ export function createTaskActions({
 
 			rows.splice(targetIndex, 0, newLine);
 			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+			return targetIndex;
 		},
 
 		async deleteSourceBlockRow(id, rowIndex) {
