@@ -7,6 +7,7 @@
 	export let context = "";
 	export let submitLabel = "Save";
 	export let content = "";
+	export let selectContentOnMount = false;
 	export let dates: PropertyFieldValues = { ...emptyPropertyFieldValues };
 	export let showDates = false;
 	export let showPriorityIcons = false;
@@ -124,6 +125,7 @@
 		}
 		positionNow();
 		textarea.focus({ preventScroll: true });
+		if (selectContentOnMount) textarea.select();
 		schedulePosition();
 		// Some Android WebViews report the keyboard layout a tick after focus.
 		focusTimer = ownerWindow.setTimeout(schedulePosition, 250);

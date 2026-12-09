@@ -84,6 +84,9 @@ type DailyNoteState =
 	| { status: "missing"; path: string }
 	| { status: "outsideScope"; path: string };
 
+/** #253: the default body of a freshly inserted subtask row; rows still holding it pre-select the text. */
+export const newSubtaskRowText = "New subtask";
+
 export type TaskActions = {
 	changeColumn: (id: string, column: ColumnTag | DefaultColumns) => Promise<void>;
 	/**
@@ -113,7 +116,7 @@ export type TaskActions = {
 	 */
 	applyPropertyEdits: (id: string, edits: ReadonlyArray<PropertyEdit>) => Promise<void>;
 	updateContent: (id: string, content: string, propertyEdits?: ReadonlyArray<PropertyEdit>, expectedSource?: MarkdownSource) => Promise<void>;
-	updateSourceBlockRow: (id: string, rowIndex: number, content: string, expectedSource?: MarkdownSource) => Promise<void>;
+	updateSourceBlockRow: (id: string, rowIndex: number, content: string, expectedSource?: MarkdownSource, bodyMode?: boolean) => Promise<void>;
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
 	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
@@ -775,14 +778,19 @@ export function createTaskActions({
 			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw, replacement }], prepareFileContentsForWrite);
 		},
 
-		async updateSourceBlockRow(id, rowIndex, content, expectedSource) {
+		async updateSourceBlockRow(id, rowIndex, content, expectedSource, bodyMode = false) {
 			const entry = getTaskWithMetadata(id);
 			if (!entry) throw new Error("Task changed. Reopen the editor and try again.");
 			const node = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
 			if (!node) throw new Error("Note changed. Reopen the editor and try again.");
 			const source = editableMarkdownSource(expectedSource ?? node.source ?? await editableSource(entry.task, entry.metadata, rowIndex));
 			let replacement = source.raw;
-			if (content !== markdownBlock(source)) replacement = replaceMarkdownBlock(source, content);
+			// #253: body-mode content is the task body without its bullet/checkbox marker.
+			if (bodyMode) {
+				if (content !== markdownBody(source)) replacement = replaceMarkdownBody(source, content);
+			} else if (content !== markdownBlock(source)) {
+				replacement = replaceMarkdownBlock(source, content);
+			}
 			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw, replacement }], prepareFileContentsForWrite);
 		},
 
@@ -830,7 +838,7 @@ export function createTaskActions({
 				bullet = bulletMatch[2];
 			}
 
-			const text = kind === "task" ? "New subtask" : "New note";
+			const text = kind === "task" ? newSubtaskRowText : "New note";
 			const newLine = kind === "task"
 				? `${indentation}${bullet} [ ] ${text}`
 				: `${indentation}${bullet} ${text}`;
