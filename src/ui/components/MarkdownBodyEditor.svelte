@@ -3,6 +3,7 @@
 	import { validateMarkdownBody } from "../tasks/markdown_source";
 
 	export let initialContent: string;
+	export let selectOnMount = false;
 	export let onSave: (content: string) => Promise<void>;
 	export let onClose: () => void;
 	let content = initialContent;
@@ -13,7 +14,7 @@
 		textarea.style.height = "0px";
 		textarea.style.height = `${textarea.scrollHeight}px`;
 	}
-	onMount(() => { resize(); textarea.focus(); });
+	onMount(() => { resize(); textarea.focus(); if (selectOnMount) textarea.select(); });
 	async function save() {
 		if (saving) return;
 		saving = true;
