@@ -6,6 +6,7 @@ import { writable } from "svelte/store";
 import { MarkdownRenderer } from "obsidian";
 import TaskComponent from "../task.svelte";
 import TaskSourceRow from "../TaskSourceRow.svelte";
+import TaskSourceRows from "../TaskSourceRows.svelte";
 import MobileTaskEditor from "../MobileTaskEditor.svelte";
 import { createTaskActions } from "../../tasks/actions";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
@@ -233,6 +234,41 @@ it("pre-selects a fresh subtask's default text in the mobile sheet too", async (
 	const textarea = document.querySelector("textarea")!;
 	expect(textarea.value).toBe("New subtask");
 	expect(textarea.selectionEnd).toBe("New subtask".length);
+});
+
+// #253: a freshly inserted subtask opens its editor immediately, so the title
+// can be typed without clicking the placeholder preview first.
+it("opens the editor right away for the auto-edit row", async () => {
+	const h = await fixture("- [ ] Title\n  - [ ] New subtask");
+	let handled = 0;
+	component = new TaskSourceRow({ target: h.host, props: { app: {} as never, task: h.task, taskActions: h.actions,
+		node: h.task.sourceChildren[0]!, autoEdit: true, onAutoEditHandled: () => { handled += 1; } } });
+	await tick();
+	const textarea = h.host.querySelector("textarea")!;
+	expect(textarea.value).toBe("New subtask");
+	expect(textarea.selectionStart).toBe(0);
+	expect(textarea.selectionEnd).toBe("New subtask".length);
+	expect(handled).toBe(1);
+	enter(textarea, "Direkt getippt");
+	let saved!: Promise<void>;
+	const actual = h.actions.updateSourceBlockRow;
+	const spy = vi.spyOn(h.actions, "updateSourceBlockRow").mockImplementation((...args) => saved = actual(...args));
+	textarea.blur(); await saved; await tick();
+	expect(spy).toHaveBeenCalledOnce();
+	expect(handled).toBe(1);
+	expect(h.contents()).toBe("- [ ] Title\n  - [ ] Direkt getippt");
+});
+
+it("opens the auto-edit editor only for the matching row index", async () => {
+	const h = await fixture("- [ ] Title\n  - note\n  - [ ] New subtask");
+	let handled = false;
+	component = new TaskSourceRows({ target: h.host, props: { app: {} as never, task: h.task, taskActions: h.actions,
+		nodes: h.task.sourceChildren, autoEditRowIndex: 2, onAutoEditHandled: () => { handled = true; } } });
+	await tick();
+	const textareas = h.host.querySelectorAll("textarea");
+	expect(textareas).toHaveLength(1);
+	expect(textareas[0]!.value).toBe("New subtask");
+	expect(handled).toBe(true);
 });
 
 it("cancels a mobile item draft without migration, then saves an editable marker without changing its sibling", async () => {
