@@ -292,7 +292,7 @@ export class Task {
 		readonly source?: MarkdownSource,
 		readonly includeDescendantsInFilters = true,
 		/**
-		 * This card's node in the file's task tree (SPEC 0070). Set by the
+		 * This card's node in the file's task tree (SPEC 0069). Set by the
 		 * parsers; tasks built on their own (tests, previews) have none.
 		 */
 		readonly node?: TaskNode,
@@ -702,7 +702,7 @@ export class Task {
 /**
  * The facts every reader agrees on for a task line, before any board
  * setting applies: indentation, status marker, text, and block link
- * (SPEC 0070). Shared by `Task` and the task tree so ids never drift.
+ * (SPEC 0069). Shared by `Task` and the task tree so ids never drift.
  */
 export function parseTaskLineFacts(rawContent: string): {
 	indentation: string;
@@ -728,7 +728,7 @@ export function parseTaskLineFacts(rawContent: string): {
 	return { indentation: indentation ?? "", status: status ?? "", content, blockLink };
 }
 
-/** A task's id: its text, file path, and row (SPEC 0070 keeps today's formula). */
+/** A task's id: its text, file path, and row (SPEC 0069 keeps today's formula). */
 export function createTaskNodeId(content: string, path: string, rowIndex: number): string {
 	return createMobileTaskId(content + path + rowIndex);
 }
