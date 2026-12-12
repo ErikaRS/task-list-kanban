@@ -120,6 +120,12 @@ export type TaskActions = {
 	toggleSourceTaskStatus: (id: string, rowIndex: number) => Promise<void>;
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
 	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
+	/**
+	 * SPEC 0069: moves a subtask row to a column of its own by rewriting only
+	 * its placement fragments. The row stays where it is in the Markdown; the
+	 * board renders it as a detached card. The parent's column reattaches it.
+	 */
+	moveSourceTaskRowToColumn: (id: string, rowIndex: number, column: ColumnTag | DefaultColumns) => Promise<void>;
 	/** @returns the inserted row's file index, so the caller can auto-open its editor (#253); undefined when nothing was inserted. */
 	addSourceBlockRow: (
 		id: string,
@@ -457,7 +463,19 @@ export function createTaskActions({
 	 * surgical transform.
 	 */
 	async function editTaskColumns(ids: string[], column: ColumnTag | DefaultColumns) {
-		await editTasks(ids, (task, row) => changeColumnTransform(row, getColumnChangeOptions(task, column)));
+		await editTasks(ids, (task, row) =>
+			changeColumnTransform(row, getColumnChangeOptions(task, subtaskTargetColumn(task.parentTask, column))));
+	}
+
+	/**
+	 * SPEC 0069: a subtask moved into its parent card's column rejoins the
+	 * parent. Instead of writing the parent's placement tag (which would pin
+	 * the subtask there and detach it again once the parent moves on), the
+	 * line loses every column's placement info and inherits the parent's
+	 * column. Done keeps the usual completion transform.
+	 */
+	function subtaskTargetColumn(parent: Task | undefined, column: ColumnTag | DefaultColumns): ColumnTag | DefaultColumns {
+		return parent && column !== "done" && column === parent.cardColumn ? "uncategorised" : column;
 	}
 
 	function changeTaskStatus(task: Task, row: string, status: string): string {
@@ -504,6 +522,40 @@ export function createTaskActions({
 		} else {
 			await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
 				if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before changing its status.");
+				return nextRow;
+			} }], prepareFileContentsForWrite);
+		}
+	}
+
+	/**
+	 * SPEC 0069: moves a subtask row to `column` by rewriting only the
+	 * placement fragments of that one line. With the parent card's column
+	 * the row's placement info is removed, so the row reattaches; with any
+	 * other column the row becomes that column's detached card.
+	 */
+	async function moveSourceTaskRowColumn(id: string, rowIndex: number, column: ColumnTag | DefaultColumns): Promise<void> {
+		const entry = getTaskWithMetadata(id);
+		if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
+		const original = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		if (!original || original.kind !== "task") {
+			throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+		}
+		const nextRow = changeColumnTransform(original.rawLine, {
+			fromColumn: entry.task.sourceRowColumn(rowIndex),
+			toColumn: subtaskTargetColumn(entry.task, column),
+			columnDefinitions: getColumnDefinitions(),
+			propertySchemaOption: getPropertySchemaOption(),
+			doneStatusMarker: entry.task.doneStatusMarker,
+		});
+		if (nextRow === original.rawLine) return;
+
+		if (original.source) {
+			const source = original.source;
+			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
+				replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
+		} else {
+			await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
+				if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before moving it.");
 				return nextRow;
 			} }], prepareFileContentsForWrite);
 		}
@@ -626,6 +678,10 @@ export function createTaskActions({
 
 		async moveTasksToColumn(ids, column) {
 			await editTaskColumns(ids, column);
+		},
+
+		async moveSourceTaskRowToColumn(id, rowIndex, column) {
+			await moveSourceTaskRowColumn(id, rowIndex, column);
 		},
 
 		async reorderTask(groupId, columnTag, displayOrderIds, draggedId, targetIndex) {

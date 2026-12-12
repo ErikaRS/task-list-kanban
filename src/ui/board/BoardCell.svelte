@@ -1,16 +1,18 @@
 <script lang="ts">
-	import { type App, TFile } from "obsidian";
+	import { Notice, type App, TFile } from "obsidian";
 	import type { NewTaskTarget } from "../tasks/actions";
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
 	import type { ColumnTag, ColumnTagTable } from "../columns/columns";
 	import { deriveCellCreationMetadata } from "./cell_creation";
 	import type { TaskActions } from "../tasks/actions";
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
+	import { deriveBoardCellItems, subtaskRowDropFor } from "./subtask_group";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
+	import SubtaskGroupCard from "./SubtaskGroupCard.svelte";
 	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
 	import NewTaskControls from "./NewTaskControls.svelte";
-	import { isDraggingStore } from "../dnd/store";
+	import { isDraggingStore, subtaskDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
@@ -99,6 +101,10 @@
 		: new Set<string>();
 	$: displayIds = tasks.map((t) => t.id);
 
+	// SPEC 0069: detached subtask cards of one parent collapse into a single
+	// group card inside this cell.
+	$: cellItems = deriveBoardCellItems(tasks);
+
 	// Intra-cell manual reorder. A single-task, same-cell drag
 	// is treated as a reorder; everything else (cross-column, multi-select) keeps
 	// the existing column-change behavior handled at the wrapper level.
@@ -165,8 +171,15 @@
 	});
 	$: canDrop = dropPlan !== null;
 
+	// SPEC 0069: a subtask row being dragged can land in any other column.
+	// Dropping it on the parent's own column reattaches the row; another
+	// column makes the row a detached card there. The column the row was
+	// dragged from refuses it, so a reorder that misses its target row
+	// silently changes nothing.
+	$: subtaskDrag = treatNestedTasksAsSubtasks && !readonly ? subtaskRowDropFor($subtaskDraggingStore, column) : null;
+
 	const cellZone: DropZoneAdapter = {
-		accepts: () => canDrop,
+		accepts: () => subtaskDrag !== null || canDrop,
 		over: () => {
 			isDraggedOver = true;
 		},
@@ -179,6 +192,12 @@
 	async function handleDrop() {
 		const actions = taskActions;
 		isDraggedOver = false;
+		const draggedSubtask = subtaskDrag;
+		if (draggedSubtask) {
+			taskActions?.moveSourceTaskRowToColumn(draggedSubtask.taskId, draggedSubtask.draggedRowIndex, column)
+				.catch((error: unknown) => new Notice(error instanceof Error ? error.message : String(error)));
+			return;
+		}
 		const plan = dropPlan;
 		if (!actions || !plan || !draggingData) return;
 		const droppedIds = draggingData.draggedTaskIds;
@@ -208,7 +227,7 @@
 	class:collapsed={isCollapsed && !isVerticalFlow}
 	class:vertical-collapsed={isCollapsed && isVerticalFlow}
 	class:compact-empty={isCompactEmpty && cell.isEmpty}
-	class:drop-active={!!draggingData && !isManualReorderDrag}
+	class:drop-active={(!!draggingData && !isManualReorderDrag) || !!subtaskDrag}
 	class:drop-hover={isDraggedOver}
 	use:dropZone={readonly ? undefined : cellZone}
 >
@@ -231,18 +250,19 @@
 	/>
 	{/if}
 	<div class="tasks">
-		{#each tasks as task (task.id)}
+		{#each cellItems as item (item.key)}
 			<div
 				class="task-slot"
-				class:drop-before={isManualReorderDrag && reorderOverId === task.id && reorderPlaceBefore}
-				class:drop-after={isManualReorderDrag && reorderOverId === task.id && !reorderPlaceBefore}
+				class:drop-before={item.kind === "card" && isManualReorderDrag && reorderOverId === item.task.id && reorderPlaceBefore}
+				class:drop-after={item.kind === "card" && isManualReorderDrag && reorderOverId === item.task.id && !reorderPlaceBefore}
 				role="presentation"
-				use:dropZone={readonly ? undefined : reorderZone(task.id)}
+				use:dropZone={readonly || item.kind !== "card" ? undefined : reorderZone(item.task.id)}
 			>
+				{#if item.kind === "card"}
 				<TaskComponent
 					{app}
-						{task}
-						{taskActions}
+					task={item.task}
+					{taskActions}
 						{onOpenCard}
 						{columnTagTableStore}
 						{showFilepath}
@@ -256,17 +276,20 @@
 						isSelectionMode={isSelectMode}
 						{cardActionMode}
 						{workflowColumns}
-					isSelected={isTaskSelected(task.id, $taskSelectionStore)}
-					onToggleSelection={() => toggleTaskSelection(task.id)}
+					isSelected={isTaskSelected(item.task.id, $taskSelectionStore)}
+					onToggleSelection={() => toggleTaskSelection(item.task.id)}
 					selectedTaskIds={selectedIds}
 					{taskSecondaryIds}
 					{doneColumnName}
-					accentColor={resolveTaskAccent(task, taskColors, propertySchemaOption, accentColor)}
+					accentColor={resolveTaskAccent(item.task, taskColors, propertySchemaOption, accentColor)}
 					{isManualOrder}
-					isPinned={pinnedIds.has(task.id)}
-					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}
+					isPinned={pinnedIds.has(item.task.id)}
+					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, item.task.id)}
 					dense={isCompactEmpty}
 				/>
+				{:else}
+					<SubtaskGroupCard {app} parentTask={item.parentTask} rows={item.rows} {column} {taskActions} />
+				{/if}
 			</div>
 		{/each}
 	</div>

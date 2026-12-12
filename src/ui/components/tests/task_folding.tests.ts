@@ -9,6 +9,7 @@ import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
+import { createColumnData, type ColumnDefinition } from "../../columns/columns";
 
 vi.mock("obsidian", () => ({
 	moment, Platform: { isMobile: false }, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
@@ -25,14 +26,19 @@ beforeAll(() => {
 let component: TaskComponent | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
 
-async function parseRoot(contents: string, nested: boolean): Promise<Task> {
+async function parseRoot(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task> {
+	return (await parseAll(contents, nested, columns))[0]!;
+}
+
+async function parseAll(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task[]> {
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
-		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		columnDefinitionsStore: writable(columns),
+		columnPlacementTagTableStore: writable(createColumnData(columns).columnPlacementTagTable), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
-	return [...tasks.values()][0]!;
+	return [...tasks.values()];
 }
 
 async function mount(contents: string, { nested = true, readonly = false, props = {} as Record<string, unknown> } = {}) {
@@ -183,8 +189,83 @@ it("hides completed subtasks but keeps notes, and folding still hides everything
 	expect(nestedRows(host)).toBe(2);
 });
 
-it("offers Hide completed only when there is a completed subtask", async () => {
-	expect(hideToggle(await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note"))).toBeNull();
+// SPEC 0069: a subtask whose card lives in another column stays in its
+// parent as a read-only pointer, and Hide moved drops it like Hide completed.
+it("shows a moved subtask as a read-only pointer that Hide moved drops", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const host = await mount("", { props: {
+		task: await parseRoot("- [ ] Plan launch #todo\n  - [ ] Book venue #later\n  - [ ] Make schedule", true, columns),
+		taskActions: { viewFile: vi.fn() } as unknown as TaskActions,
+		columnTagTableStore: writable({ todo: "Todo", later: "Later" }),
+	} });
+	const moved = host.querySelector<HTMLElement>(".source-row.is-moved-pointer")!;
+	expect(moved.querySelector(".moved-hint")?.textContent).toBe("→ Later");
+	expect(moved.querySelector(".source-row-status")).toBeNull();
+	expect(moved.querySelector(".delete-subtask-btn")).toBeNull();
+	expect(host.querySelectorAll(".source-row-status")).toHaveLength(1);
+
+	const hideMoved = host.querySelector<HTMLButtonElement>(".hide-moved-toggle")!;
+	hideMoved.click();
+	await tick();
+	expect(hideMoved.getAttribute("aria-label")).toBe("Show moved subtasks");
+	expect(nestedRows(host)).toBe(1);
+	expect(host.querySelector(".task-progress-text")?.textContent).toBe("0/2 (0%)");
+});
+
+it("ignores clicks on a moved subtask's pointer row, even on a read-only card", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const onOpenCard = vi.fn();
+	const host = await mount("", { readonly: true, props: {
+		task: await parseRoot("- [ ] Plan launch #todo\n  - [ ] Book venue #later\n  - [ ] Make schedule", true, columns),
+		columnTagTableStore: writable({ todo: "Todo", later: "Later" }),
+		onOpenCard,
+	} });
+	const [moved, plain] = Array.from(host.querySelectorAll<HTMLElement>(".source-row"));
+	expect(moved!.classList.contains("is-moved-pointer")).toBe(true);
+	moved!.querySelector<HTMLElement>(".moved-hint")!.click();
+	moved!.click();
+	expect(onOpenCard).not.toHaveBeenCalled();
+	plain!.click();
+	expect(onOpenCard).toHaveBeenCalledTimes(1);
+});
+
+// SPEC 0069: the Hide toggles are card settings, shown with the progress bar
+// even when there is nothing to hide yet.
+it("labels a moved subtask's card with its parent, and a click goes nowhere", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const moved = (await parseAll("- [ ] Plan launch #todo\n  - [ ] Book venue #later", true, columns))[1]!;
+	const viewFile = vi.fn();
+	const host = await mount("", { props: { task: moved, taskActions: { viewFile } as unknown as TaskActions } });
+	const hint = host.querySelector<HTMLElement>(".parent-hint")!;
+	expect(hint.tagName).toBe("DIV");
+	expect(hint.textContent).toContain("Plan launch");
+	hint.click();
+	expect(viewFile).not.toHaveBeenCalled();
+
+	const onOpenCard = vi.fn();
+	const readonlyHost = await mount("", { readonly: true, props: { task: moved, onOpenCard } });
+	readonlyHost.querySelector<HTMLElement>(".parent-hint")!.click();
+	expect(onOpenCard).not.toHaveBeenCalled();
+});
+
+it("offers both Hide toggles on any editable card with a progress bar", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note");
+	expect(hideToggle(host)).not.toBeNull();
+	expect(host.querySelector(".hide-moved-toggle")).not.toBeNull();
+
+	const notesOnly = await mount("- [ ] Call dentist\n  - ask about Thursday");
+	expect(notesOnly.querySelector(".progress-filter-toggle")).toBeNull();
+	const readonlyHost = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
+	expect(readonlyHost.querySelector(".progress-filter-toggle")).toBeNull();
 });
 
 it("holds then fades a subtask closed while hiding before it leaves", async () => {

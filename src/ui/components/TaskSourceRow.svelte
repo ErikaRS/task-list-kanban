@@ -27,6 +27,14 @@
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
+	/**
+	 * SPEC 0069: set when this row's subtask is a card in another column. The
+	 * row is then a faded, read-only pointer to that card: the card is where
+	 * the subtask is checked, edited, and moved.
+	 */
+	export let movedLabel: string | undefined = undefined;
+	/** SPEC 0069: the board column this row is shown in, recorded when it is dragged. */
+	export let dragColumn: string | undefined = undefined;
 	export let isSelectionMode = false;
 	export let depth = 0;
 	/** Fades the row (and its nested rows) out before Hide completed drops it. */
@@ -66,7 +74,16 @@
 
 	$: isListItem = node.kind === "task" || (node.source ? !!node.source.listPrefix : getRawListItemText(node) !== null);
 	$: previewText = getSourceNodePreview(node);
-	$: readonly = taskActions === undefined;
+	$: isMovedPointer = movedLabel !== undefined;
+
+	// A pointer row is only a visual: a click must not fall through to the
+	// card, which on a read-only card opens the file (SPEC 0069).
+	function swallowPointerClick(e: MouseEvent) {
+		if (!isMovedPointer) return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
+	$: readonly = taskActions === undefined || isMovedPointer;
 
 	$: if (!$subtaskDraggingStore) {
 		isDraggedOver = false;
@@ -328,6 +345,7 @@
 			taskId: task.id,
 			draggedRowIndex: node.rowIndex,
 			draggedIndentation: node.indentation,
+			fromColumn: dragColumn,
 		});
 	}
 
@@ -411,10 +429,11 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
 <div
 	class="source-row"
 	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
+	class:is-moved-pointer={isMovedPointer}
 	class:is-source-list-item={isListItem}
 	class:is-dragging={isDragging}
 	class:is-fading-out={fadingOut}
@@ -425,11 +444,13 @@
 	bind:this={rowEl}
 	use:touchDrag={readonly ? undefined : touchSource}
 	use:dropZone={readonly ? undefined : rowZone}
+	on:click={swallowPointerClick}
+	aria-disabled={isMovedPointer || undefined}
 >
 	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
-			{#if !editTarget && node.kind === "task" && taskActions}
+			{#if !editTarget && node.kind === "task" && taskActions && !readonly}
 				<TaskSourceStatusButton
 					{task}
 					{taskActions}
@@ -467,6 +488,9 @@
 			></div>
 		{/if}
 		<svelte:fragment slot="actions">
+			{#if movedLabel}
+				<span class="moved-hint" title={`Moved to ${movedLabel}. Drag its card back to this column to return it here.`}>→ {movedLabel}</span>
+			{/if}
 			{#if !isSelectionMode && !editTarget && !readonly}
 				<button
 					type="button"
@@ -636,6 +660,30 @@
 		min-width: 20px;
 		text-align: center;
 		color: var(--text-muted);
+	}
+
+	/* SPEC 0069: a moved subtask stays in its parent as a faded, read-only
+	   pointer; the "→ Column" chip names where its card lives. */
+	.source-row.is-moved-pointer {
+		cursor: default;
+	}
+
+	.is-moved-pointer .source-row-preview,
+	.is-moved-pointer .source-row-static-status {
+		opacity: 0.45;
+		pointer-events: none;
+	}
+
+	.moved-hint {
+		flex: none;
+		margin-left: auto;
+		padding: 0 6px;
+		border-radius: var(--radius-s);
+		background: var(--background-modifier-hover);
+		color: var(--text-muted);
+		font-size: var(--font-ui-smaller);
+		line-height: 18px;
+		white-space: nowrap;
 	}
 
 	.is-ignored-task .source-row-preview {

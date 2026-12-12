@@ -332,10 +332,27 @@ within its card the same way you move a card: with a mouse, drag its grip to the
 left of the checkbox; on a phone or tablet, press and hold the subtask, then drag.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
+With nested tasks treated as subtasks, a subtask can also move to a column of
+its own: drag it out of its card onto another column, or give its line that
+column's tag. It becomes a card in that column, with a hint at its top pointing
+back to the parent card. The parent card keeps a faded, read-only pointer row,
+for example `Book venue → Planning`, and keeps counting the subtask in its
+progress bar; the subtask's card is where it is checked, edited, and moved.
+Dragging the card back to the parent's column reattaches it and removes its
+column tag, so it moves with the parent again. Dropping a subtask row in the
+column it was dragged from does nothing. Dropping a subtask on **Done**
+completes it and returns it to its parent card as a checked row rather than
+leaving a card in Done; **Hide completed subtasks** tucks it away there. When a
+column holds two or more moved subtasks of the same parent card, they render
+together as a single card (a parent hint over that parent's rows); a lone moved
+subtask keeps the full card features. Embedded boards show the same cards.
+
 Any card with nested content has a fold chevron to hide or show all of its
 nested items, including cards with only sub-bullets or notes. Cards with a
-subtask progress bar also offer **Hide completed subtasks** when there are
-closed subtasks. It hides done, cancelled, and archived subtasks with their
+subtask progress bar also offer two card settings on that bar, whether or not
+there is anything to hide yet: **Hide completed subtasks**, and **Hide moved
+subtasks**, which drops the pointer rows of subtasks moved to another column.
+Hide completed hides done, cancelled, and archived subtasks with their
 nested content, while keeping notes and any closed parent needed to show open
 work. Cancelled subtasks count as completed in the progress bar; archived
 subtasks stay out of the count. Folding and hiding affect only the display

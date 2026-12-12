@@ -124,12 +124,49 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
+		// Movable subtask cards (SPEC 0069), part of nested mode: a nested
+		// task whose own line places it in a column other than its nearest
+		// owning card's column becomes a card there, with a link back to
+		// that card. Every other nested row stays inside its parent card.
+		// Parents are always earlier rows, so `cardByRowIndex` is filled
+		// before a child runs.
+		const movableMode = treatNestedTasksAsSubtasks ?? false;
+		const cardByRowIndex = new Map<number, Task>();
 		for (const node of nodesByRowIndex.values()) {
-			if (node.kind !== "task" || node.taskVisibility !== "visible"
-				|| (treatNestedTasksAsSubtasks && hasOwningTaskAncestor(node, parentByRowIndex))) continue;
+			if (node.kind !== "task" || node.taskVisibility !== "visible") continue;
+			let parentCard: Task | undefined = undefined;
+			if (movableMode) {
+				let ancestor = parentByRowIndex.get(node.rowIndex);
+				while (ancestor) {
+					if (ancestor.kind === "task" && ancestor.taskVisibility !== "ignored") {
+						const ancestorCard = cardByRowIndex.get(ancestor.rowIndex);
+						if (ancestorCard) {
+							parentCard = ancestorCard;
+							break;
+						}
+					}
+					ancestor = parentByRowIndex.get(ancestor.rowIndex);
+				}
+			}
+			// A possibly detached row previews without its subtree: it is
+			// either its own card (detached) or a row inside its parent
+			// (attached, discarded Task) — never a nested repeat.
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, node.sourceChildren, node.source, treatNestedTasksAsSubtasks ?? false);
+				node.rowIndex, parseContext, node.sourceChildren, node.source,
+				(movableMode && parentCard) ? false : (treatNestedTasksAsSubtasks ?? false));
+			const ownColumn = task.taggedColumn ?? task.column;
+			if (movableMode && parentCard && ownColumn && ownColumn !== "archived"
+				&& ownColumn !== parentCard.cardColumn) {
+				parentCard.markDetachedSubtaskRow(node.rowIndex, ownColumn);
+				task.parentTask = parentCard;
+				cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
+				cardByRowIndex.set(node.rowIndex, task);
+				previousTaskIds.delete(task.id);
+				continue;
+			}
+			if ((treatNestedTasksAsSubtasks ?? false) && hasOwningTaskAncestor(node, parentByRowIndex)) continue;
 			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
+			cardByRowIndex.set(node.rowIndex, task);
 			previousTaskIds.delete(task.id);
 		}
 

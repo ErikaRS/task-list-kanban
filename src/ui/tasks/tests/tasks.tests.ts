@@ -7,7 +7,12 @@ import {
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
 } from "../task";
-import { filterCompletedSourceNodes, flattenSourceBlockNodes, getVisibleSourceTaskDescendants } from "../source_block";
+import {
+	filterCompletedSourceNodes,
+	flattenSourceBlockNodes,
+	getVisibleSourceTaskDescendants,
+	withoutDetachedSubtreeNodes,
+} from "../source_block";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../../columns/columns";
 
 const columns: ColumnDefinition[] = [
@@ -297,6 +302,108 @@ describe("previewSourceChildren", () => {
 	});
 });
 
+// SPEC 0069 #222: with nested tasks as subtasks, a subtask carrying its own
+// column tag becomes a movable card in that column and its parent keeps a
+// hint row for it — so every subtask is shown exactly once.
+describe("movable subtask cards", () => {
+	const testColumns: ColumnDefinition[] = [
+		{ id: "todo" as never, label: "Todo", matchMode: "name", matchTags: [] },
+		{ id: "planning" as never, label: "Planning", matchMode: "name", matchTags: [] },
+	];
+	const testPlacementTags: ColumnPlacementTagTable = {
+		todo: ["todo"],
+		planning: ["planning"],
+	} as never;
+
+	const source = [
+		"- [ ] Plan launch #todo",
+		"  - [ ] Book venue #planning",
+		"    - ask about parking",
+		"  - [ ] Make schedule",
+		"  - notes from kickoff",
+	].join("\n");
+
+	it("turns a subtask with its own column tag into a card of that column", async () => {
+		const { tasks } = await parseFileTasks(source, {
+			treatNestedTasksAsSubtasks: true,
+			columns: testColumns,
+			placementTags: testPlacementTags,
+		});
+		expect(tasks.map(task => task.content)).toEqual(["Plan launch", "Book venue"]);
+		const parent = tasks[0]!;
+		const detached = tasks[1]!;
+		expect(detached.column).toBe("planning");
+		expect(detached.parentTask).toBe(parent);
+		expect(Object.fromEntries(parent.detachedSubtaskRows)).toEqual({ 1: "planning" });
+		// The parent card keeps its hint row with the moved card's subtree:
+		expect(flattenSourceBlockNodes(
+			withoutDetachedSubtreeNodes(parent.previewSourceChildren, new Set(parent.detachedSubtaskRows.keys()), false),
+		).map(node => node.rawLine.trim())).toEqual([
+			"- [ ] Book venue #planning",
+			"- [ ] Make schedule",
+			"- notes from kickoff",
+		]);
+		// Hiding moved rows drops the row and its subtree:
+		expect(flattenSourceBlockNodes(
+			withoutDetachedSubtreeNodes(parent.previewSourceChildren, new Set(parent.detachedSubtaskRows.keys()), true),
+		).map(node => node.rawLine.trim())).toEqual([
+			"- [ ] Make schedule",
+			"- notes from kickoff",
+		]);
+		// Progress still sees the moved subtask:
+		expect(parent.subtaskProgress).toEqual({ closed: 0, total: 2, percentage: 0 });
+		// The detached card previews its own notes but never nested tasks:
+		expect(flattenSourceBlockNodes(detached.previewSourceChildren).map(node => node.rawLine.trim()))
+			.toEqual(["- ask about parking"]);
+	});
+
+	it("keeps an untagged or same-column subtask inside the parent card", async () => {
+		const { tasks } = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Same column #todo\n  - [ ] Untagged", {
+			treatNestedTasksAsSubtasks: true,
+			columns: testColumns,
+			placementTags: testPlacementTags,
+		});
+		expect(tasks.map(task => task.content)).toEqual(["Parent"]);
+		expect(tasks[0]!.detachedSubtaskRows.size).toBe(0);
+	});
+
+	it("reattaches a moved subtask that returns to the parent's column", async () => {
+		const moved = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #planning", {
+			treatNestedTasksAsSubtasks: true,
+			columns: testColumns,
+			placementTags: testPlacementTags,
+		});
+		expect(moved.tasks).toHaveLength(2);
+		const back = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #todo", {
+			treatNestedTasksAsSubtasks: true,
+			columns: testColumns,
+			placementTags: testPlacementTags,
+		});
+		expect(back.tasks.map(task => task.content)).toEqual(["Parent"]);
+	});
+
+	it("detaches against the nearest owning card, skipping attached rows", async () => {
+		const { tasks } = await parseFileTasks(
+			"- [ ] Root #todo\n  - [ ] Attached\n    - [ ] Deeper #planning", {
+				treatNestedTasksAsSubtasks: true,
+				columns: testColumns,
+				placementTags: testPlacementTags,
+			});
+		expect(tasks.map(task => task.content)).toEqual(["Root", "Deeper"]);
+		const root = tasks[0]!;
+		const deeper = tasks[1]!;
+		expect(deeper.parentTask).toBe(root);
+		expect(Object.fromEntries(root.detachedSubtaskRows)).toEqual({ 2: "planning" });
+	});
+
+	it("stays off with nested tasks as their own cards", async () => {
+		const { tasks } = await parseFileTasks(source, { columns: testColumns, placementTags: testPlacementTags });
+		expect(tasks.map(task => task.content)).toEqual(["Plan launch", "Book venue", "Make schedule"]);
+		expect(tasks[0]!.detachedSubtaskRows.size).toBe(0);
+		expect(tasks[1]!.parentTask).toBeUndefined();
+	});
+});
+
 async function parseFileTasks(
 	contents: string,
 	options: {
@@ -305,6 +412,8 @@ async function parseFileTasks(
 		replaceArchiveTagWithStatus?: boolean;
 		archiveStatusMarkers?: string;
 		excludedTaskTags?: Set<string>;
+		columns?: ColumnDefinition[];
+		placementTags?: ColumnPlacementTagTable;
 	} = {},
 ) {
 	const fileHandle = { path: "tasks.md" };
@@ -322,8 +431,8 @@ async function parseFileTasks(
 		vault: {
 			read: vi.fn(async () => contents),
 		} as never,
-		columnDefinitionsStore: writable(columns),
-		columnPlacementTagTableStore: writable(placementTags),
+		columnDefinitionsStore: writable(options.columns ?? columns),
+		columnPlacementTagTableStore: writable(options.placementTags ?? placementTags),
 		consolidateTags: false,
 		doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,

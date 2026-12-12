@@ -878,7 +878,74 @@ describe("task actions", () => {
 				expect(contents()).toBe(before);
 				await expect(actions.setSourceTaskStatus(taskId, 2, "x")).rejects.toThrow("not a subtask");
 			});
-		});
+			});
+
+			describe("moving a subtask row to a column of its own (SPEC 0069)", () => {
+			const tagColumns: ColumnDefinition[] = [
+				{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] } as never,
+				{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] } as never,
+			];
+
+			it("rewrites only the subtask's line, and the row detaches on the next parse", async () => {
+				const { actions, taskId, contents, tasks, reload } = await setupNestedActions(
+					"- [ ] Parent #todo\n  - [ ] Child\n  - [ ] Sibling",
+					{ columns: tagColumns },
+				);
+				await actions.moveSourceTaskRowToColumn(taskId, 1, "later" as ColumnTag);
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child #later\n  - [ ] Sibling");
+
+				await reload();
+				const cards = tasks();
+				expect(cards.map(task => task.content)).toEqual(["Parent", "Child"]);
+				const parent = cards[0]!;
+				const child = cards[1]!;
+				expect(child.parentTask).toBe(parent);
+				expect(Object.fromEntries(parent.detachedSubtaskRows)).toEqual({ 1: "later" });
+			});
+
+			// A reattached subtask must not carry the parent's tag: it would
+			// detach again, left behind, as soon as the parent moves on.
+			it("reattaches a row by dropping its placement info, so it follows the parent", async () => {
+				const { actions, taskId, contents, reload, tasks } = await setupNestedActions(
+					"- [ ] Parent #todo\n  - [ ] Child #later",
+					{ columns: tagColumns },
+				);
+				await actions.moveSourceTaskRowToColumn(taskId, 1, "todo" as ColumnTag);
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
+
+				const parent = await reload();
+				await actions.changeColumn(parent.id, "later" as ColumnTag);
+				await reload();
+				expect(contents()).toBe("- [ ] Parent #later\n  - [ ] Child");
+				expect(tasks().map(task => task.content)).toEqual(["Parent"]);
+			});
+
+			it("reattaches a detached card dragged into the parent's column", async () => {
+				const { actions, contents, reload, tasks } = await setupNestedActions(
+					"- [ ] Parent #todo\n  - [ ] Child #later",
+					{ columns: tagColumns },
+				);
+				await reload();
+				const child = tasks().find(task => task.content === "Child")!;
+				await actions.changeColumn(child.id, "todo" as ColumnTag);
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
+			});
+
+			it("clears the placement tag when moving to uncategorised", async () => {
+				const { actions, taskId, contents } = await setupNestedActions(
+					"- [ ] Parent #todo\n  - [ ] Child #later",
+					{ columns: tagColumns },
+				);
+				await actions.moveSourceTaskRowToColumn(taskId, 1, "uncategorised");
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
+			});
+
+			it("rejects a stale row without writing", async () => {
+				const { actions, taskId, contents } = await setupNestedActions("- [ ] Parent\n  - note");
+				await expect(actions.moveSourceTaskRowToColumn(taskId, 1, "later" as ColumnTag)).rejects.toThrow("not a subtask");
+				expect(contents()).toBe("- [ ] Parent\n  - note");
+			});
+			});
 
 		it("deletes the full owned source block for a parent card", async () => {
 			const { actions, taskId, contents } = await setupNestedActions(
@@ -1831,7 +1898,7 @@ function setupActionsForLine(
 
 async function setupNestedActions(
 	initialContents: string,
-	options: { statusMarkerOrder?: string; doneStatusMarkers?: string; ignoredStatusMarkers?: string; propertySchemaOption?: PropertySchemaOption } = {},
+	options: { statusMarkerOrder?: string; doneStatusMarkers?: string; ignoredStatusMarkers?: string; propertySchemaOption?: PropertySchemaOption; columns?: ColumnDefinition[] } = {},
 ) {
 	const fileHandle = { path: "tasks.md" };
 	const fileContents = new Map([[fileHandle.path, initialContents]]);
@@ -1845,6 +1912,7 @@ async function setupNestedActions(
 		metadataByTaskId,
 		doneStatusMarkers: options.doneStatusMarkers,
 		ignoredStatusMarkers: options.ignoredStatusMarkers,
+		columns: options.columns,
 	});
 	const task = Array.from(tasksByTaskId.values())[0]!;
 	const { actions, contents } = setupActions(
@@ -1853,7 +1921,7 @@ async function setupNestedActions(
 		tasksByTaskId,
 		metadataByTaskId as never,
 		fileHandle,
-		[],
+		options.columns ?? [],
 		{ statusMarkerOrder: options.statusMarkerOrder },
 	);
 
@@ -1862,12 +1930,14 @@ async function setupNestedActions(
 		taskId: task.id,
 		contents,
 		task,
+		tasks: () => Array.from(tasksByTaskId.values()).sort((a, b) => a.rowIndex - b.rowIndex),
 		reload: async () => {
 			fileContents.set(fileHandle.path, contents());
 			tasksByTaskId.clear();
 			metadataByTaskId.clear();
 			await parseNestedFileIntoMaps({ fileHandle, fileContents, tasksByTaskId, metadataByTaskId,
-				doneStatusMarkers: options.doneStatusMarkers, ignoredStatusMarkers: options.ignoredStatusMarkers });
+				doneStatusMarkers: options.doneStatusMarkers, ignoredStatusMarkers: options.ignoredStatusMarkers,
+				columns: options.columns });
 			return Array.from(tasksByTaskId.values())[0]!;
 		},
 	};
@@ -1940,6 +2010,7 @@ async function parseNestedFileIntoMaps({
 	doneStatusMarkers,
 	ignoredStatusMarkers,
 	nested = true,
+	columns,
 }: {
 	fileHandle: { path: string };
 	fileContents: Map<string, string>;
@@ -1948,6 +2019,7 @@ async function parseNestedFileIntoMaps({
 	doneStatusMarkers?: string;
 	ignoredStatusMarkers?: string;
 	nested?: boolean;
+	columns?: ColumnDefinition[];
 }) {
 	await updateMapsFromFile({
 		fileHandle: fileHandle as never,
@@ -1957,8 +2029,8 @@ async function parseNestedFileIntoMaps({
 		vault: {
 			read: vi.fn(async (file: { path: string }) => fileContents.get(file.path) ?? ""),
 		} as never,
-		columnDefinitionsStore: writable([]),
-		columnPlacementTagTableStore: writable({}),
+		columnDefinitionsStore: writable(columns ?? []),
+		columnPlacementTagTableStore: writable(createColumnData(columns ?? []).columnPlacementTagTable),
 		consolidateTags: false,
 		doneStatusMarkers: doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,

@@ -689,10 +689,60 @@ export class Task {
 		return { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };
 	}
 
+	/**
+	 * The column encoded on a nested task row of this task, for subtask
+	 * column moves (SPEC 0069). Same rule as this card's `taggedColumn`,
+	 * applied to the row's own line: a placement tag or a text literal
+	 * matched against the card's column definitions. Status, priority, and
+	 * done markers resolve to undefined, so a move only rewrites placement
+	 * info that the detached-card rule reads.
+	 */
+	sourceRowColumn(rowIndex: number): ColumnTag | undefined {
+		const node = this.findSourceBlockNode(rowIndex);
+		if (!node || node.kind !== "task") return undefined;
+		const parsed = parseSourceTaskLine(node.rawLine);
+		if (!parsed) return undefined;
+		const tags = getTagsFromContent(parsed.content);
+		const matchedColumn = resolveMatchedColumnDefinition(this.columnDefinitions, {
+			tags,
+			content: parsed.content,
+			status: node.status,
+		});
+		return matchedColumn && (usesTextMatching(matchedColumn) || Array.from(tags).some((tag) => isPlacementTag(matchedColumn, tag)))
+			? matchedColumn.id
+			: undefined;
+	}
+
 	isSourceTaskLineComplete(rawLine: string): boolean {
 		const parsed = parseSourceTaskLine(rawLine);
 		return !!parsed && (this.isSourceTaskStatusDone(parsed.status)
 			|| isArchivedTaskString(rawLine, this.replaceArchiveTagWithStatus, this.archiveStatusMarkers));
+	}
+
+	/**
+	 * Subtask rows that moved to a column of their own and became cards
+	 * elsewhere (SPEC 0069): rowIndex → the column id their card lives in.
+	 * Set by the parser only in movable mode; display only — writes, row
+	 * lookup, progress, and filters keep using the full `sourceChildren`.
+	 */
+	private readonly _detachedSubtaskRows = new Map<number, string>();
+	markDetachedSubtaskRow(rowIndex: number, column: string): void {
+		this._detachedSubtaskRows.set(rowIndex, column);
+	}
+	get detachedSubtaskRows(): ReadonlyMap<number, string> {
+		return this._detachedSubtaskRows;
+	}
+
+	/**
+	 * The nearest ancestor card this subtask moved away from (SPEC 0069),
+	 * set by the parser on detached subtask cards. Display only: the parent
+	 * hint at the top of the card.
+	 */
+	parentTask: Task | undefined = undefined;
+
+	/** The column this card is shown in, including the implicit Done and Uncategorised buckets. */
+	get cardColumn(): ColumnTag | DefaultColumns | "archived" {
+		return this.done ? "done" : this.column ?? "uncategorised";
 	}
 
 	private findSourceBlockNode(rowIndex: number): SourceBlockNode | null {

@@ -8,7 +8,7 @@
 	import TaskLineRow from "./TaskLineRow.svelte";
 	import TaskSourceRows from "./TaskSourceRows.svelte";
 	import FoldChevron from "./FoldChevron.svelte";
-	import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants } from "../tasks/source_block";
+	import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants, withoutDetachedSubtreeNodes } from "../tasks/source_block";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
@@ -535,12 +535,41 @@
 
 	$: ({ closed: completedSubtasksCount, total: totalSubtasksCount, percentage: completionPercentage } = task.subtaskProgress);
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
-	$: canFold = !readonly && task.previewSourceChildren.length > 0;
+
+	// SPEC 0069 movable subtask cards: rows whose cards live in another
+	// column carry their subtree on their own card, so the parent preview
+	// keeps them as faded pointer rows, or drops them under Hide moved, a
+	// per-card filter like Hide completed. The full sourceChildren stay
+	// untouched for writes, progress, and filters.
+	let hideMoved = false;
+	$: movedRowColumns = new Map(task.detachedSubtaskRows);
+	$: movedRowIndexes = new Set(movedRowColumns.keys());
+	$: parentTask = task.parentTask;
+	$: previewWithMoved = withoutDetachedSubtreeNodes(task.previewSourceChildren, movedRowIndexes, false);
+	$: cardPreview = hideMoved
+		? withoutDetachedSubtreeNodes(task.previewSourceChildren, movedRowIndexes, true)
+		: previewWithMoved;
+	$: movedRowLabels = (() => {
+		const labels = new Map<number, string>();
+		for (const [rowIndex, column] of movedRowColumns) {
+			labels.set(
+				rowIndex,
+				column === "done"
+					? doneColumnName ?? "Done"
+					: $columnTagTableStore[column as keyof ColumnTagTable] ?? column,
+			);
+		}
+		return labels;
+	})();
+	$: canFold = !readonly && previewWithMoved.length > 0;
 
 	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
 	let hideCompleted = false;
 	$: hidingCompleted = hideCompleted && showsProgressRow;
-	$: showHideCompletedToggle = canFold && showsProgressRow && (completedSubtasksCount > 0 || hideCompleted);
+	// The Hide toggles are card settings, not reactions to content: they
+	// show on every editable card with a progress bar, even with nothing to
+	// hide yet (SPEC 0069).
+	$: showProgressFilters = !readonly && showsProgressRow;
 
 	// A subtask closed while hiding first stays fully visible in its checked
 	// state, then fades, instead of vanishing under the pointer. Declared
@@ -570,9 +599,10 @@
 	onDestroy(() => fadeTimers.forEach(clearTimeout));
 
 	$: renderedChildren = hidingCompleted
-		? filterCompletedSourceNodes(task.previewSourceChildren,
+		? filterCompletedSourceNodes(cardPreview,
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
-		: task.previewSourceChildren;
+		: cardPreview;
+
 </script>
 
 {#snippet dateAction(className: string, size: number)}
@@ -655,6 +685,17 @@
 		}}
 >
 	<!-- Task row -->
+	{#if parentTask}
+		<!-- SPEC 0069: a detached subtask card names its parent card. It is a
+		     label only: the board has no way to navigate to another card, and
+		     opening the file would be a surprise. A click does nothing, even on
+		     a read-only card that otherwise opens the file. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+		<div class="parent-hint" title={parentTask.content} on:click|stopPropagation>
+			<span class="parent-hint-glyph" aria-hidden="true">↳</span>
+			<span class="parent-hint-name">{parentTask.content}</span>
+		</div>
+	{/if}
 	<TaskLineRow variant="card" hasActions={!readonly}
 		dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -736,16 +777,28 @@
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
 					<span class="task-progress-text">{completedSubtasksCount}/{totalSubtasksCount} ({completionPercentage}%)</span>
-					{#if showHideCompletedToggle}
+					{#if showProgressFilters}
 						<button
 							type="button"
-							class="hide-completed-toggle"
+							class="progress-filter-toggle hide-completed-toggle"
 							class:active={hideCompleted}
 							class:always-visible={toolbarAlwaysVisible}
 							aria-label={hideCompleted ? "Show completed subtasks" : "Hide completed subtasks"}
 							on:click|stopPropagation={() => hideCompleted = !hideCompleted}
 						>
 							<Icon name="lucide-list-checks" size={14} />
+						</button>
+					{/if}
+					{#if showProgressFilters}
+						<button
+							type="button"
+							class="progress-filter-toggle hide-moved-toggle"
+							class:active={hideMoved}
+							class:always-visible={toolbarAlwaysVisible}
+							aria-label={hideMoved ? "Show moved subtasks" : "Hide moved subtasks"}
+							on:click|stopPropagation={() => hideMoved = !hideMoved}
+						>
+							<Icon name="lucide-arrow-right-from-line" size={14} />
 						</button>
 					{/if}
 				</div>
@@ -813,6 +866,8 @@
 				{task}
 				{taskActions}
 				nodes={renderedChildren}
+				movedRowLabels={movedRowLabels}
+				dragColumn={displayColumn}
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}
@@ -1437,8 +1492,9 @@
 		transition: color 0.3s ease;
 	}
 
-	/* Hide completed: shown on hover/focus on desktop, always while on or on mobile. */
-	.hide-completed-toggle {
+	/* Hide completed and Hide moved (SPEC 0069): shown on hover/focus on
+	   desktop, always while on or on mobile. */
+	.progress-filter-toggle {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1469,10 +1525,10 @@
 		}
 	}
 
-	.task:hover .hide-completed-toggle,
-	.task:focus-within .hide-completed-toggle,
-	.hide-completed-toggle.active,
-	.hide-completed-toggle.always-visible {
+	.task:hover .progress-filter-toggle,
+	.task:focus-within .progress-filter-toggle,
+	.progress-filter-toggle.active,
+	.progress-filter-toggle.always-visible {
 		opacity: 1;
 	}
 
@@ -1549,6 +1605,32 @@
 		&:focus-visible {
 			outline: 2px solid var(--background-modifier-border-focus);
 			outline-offset: 1px;
+		}
+	}
+
+	/* SPEC 0069: the detached card's label naming its parent card. */
+	.parent-hint {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		width: 100%;
+		min-width: 0;
+		margin: 0 0 2px;
+		padding: 1px 4px;
+		color: var(--text-muted);
+		font-size: var(--font-ui-smaller);
+		cursor: default;
+
+		.parent-hint-glyph {
+			flex: none;
+			color: var(--interactive-accent);
+			font-weight: 600;
+		}
+
+		.parent-hint-name {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 		}
 	}
 </style>
