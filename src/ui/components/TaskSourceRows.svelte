@@ -3,6 +3,7 @@
 	import type { TaskActions } from "../tasks/actions";
 	import type { SourceBlockNode } from "../tasks/source_block";
 	import type { Task } from "../tasks/task";
+	import type { BoardColumn } from "../tasks/task_reading";
 	import TaskSourceRow from "./TaskSourceRow.svelte";
 
 	export let app: App;
@@ -10,6 +11,8 @@
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
 	export let nodes: SourceBlockNode[] = [];
+	/** The name of a column a pointer row's chip shows (SPEC 0070). */
+	export let columnLabel: (column: BoardColumn) => string = (column) => column;
 	export let isSelectionMode = false;
 	export let depth = 0;
 	/** Rows just closed under Hide completed, fading before they leave (SPEC 0059). */
@@ -20,10 +23,13 @@
 </script>
 
 {#each nodes as node (node.rowIndex)}
+	{@const pointer = task.pointerColumn(node.rowIndex)}
+	<!-- SPEC 0070: a pointer row stands for a moved subtask, which is interactive only on its own card. -->
 	<TaskSourceRow
 		{app}
 		{task}
-		{taskActions}
+		taskActions={pointer ? undefined : taskActions}
+		pointerLabel={pointer ? columnLabel(pointer) : undefined}
 		{node}
 		{isSelectionMode}
 		{depth}
@@ -37,6 +43,7 @@
 				{task}
 				{taskActions}
 				nodes={node.sourceChildren}
+				{columnLabel}
 				{isSelectionMode}
 				depth={depth + 1}
 				{fadingRowIndexes}

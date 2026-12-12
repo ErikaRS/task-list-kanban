@@ -27,6 +27,11 @@
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
+	/**
+	 * SPEC 0070: set on a pointer row, the column its moved subtask sits in.
+	 * The row is read-only and faded, with a chip naming that column.
+	 */
+	export let pointerLabel: string | undefined = undefined;
 	export let isSelectionMode = false;
 	export let depth = 0;
 	/** Fades the row (and its nested rows) out before Hide completed drops it. */
@@ -415,6 +420,7 @@
 <div
 	class="source-row"
 	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
+	class:is-pointer={pointerLabel !== undefined}
 	class:is-source-list-item={isListItem}
 	class:is-dragging={isDragging}
 	class:is-fading-out={fadingOut}
@@ -426,7 +432,7 @@
 	use:touchDrag={readonly ? undefined : touchSource}
 	use:dropZone={readonly ? undefined : rowZone}
 >
-	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
+	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly || pointerLabel !== undefined} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
 			{#if !editTarget && node.kind === "task" && taskActions}
@@ -454,6 +460,11 @@
 				onSave={save}
 				onClose={() => editTarget = null}
 			/>
+		{:else if pointerLabel !== undefined}
+			<div class="source-row-pointer">
+				<div class="source-row-preview markdown-rendered is-readonly" bind:this={previewContainerEl}></div>
+				<span class="source-row-pointer-chip">→ {pointerLabel}</span>
+			</div>
 		{:else if readonly}
 			<div class="source-row-preview markdown-rendered is-readonly" bind:this={previewContainerEl}></div>
 		{:else}
@@ -640,5 +651,31 @@
 
 	.is-ignored-task .source-row-preview {
 		color: var(--text-normal);
+	}
+
+	.source-row.is-pointer {
+		opacity: 0.55;
+	}
+
+	.source-row-pointer {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--size-2-2);
+
+		.source-row-preview {
+			flex: 1 1 auto;
+			min-width: 0;
+		}
+	}
+
+	.source-row-pointer-chip {
+		flex: none;
+		padding: 0 var(--size-2-2);
+		border-radius: var(--radius-s);
+		background: var(--background-modifier-hover);
+		color: var(--text-muted);
+		font-size: var(--font-ui-smaller);
+		line-height: var(--task-line-row-height, 1.5rem);
+		white-space: nowrap;
 	}
 </style>

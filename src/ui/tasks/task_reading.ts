@@ -87,17 +87,19 @@ export function taskVisibility(
 
 export type TaskLineReading = {
 	readonly done: boolean;
+	readonly cancelled: boolean;
 	readonly properties: TaskPropertyMap;
 };
 
-/** Done-ness and properties of a task line under the board's markers and schema. */
+/** Done-ness, cancellation, and properties of a task line under the board's markers and schema. */
 export function readTaskLine(
 	rawLine: string,
 	status: string,
-	settings: { doneStatusMarkers: string; propertySchema: PropertySchema },
+	settings: { doneStatusMarkers: string; cancelledStatusMarkers?: string; propertySchema: PropertySchema },
 ): TaskLineReading {
 	return {
 		done: isStatusMatch(status, settings.doneStatusMarkers),
+		cancelled: isStatusMatch(status, settings.cancelledStatusMarkers ?? ""),
 		properties: settings.propertySchema.parseProperties(rawLine),
 	};
 }
@@ -122,18 +124,20 @@ export type TaskPlacement = {
 /**
  * Where a task line goes on a board. The board's columns are matched in one
  * pass in board order (tag columns by specificity), so a status column
- * listed before a tag column wins over that tag.
+ * listed before a tag column wins over that tag. Without `statusPlaces`,
+ * the status is not matched at all (SPEC 0070: an open subtask).
  */
 export function placeTaskLine(
 	facts: TaskLineFacts,
 	reading: TaskLineReading,
 	columnDefinitions: ColumnDefinition[],
 	propertySchema: PropertySchemaOption,
+	{ statusPlaces = true }: { statusPlaces?: boolean } = {},
 ): TaskPlacement {
 	const matched = resolveMatchedColumnDefinition(columnDefinitions, {
 		tags: new Set(facts.tags),
 		content: facts.content,
-		status: facts.status,
+		status: statusPlaces ? facts.status : undefined,
 		priority: getTaskPriorityMatchValue(propertySchema, reading.properties),
 		prioritySchema: propertySchema === PropertySchemaOption.TasksPlugin
 			? PropertySchemaOption.TasksPlugin
@@ -146,6 +150,36 @@ export function placeTaskLine(
 		? matched.id
 		: undefined;
 	return { matched, column: reading.done ? undefined : columnFromLine(facts, matched), taggedColumn };
+}
+
+/** The board column a task shows in: Done when done, else where its line places it. */
+export type BoardColumn = ColumnTag | "done" | "uncategorised";
+
+/** Whether a subtask's status places it (SPEC 0070): open (`[ ]`) can't be told from unset, so it never does. */
+export function subtaskStatusPlaces(status: string): boolean {
+	return status !== " ";
+}
+
+/**
+ * The column a task line puts its task in. A top-level task (no
+ * `parentColumn`) goes where its line places it, as it always has. A
+ * subtask (SPEC 0070) goes where its own signals place it, or else rides
+ * with its parent: done and cancelled subtasks always ride, and an open
+ * status is no signal.
+ */
+export function taskColumn(
+	facts: TaskLineFacts,
+	reading: TaskLineReading,
+	parentColumn: BoardColumn | undefined,
+	columnDefinitions: ColumnDefinition[],
+	propertySchema: PropertySchemaOption,
+): BoardColumn {
+	if (parentColumn === undefined) {
+		return reading.done ? "done" : placeTaskLine(facts, reading, columnDefinitions, propertySchema).column ?? "uncategorised";
+	}
+	if (reading.done || reading.cancelled) return parentColumn;
+	return placeTaskLine(facts, reading, columnDefinitions, propertySchema, { statusPlaces: subtaskStatusPlaces(facts.status) }).column
+		?? parentColumn;
 }
 
 function columnFromLine(facts: TaskLineFacts, matched: ColumnDefinition | undefined): ColumnTag | "done" | undefined {
