@@ -236,9 +236,9 @@ the existing editing (status picker, text edit, ticking).
 card; setting it back returns it.
 
 ### Phase 2: Hide moved subtasks
-1. ⬜ The per-card toggle; both Hide toggles show whenever the progress bar
+1. ✅ The per-card toggle; both Hide toggles show whenever the progress bar
    does (requirement 8).
-2. ⬜ Tests; gates; deploy.
+2. ✅ Tests; gates; deploy.
 
 **Deliverable:** Pointer rows can be hidden per card.
 
