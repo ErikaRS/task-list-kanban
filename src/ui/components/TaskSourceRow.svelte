@@ -259,14 +259,19 @@
 	}
 
 	let lastRenderedMarkdownKey = "";
+	// The element rendered into. Switching branches (editing, or a row that
+	// stops or starts being a pointer, SPEC 0070) binds a fresh, empty one,
+	// which needs rendering even when the text is unchanged.
+	let lastRenderedContainer: HTMLDivElement | undefined;
 	$: if (editTarget) lastRenderedMarkdownKey = "";
 	$: if (previewText && previewContainerEl && !editTarget) {
 		const markdownKey = JSON.stringify({
 			source: previewText,
 			path: task.path,
 		});
-		if (markdownKey !== lastRenderedMarkdownKey) {
+		if (markdownKey !== lastRenderedMarkdownKey || previewContainerEl !== lastRenderedContainer) {
 			lastRenderedMarkdownKey = markdownKey;
+			lastRenderedContainer = previewContainerEl;
 			void renderMarkdown();
 		}
 	}
