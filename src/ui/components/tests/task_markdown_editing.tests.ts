@@ -355,3 +355,20 @@ it("renders a source row read-only when it has no task actions", async () => {
 	await tick();
 	expect(h.host.querySelector("textarea")).toBeNull();
 });
+
+// SPEC 0070: a moved subtask dragged back to its parent's column stops being
+// a pointer in the same row component, which swaps its preview element.
+it("renders a pointer row's text again when it becomes an ordinary row", async () => {
+	const h = await fixture("- [ ] Parent\n  - [ ] Child #later");
+	const pointer = h.task.sourceChildren[0]!;
+	component = new TaskSourceRow({ target: h.host, props: { app: {} as never, task: h.task, node: pointer, pointerLabel: "Later" } });
+	await tick(); await Promise.resolve(); await tick();
+	expect(h.host.querySelector(".source-row-pointer .source-row-preview")?.textContent).toBe("Preview");
+	expect(h.host.querySelector(".source-row-pointer-chip")?.textContent).toBe("→ Later");
+
+	const back = { ...pointer, rawLine: "  - [ ] Child #todo", content: "Child #todo" };
+	(component as unknown as { $set(props: object): void }).$set({ node: back, taskActions: h.actions, pointerLabel: undefined });
+	await tick(); await Promise.resolve(); await tick();
+	expect(h.host.querySelector(".source-row-pointer")).toBeNull();
+	expect(h.host.querySelector(".source-row-preview")?.textContent).toBe("Preview");
+});
