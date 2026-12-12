@@ -55,10 +55,6 @@
 	export let accentColor: string | undefined = undefined;
 	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let treatNestedTasksAsSubtasks: boolean = false;
-	/** SPEC 0069: keep moved subtask rows (with their column hint) in the parent card. */
-	export let showMovedSubtaskRows: boolean = true;
-	/** SPEC 0069: subtask rows can be dragged onto a column as their own card. */
-	export let movableSubtaskCards: boolean = false;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
 	export let isManualOrder: boolean = false;
@@ -180,7 +176,7 @@
 	// column makes the row a detached card there. The column the row was
 	// dragged from refuses it, so a reorder that misses its target row
 	// silently changes nothing.
-	$: subtaskDrag = movableSubtaskCards && !readonly ? subtaskRowDropFor($subtaskDraggingStore, column) : null;
+	$: subtaskDrag = treatNestedTasksAsSubtasks && !readonly ? subtaskRowDropFor($subtaskDraggingStore, column) : null;
 
 	const cellZone: DropZoneAdapter = {
 		accepts: () => subtaskDrag !== null || canDrop,
@@ -275,7 +271,6 @@
 						{consolidateTags}
 						{excludedTags}
 						{treatNestedTasksAsSubtasks}
-						{showMovedSubtaskRows}
 						displayColumn={column}
 						displaySecondaryId={cell.secondaryId}
 						isSelectionMode={isSelectMode}

@@ -326,7 +326,6 @@ describe("movable subtask cards", () => {
 	it("turns a subtask with its own column tag into a card of that column", async () => {
 		const { tasks } = await parseFileTasks(source, {
 			treatNestedTasksAsSubtasks: true,
-			movableSubtaskCards: true,
 			columns: testColumns,
 			placementTags: testPlacementTags,
 		});
@@ -361,7 +360,6 @@ describe("movable subtask cards", () => {
 	it("keeps an untagged or same-column subtask inside the parent card", async () => {
 		const { tasks } = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Same column #todo\n  - [ ] Untagged", {
 			treatNestedTasksAsSubtasks: true,
-			movableSubtaskCards: true,
 			columns: testColumns,
 			placementTags: testPlacementTags,
 		});
@@ -372,14 +370,12 @@ describe("movable subtask cards", () => {
 	it("reattaches a moved subtask that returns to the parent's column", async () => {
 		const moved = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #planning", {
 			treatNestedTasksAsSubtasks: true,
-			movableSubtaskCards: true,
 			columns: testColumns,
 			placementTags: testPlacementTags,
 		});
 		expect(moved.tasks).toHaveLength(2);
 		const back = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #todo", {
 			treatNestedTasksAsSubtasks: true,
-			movableSubtaskCards: true,
 			columns: testColumns,
 			placementTags: testPlacementTags,
 		});
@@ -390,7 +386,6 @@ describe("movable subtask cards", () => {
 		const { tasks } = await parseFileTasks(
 			"- [ ] Root #todo\n  - [ ] Attached\n    - [ ] Deeper #planning", {
 				treatNestedTasksAsSubtasks: true,
-				movableSubtaskCards: true,
 				columns: testColumns,
 				placementTags: testPlacementTags,
 			});
@@ -401,13 +396,11 @@ describe("movable subtask cards", () => {
 		expect(Object.fromEntries(root.detachedSubtaskRows)).toEqual({ 2: "planning" });
 	});
 
-	it("stays off without the setting or without nested-tasks-as-subtasks", async () => {
-		const withNestedOff = await parseFileTasks(source, { movableSubtaskCards: true, columns: testColumns, placementTags: testPlacementTags });
-		expect(withNestedOff.tasks.map(task => task.content)).toEqual(["Plan launch", "Book venue", "Make schedule"]);
-		expect(withNestedOff.tasks[0]!.detachedSubtaskRows.size).toBe(0);
-		const withMovableOff = await parseFileTasks(source, { treatNestedTasksAsSubtasks: true, columns: testColumns, placementTags: testPlacementTags });
-		expect(withMovableOff.tasks.map(task => task.content)).toEqual(["Plan launch"]);
-		expect(withMovableOff.tasks[0]!.detachedSubtaskRows.size).toBe(0);
+	it("stays off with nested tasks as their own cards", async () => {
+		const { tasks } = await parseFileTasks(source, { columns: testColumns, placementTags: testPlacementTags });
+		expect(tasks.map(task => task.content)).toEqual(["Plan launch", "Book venue", "Make schedule"]);
+		expect(tasks[0]!.detachedSubtaskRows.size).toBe(0);
+		expect(tasks[1]!.parentTask).toBeUndefined();
 	});
 });
 
@@ -415,7 +408,6 @@ async function parseFileTasks(
 	contents: string,
 	options: {
 		treatNestedTasksAsSubtasks?: boolean;
-		movableSubtaskCards?: boolean;
 		ignoredStatusMarkers?: string;
 		replaceArchiveTagWithStatus?: boolean;
 		archiveStatusMarkers?: string;
@@ -450,7 +442,6 @@ async function parseFileTasks(
 		excludedTaskTags: options.excludedTaskTags ?? new Set(),
 		propertySchema: new NoneSchema(),
 		treatNestedTasksAsSubtasks: options.treatNestedTasksAsSubtasks ?? false,
-		movableSubtaskCards: options.movableSubtaskCards ?? false,
 	});
 
 	return {

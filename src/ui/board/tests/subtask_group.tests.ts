@@ -35,7 +35,6 @@ async function parseTasks(contents: string): Promise<Task[]> {
 		excludedTaskTags: new Set(),
 		propertySchema: new NoneSchema(),
 		treatNestedTasksAsSubtasks: true,
-		movableSubtaskCards: true,
 	});
 	return [...tasksByTaskId.values()].sort((a, b) => a.rowIndex - b.rowIndex);
 }

@@ -45,7 +45,6 @@ export function getMarkerSettings(settings: SettingValues) {
 		),
 		propertySchema: getSchemaImpl(settings.propertySchema ?? PropertySchemaOption.None),
 		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
-		movableSubtaskCards: settings.movableSubtaskCards ?? false,
 	};
 }
 
@@ -70,7 +69,6 @@ export async function updateMapsFromFile({
 	excludedTaskTags,
 	propertySchema,
 	treatNestedTasksAsSubtasks,
-	movableSubtaskCards,
 	isCurrent = () => true,
 }: {
 	fileHandle: TFile;
@@ -97,7 +95,6 @@ export async function updateMapsFromFile({
 	excludedTaskTags: Set<string>;
 	propertySchema: PropertySchema;
 	treatNestedTasksAsSubtasks?: boolean;
-	movableSubtaskCards?: boolean;
 	/** Reject obsolete asynchronous reads before touching the shared cache. */
 	isCurrent?: () => boolean;
 }) {
@@ -127,13 +124,13 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
-		// Movable subtask cards (SPEC 0069): a nested task with explicit
-		// placement info that points at a column other than its nearest
+		// Movable subtask cards (SPEC 0069), part of nested mode: a nested
+		// task whose own line places it in a column other than its nearest
 		// owning card's column becomes a card there, with a link back to
-		// that card. Every other nested row stays inside its parent card,
-		// so a subtask is shown exactly once either way. Parents are always
-		// earlier rows, so `cardByRowIndex` is filled before a child runs.
-		const movableMode = movableSubtaskCards && (treatNestedTasksAsSubtasks ?? false);
+		// that card. Every other nested row stays inside its parent card.
+		// Parents are always earlier rows, so `cardByRowIndex` is filled
+		// before a child runs.
+		const movableMode = treatNestedTasksAsSubtasks ?? false;
 		const cardByRowIndex = new Map<number, Task>();
 		for (const node of nodesByRowIndex.values()) {
 			if (node.kind !== "task" || node.taskVisibility !== "visible") continue;

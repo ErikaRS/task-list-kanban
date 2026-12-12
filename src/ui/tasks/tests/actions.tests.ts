@@ -889,7 +889,7 @@ describe("task actions", () => {
 			it("rewrites only the subtask's line, and the row detaches on the next parse", async () => {
 				const { actions, taskId, contents, tasks, reload } = await setupNestedActions(
 					"- [ ] Parent #todo\n  - [ ] Child\n  - [ ] Sibling",
-					{ columns: tagColumns, movableSubtaskCards: true },
+					{ columns: tagColumns },
 				);
 				await actions.moveSourceTaskRowToColumn(taskId, 1, "later" as ColumnTag);
 				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child #later\n  - [ ] Sibling");
@@ -908,7 +908,7 @@ describe("task actions", () => {
 			it("reattaches a row by dropping its placement info, so it follows the parent", async () => {
 				const { actions, taskId, contents, reload, tasks } = await setupNestedActions(
 					"- [ ] Parent #todo\n  - [ ] Child #later",
-					{ columns: tagColumns, movableSubtaskCards: true },
+					{ columns: tagColumns },
 				);
 				await actions.moveSourceTaskRowToColumn(taskId, 1, "todo" as ColumnTag);
 				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
@@ -923,7 +923,7 @@ describe("task actions", () => {
 			it("reattaches a detached card dragged into the parent's column", async () => {
 				const { actions, contents, reload, tasks } = await setupNestedActions(
 					"- [ ] Parent #todo\n  - [ ] Child #later",
-					{ columns: tagColumns, movableSubtaskCards: true },
+					{ columns: tagColumns },
 				);
 				await reload();
 				const child = tasks().find(task => task.content === "Child")!;
@@ -934,7 +934,7 @@ describe("task actions", () => {
 			it("clears the placement tag when moving to uncategorised", async () => {
 				const { actions, taskId, contents } = await setupNestedActions(
 					"- [ ] Parent #todo\n  - [ ] Child #later",
-					{ columns: tagColumns, movableSubtaskCards: true },
+					{ columns: tagColumns },
 				);
 				await actions.moveSourceTaskRowToColumn(taskId, 1, "uncategorised");
 				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
@@ -1898,7 +1898,7 @@ function setupActionsForLine(
 
 async function setupNestedActions(
 	initialContents: string,
-	options: { statusMarkerOrder?: string; doneStatusMarkers?: string; ignoredStatusMarkers?: string; propertySchemaOption?: PropertySchemaOption; columns?: ColumnDefinition[]; movableSubtaskCards?: boolean } = {},
+	options: { statusMarkerOrder?: string; doneStatusMarkers?: string; ignoredStatusMarkers?: string; propertySchemaOption?: PropertySchemaOption; columns?: ColumnDefinition[] } = {},
 ) {
 	const fileHandle = { path: "tasks.md" };
 	const fileContents = new Map([[fileHandle.path, initialContents]]);
@@ -1913,7 +1913,6 @@ async function setupNestedActions(
 		doneStatusMarkers: options.doneStatusMarkers,
 		ignoredStatusMarkers: options.ignoredStatusMarkers,
 		columns: options.columns,
-		movableSubtaskCards: options.movableSubtaskCards,
 	});
 	const task = Array.from(tasksByTaskId.values())[0]!;
 	const { actions, contents } = setupActions(
@@ -1938,7 +1937,7 @@ async function setupNestedActions(
 			metadataByTaskId.clear();
 			await parseNestedFileIntoMaps({ fileHandle, fileContents, tasksByTaskId, metadataByTaskId,
 				doneStatusMarkers: options.doneStatusMarkers, ignoredStatusMarkers: options.ignoredStatusMarkers,
-				columns: options.columns, movableSubtaskCards: options.movableSubtaskCards });
+				columns: options.columns });
 			return Array.from(tasksByTaskId.values())[0]!;
 		},
 	};
@@ -2012,7 +2011,6 @@ async function parseNestedFileIntoMaps({
 	ignoredStatusMarkers,
 	nested = true,
 	columns,
-	movableSubtaskCards,
 }: {
 	fileHandle: { path: string };
 	fileContents: Map<string, string>;
@@ -2022,7 +2020,6 @@ async function parseNestedFileIntoMaps({
 	ignoredStatusMarkers?: string;
 	nested?: boolean;
 	columns?: ColumnDefinition[];
-	movableSubtaskCards?: boolean;
 }) {
 	await updateMapsFromFile({
 		fileHandle: fileHandle as never,
@@ -2041,7 +2038,6 @@ async function parseNestedFileIntoMaps({
 		excludedTaskTags: new Set(),
 		propertySchema: new NoneSchema(),
 		treatNestedTasksAsSubtasks: nested,
-		movableSubtaskCards,
 	});
 }
 
