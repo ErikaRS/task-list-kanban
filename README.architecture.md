@@ -166,27 +166,43 @@ file rows
   Placement is one pass over the board's columns in board order, so a `[ ]`
   status column listed before a tag column wins over that tag.
 - **Cards** (`task_cards.ts`): a `CardPolicy` is the only code that reads
-  nested mode. `isCard` says which visible or archived nodes are cards;
-  `coverage` says how far a card's preview, progress, and filters reach:
-  `subtree` (all nested items and the task's continuation lines), `own`
-  (nested items that are not cards of their own), or `line` (the first line
-  alone).
+  nested mode. `parentOf` names the task a node sits under on the board (the
+  nearest enclosing task that isn't ignored); `isCard` says which visible or
+  archived nodes are cards; `coverage` says how far a card's preview,
+  progress, and filters reach: `subtree` (all nested items and the task's
+  continuation lines), `own` (nested items that are not cards of their own),
+  `pointers` (every nested item, but a nested card keeps only its own line,
+  with nothing under it), or `line` (the first line alone). The policy asks a
+  `CardBoard` (`cardBoardFromSourceTree` in `tasks.ts`) for each node's
+  visibility, whether it is cancelled, and its column.
 
   | Policy | Card | Preview | Progress | Filters |
   |---|---|---|---|---|
   | Nested off | every task | `own` | `subtree` | `line` |
-  | Nested on | no shown task above it | `subtree` | `subtree` | `subtree` |
+  | Nested on | no placing parent, or a column other than its parent's (SPEC 0070) | `pointers` | `pointers` | `pointers` |
 
-  `deriveCards` gives each card a `CardScope` (the coverage plus the nested
-  rows that are cards of their own). The board derives visible cards and the
-  archive archived ones. `Task` applies the scope through
-  `coveredSourceNodes` in `previewSourceChildren`, `subtaskProgress`,
+  Columns come from `taskColumn` in `task_reading.ts`. A top-level task is
+  placed as always. A subtask takes its parent's column unless its own line
+  places it elsewhere; done and cancelled subtasks and an open `[ ]` status
+  never place one. `deriveCards` resolves parents first and memoizes each
+  node's column. It gives each card a `CardScope`: the coverage, the nested
+  rows that are cards of their own with their columns (`separateCards`), and,
+  for a nested card, its parent and the parent's column. The board derives
+  visible cards and the archive archived ones. `Task` applies the scope
+  through `coveredSourceNodes` in `previewSourceChildren`, `subtaskProgress`,
   `searchedSourceChildren`, and `searchedContinuation`; filters read the last
-  two.
+  two. Preview rows that are cards of their own render as faded pointer rows
+  (`Task.pointerColumn`).
+- **Subtask drops** (`subtask_drops.ts`, SPEC 0070): which board columns a
+  moved card or a subtask row can be dropped on, and whether a moved card
+  reattaches (loses the signal it moved by), moves, or is refused. Cards pass
+  their refused columns in `DraggingData`; rows pass a `canDropOnColumn`
+  check in `subtaskDraggingStore`, so board cells need no column logic.
+  `actions.ts` writes the drops (`editTaskColumns`, `moveSourceRowToColumn`)
+  with the same `changeColumnTransform` as any column change.
 
-**Changing board behavior:** a new way to show tasks (SPEC 0070's nested
-subtask cards, roll-ups, a tree view) is a new policy or derivation, not a
-change to the tree or to `Task`. A new line fact every reader agrees on goes
+**Changing board behavior:** a new way to show tasks (roll-ups, a tree
+view) is a new policy or derivation, not a change to the tree or to `Task`. A new line fact every reader agrees on goes
 in the tree; anything that needs a board setting to read goes in
 `task_reading.ts`. `src/ui/tasks/tests/task_tree.tests.ts` pins each card's
 column, preview, progress, and filter matches for both policies; a change
