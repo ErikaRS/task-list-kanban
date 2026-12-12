@@ -208,8 +208,9 @@ A tag board, deeper:
 
 1. ✅ **A done parent's placed subtasks** (decided 2026-12-12): they become
    their own cards (requirement 3a).
-2. **Closing #247.** Not yet: #247 carries status updates for its author.
-   Close it with thanks and a link here when the owner says so.
+2. ✅ **Closing #247** (decided 2026-12-12): closed with thanks and a link
+   here once [#261](https://github.com/ErikaRS/task-list-kanban/pull/261)
+   merged.
 
 ## Implementation Plan
 
