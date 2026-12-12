@@ -16,6 +16,7 @@ import {
 	type SourceBlockNode,
 	type SourceTaskNode,
 } from "./source_block";
+import { buildTaskForest, type TaskNode } from "./task_tree";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
 import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
@@ -120,7 +121,8 @@ export async function updateMapsFromFile({
 			propertySchema,
 		};
 
-		const { nodesByRowIndex, parentByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
+		const { roots, nodesByRowIndex, parentByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
+		const forest = buildTaskForest(roots, fileHandle.path);
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
@@ -128,7 +130,8 @@ export async function updateMapsFromFile({
 			if (node.kind !== "task" || node.taskVisibility !== "visible"
 				|| (treatNestedTasksAsSubtasks && hasOwningTaskAncestor(node, parentByRowIndex))) continue;
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, node.sourceChildren, node.source, treatNestedTasksAsSubtasks ?? false);
+				node.rowIndex, parseContext, node.sourceChildren, node.source, treatNestedTasksAsSubtasks ?? false,
+				forest.byRowIndex.get(node.rowIndex) as TaskNode);
 			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
 			previousTaskIds.delete(task.id);
 		}
@@ -201,8 +204,8 @@ export function buildSourceTree({ rows, sources, parseContext, excludedTaskTags 
 		node.sourceChildren.push(...source.children.map(child => convert(child, node)));
 		return node;
 	}
-	(sources ?? parseMarkdownSource(rows.join("\n"))).forEach(source => convert(source));
-	return { nodesByRowIndex, parentByRowIndex };
+	const roots = (sources ?? parseMarkdownSource(rows.join("\n"))).map(source => convert(source));
+	return { roots, nodesByRowIndex, parentByRowIndex };
 }
 
 export function hasOwningTaskAncestor(

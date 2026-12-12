@@ -1,3 +1,4 @@
+import type { TaskNode } from "./task_tree";
 import type { Brand } from "src/brand";
 import { editableMarkdownSource, legacyBreaksToMarkdown, markdownBlock, markdownBody, paragraphContinuation, sourceLines, type MarkdownSource } from "./markdown_source";
 import type {
@@ -290,30 +291,20 @@ export class Task {
 		sourceChildren: SourceBlockNode[] = [],
 		readonly source?: MarkdownSource,
 		readonly includeDescendantsInFilters = true,
+		/**
+		 * This card's node in the file's task tree (SPEC 0070). Set by the
+		 * parsers; tasks built on their own (tests, previews) have none.
+		 */
+		readonly node?: TaskNode,
 	) {
 		this.originalLine = sourceLines(rawContent)[0] ?? rawContent;
-		const [, blockLink] = rawContent.match(blockLinkRegexp) ?? [];
+		const { blockLink, indentation, status, content } = parseTaskLineFacts(rawContent);
 		this.blockLink = blockLink;
-
-		const match = (
-			blockLink ? rawContent.replace(blockLinkRegexp, "") : rawContent
-		).match(taskStringRegex);
-
-		if (!match) {
-			throw new Error(
-				"Attempted to create a task from invalid raw content"
-			);
-		}
-
-		const [, indentation, status, content] = match;
-		if (!content) {
-			throw new Error("Content not found in raw content");
-		}
 
 		this.sourceChildren = sourceChildren;
 		const tags = getTagsFromContent(content);
 
-		this._id = createTaskId(content + fileHandle.path + rowIndex);
+		this._id = createTaskNodeId(content, fileHandle.path, rowIndex);
 		this.content = content;
 		this.rawTextContent = content;
 		this._displayStatus = status || " ";
@@ -708,8 +699,38 @@ export class Task {
 	}
 }
 
-function createTaskId(value: string): string {
-	return createMobileTaskId(value);
+/**
+ * The facts every reader agrees on for a task line, before any board
+ * setting applies: indentation, status marker, text, and block link
+ * (SPEC 0070). Shared by `Task` and the task tree so ids never drift.
+ */
+export function parseTaskLineFacts(rawContent: string): {
+	indentation: string;
+	status: string;
+	content: string;
+	blockLink: string | undefined;
+} {
+	const [, blockLink] = rawContent.match(blockLinkRegexp) ?? [];
+	const match = (
+		blockLink ? rawContent.replace(blockLinkRegexp, "") : rawContent
+	).match(taskStringRegex);
+
+	if (!match) {
+		throw new Error(
+			"Attempted to create a task from invalid raw content"
+		);
+	}
+
+	const [, indentation, status, content] = match;
+	if (!content) {
+		throw new Error("Content not found in raw content");
+	}
+	return { indentation: indentation ?? "", status: status ?? "", content, blockLink };
+}
+
+/** A task's id: its text, file path, and row (SPEC 0070 keeps today's formula). */
+export function createTaskNodeId(content: string, path: string, rowIndex: number): string {
+	return createMobileTaskId(content + path + rowIndex);
 }
 
 /** A deterministic, browser-safe fallback for ephemeral task-store keys. */

@@ -232,20 +232,20 @@ line resolves to, as on `main`.
 
 ## Implementation Plan
 
-### Phase 1: Tree parse, boards unchanged
+### Phase 1: Tree parse, boards unchanged ✅ COMPLETE
 **Goal:** Every task line parses into a `TaskNode`; boards look and
 behave exactly as before.
 
-1. ⬜ Pin today's behavior: tests that parse a nested fixture (tags,
+1. ✅ Pin today's behavior: tests that parse a nested fixture (tags,
    statuses, notes, done and cancelled rows, three levels deep) with nested
    mode on and off, and record each card's column, preview rows, progress,
    and filter matches.
-2. ⬜ `task_tree.ts`: `TaskNode`, `NoteNode`, `TaskForest` built from
+2. ✅ `task_tree.ts`: `TaskNode`, `NoteNode`, `TaskForest` built from
    `buildSourceTree`, with parent links and line facts.
-3. ⬜ `Task` holds its `TaskNode` (`task.node`), set by both parsers (board
+3. ✅ `Task` holds its `TaskNode` (`task.node`), set by both parsers (board
    and archive); ids unchanged.
 4. ✅ Answer open question 1 (cancelled counts as done).
-5. ⬜ `npm run build`, `npm test`, `npm run lint`.
+5. ✅ `npm run build`, `npm test`, `npm run lint`.
 
 **Deliverable:** No visible change; the pinned tests pass on the tree.
 
