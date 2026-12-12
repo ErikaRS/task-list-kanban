@@ -211,6 +211,26 @@ it("shows a moved subtask as a read-only pointer that Hide moved drops", async (
 	expect(host.querySelector(".task-progress-text")?.textContent).toBe("0/2 (0%)");
 });
 
+it("ignores clicks on a moved subtask's pointer row, even on a read-only card", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const onOpenCard = vi.fn();
+	const host = await mount("", { readonly: true, props: {
+		task: await parseRoot("- [ ] Plan launch #todo\n  - [ ] Book venue #later\n  - [ ] Make schedule", true, columns),
+		columnTagTableStore: writable({ todo: "Todo", later: "Later" }),
+		onOpenCard,
+	} });
+	const [moved, plain] = Array.from(host.querySelectorAll<HTMLElement>(".source-row"));
+	expect(moved!.classList.contains("is-moved-pointer")).toBe(true);
+	moved!.querySelector<HTMLElement>(".moved-hint")!.click();
+	moved!.click();
+	expect(onOpenCard).not.toHaveBeenCalled();
+	plain!.click();
+	expect(onOpenCard).toHaveBeenCalledTimes(1);
+});
+
 it("offers Hide moved only when a subtask moved", async () => {
 	expect((await mount("- [ ] Plan launch\n  - [ ] Book venue")).querySelector(".hide-moved-toggle")).toBeNull();
 });

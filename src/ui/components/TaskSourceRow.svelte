@@ -75,6 +75,14 @@
 	$: isListItem = node.kind === "task" || (node.source ? !!node.source.listPrefix : getRawListItemText(node) !== null);
 	$: previewText = getSourceNodePreview(node);
 	$: isMovedPointer = movedLabel !== undefined;
+
+	// A pointer row is only a visual: a click must not fall through to the
+	// card, which on a read-only card opens the file (SPEC 0069).
+	function swallowPointerClick(e: MouseEvent) {
+		if (!isMovedPointer) return;
+		e.preventDefault();
+		e.stopPropagation();
+	}
 	$: readonly = taskActions === undefined || isMovedPointer;
 
 	$: if (!$subtaskDraggingStore) {
@@ -421,7 +429,7 @@
 	}
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
 <div
 	class="source-row"
 	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
@@ -436,6 +444,8 @@
 	bind:this={rowEl}
 	use:touchDrag={readonly ? undefined : touchSource}
 	use:dropZone={readonly ? undefined : rowZone}
+	on:click={swallowPointerClick}
+	aria-disabled={isMovedPointer || undefined}
 >
 	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
@@ -654,6 +664,10 @@
 
 	/* SPEC 0069: a moved subtask stays in its parent as a faded, read-only
 	   pointer; the "→ Column" chip names where its card lives. */
+	.source-row.is-moved-pointer {
+		cursor: default;
+	}
+
 	.is-moved-pointer .source-row-preview,
 	.is-moved-pointer .source-row-static-status {
 		opacity: 0.45;
