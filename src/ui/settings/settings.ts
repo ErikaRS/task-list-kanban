@@ -1,6 +1,8 @@
 import { getNewTaskHeadingError } from "../tasks/task_insertion";
 import { TaskColorsEditor } from "./task_colors_editor";
 import { taskColorValidationError } from "../board/task_colors";
+import { QuickActionEditor } from "./quick_action_editor";
+import { quickActionValidationError } from "../tasks/quick_action";
 import { App, Modal, Setting, TFile, setIcon } from "obsidian";
 import { mount, unmount } from "svelte";
 import { ConfirmModal } from "./confirm_modal";
@@ -105,6 +107,7 @@ export interface SettingsSubmitOptions {
 
 export class SettingsModal extends Modal {
 	private taskColorsEditor: TaskColorsEditor | undefined;
+	private quickActionEditor: QuickActionEditor | undefined;
 	private originalSettingsSnapshot: string;
 	private readonly originalPathScopeSnapshot: string;
 	private readonly originalSettings: SettingValues;
@@ -398,6 +401,7 @@ export class SettingsModal extends Modal {
 	/** Rebuilds the whole modal body (used when a reset changes field values). */
 	private rerender() {
 		this.taskColorsEditor?.destroy();
+		this.quickActionEditor?.destroy();
 		const scrollTop = this.scrollWrapper?.scrollTop ?? 0;
 		for (const destroy of this.mountedColumnControls) {
 			destroy();
@@ -434,7 +438,7 @@ export class SettingsModal extends Modal {
 			this.dailyNotePathMessageEl.setText(dailyNotePathIssue?.message ?? "");
 			this.dailyNotePathMessageEl.toggleClass("is-warning", dailyNotePathIssue?.level === "warning");
 		}
-		this.validationError = columnError ?? pathScopeError ?? headingError ?? dailyNotePathError ?? taskColorValidationError(this.settings.taskColors);
+		this.validationError = columnError ?? pathScopeError ?? headingError ?? dailyNotePathError ?? taskColorValidationError(this.settings.taskColors) ?? quickActionValidationError(this.settings.quickAction);
 		if (this.pathScopeErrorEl) {
 			this.pathScopeErrorEl.setText(pathScopeError ?? "");
 			this.pathScopeErrorEl.style.visibility = pathScopeError ? "visible" : "hidden";
@@ -1499,6 +1503,12 @@ export class SettingsModal extends Modal {
 			"Choose which task detail sets each card's accent color.",
 			["taskColors"],
 		);
+		const quickActionSection = createSection(
+			"quick-action",
+			"Quick action",
+			"Apply preset dates, status, priority, tags, or text to a task in one step (for example, to snooze or triage). Shown on cards once any field is set.",
+			["quickAction"],
+		);
 		const newTasksSection = createSection(
 			"new-tasks", "New tasks",
 			"Choose where new tasks are inserted in every destination file.",
@@ -1541,6 +1551,14 @@ export class SettingsModal extends Modal {
 			this.app, taskColorsSection.createDiv(), this.settings,
 			() => this.touchSettings(),
 			nameEl => this.createOverrideChip(nameEl, ["taskColors"]),
+		);
+		this.quickActionEditor?.destroy();
+		this.quickActionEditor = new QuickActionEditor(
+			this.app,
+			quickActionSection.createDiv(),
+			this.settings,
+			() => this.touchSettings(),
+			(nameEl) => this.createOverrideChip(nameEl, ["quickAction"]),
 		);
 		this.renderNewTasksSection(newTasksSection);
 		this.renderScopeSection(scopeSection);
@@ -1676,6 +1694,7 @@ export class SettingsModal extends Modal {
 					.onChange((value) => {
 						this.settings.propertySchema = value as PropertySchemaOption;
 						this.taskColorsEditor?.refresh();
+						this.quickActionEditor?.refresh();
 						this.updateDirtyBanner();
 					});
 			})
@@ -2282,6 +2301,7 @@ export class SettingsModal extends Modal {
 
 	onClose() {
 		this.taskColorsEditor?.destroy();
+		this.quickActionEditor?.destroy();
 		if (this.embeddedSubmitTimer) {
 			window.clearTimeout(this.embeddedSubmitTimer);
 			this.embeddedSubmitTimer = null;
