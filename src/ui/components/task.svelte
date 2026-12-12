@@ -3,6 +3,7 @@
 	import { isDraggingStore } from "../dnd/store";
 	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
+	import type { BoardColumn } from "../tasks/task_reading";
 	import MarkdownBodyEditor from "./MarkdownBodyEditor.svelte";
 	import type { MarkdownSource } from "../tasks/markdown_source";
 	import TaskLineRow from "./TaskLineRow.svelte";
@@ -569,6 +570,14 @@
 	}
 	onDestroy(() => fadeTimers.forEach(clearTimeout));
 
+	// SPEC 0070: the column a pointer row's chip names. A moved subtask always
+	// has a column of its own, so never Uncategorized in practice.
+	function columnLabel(column: BoardColumn): string {
+		if (column === "done") return doneColumnName || "Done";
+		if (column === "uncategorised") return "Uncategorized";
+		return $columnTagTableStore[column] ?? column;
+	}
+
 	$: renderedChildren = hidingCompleted
 		? filterCompletedSourceNodes(task.previewSourceChildren,
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
@@ -654,6 +663,10 @@
 			}
 		}}
 >
+	{#if task.parentLine}
+		<!-- SPEC 0070: a moved subtask names the task it sits under. A label only. -->
+		<div class="task-parent-line" title={task.parentLine}>↳ {task.parentLine}</div>
+	{/if}
 	<!-- Task row -->
 	<TaskLineRow variant="card" hasActions={!readonly}
 		dragHandle={!readonly} {dragEnabled}
@@ -813,6 +826,7 @@
 				{task}
 				{taskActions}
 				nodes={renderedChildren}
+				{columnLabel}
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}
@@ -942,6 +956,16 @@
 {/if}
 
 <style lang="scss">
+	.task-parent-line {
+		padding: var(--size-2-1) var(--size-4-2) 0 var(--task-line-base-padding-left);
+		color: var(--text-faint);
+		font-size: var(--font-ui-smaller);
+		line-height: var(--task-footer-line-height);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
 	.task {
 		--task-accent: var(--task-accent-color, var(--background-modifier-border-hover));
 		--task-content-line-height: 1.5rem;

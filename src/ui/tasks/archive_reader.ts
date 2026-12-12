@@ -3,7 +3,7 @@ import type { TFile, EventRef, Vault } from "obsidian";
 import { writable } from "svelte/store";
 import { getTagsFromContent } from "../../parsing/tags/tags";
 import { Task, isArchivedTaskString, isStatusMatch, validateDoneStatusMarkers, type TaskParseContext } from "./task";
-import { buildSourceTree, sourceChildrenOf, visibilityFromSourceTree } from "./tasks";
+import { buildSourceTree, cardBoardFromSourceTree, sourceChildrenOf } from "./tasks";
 import { cardPolicy, deriveCards } from "./task_cards";
 import { parseMarkdownSource, type MarkdownSource } from "./markdown_source";
 import { parseSourceTaskLine } from "./source_block";
@@ -153,7 +153,7 @@ export class ArchivePageReader {
 			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
 			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: config.context, excludedTaskTags: config.excludedTaskTags });
 			const forest = buildTaskForest(tree.roots, file.path);
-			const archivedCards = deriveCards(forest, visibilityFromSourceTree(tree.nodesByRowIndex), cardPolicy(config.nested), "archived");
+			const archivedCards = deriveCards(forest, cardBoardFromSourceTree(tree.nodesByRowIndex, config.context), cardPolicy(config.nested), "archived");
 			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;

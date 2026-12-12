@@ -142,7 +142,9 @@ describe("buildTaskForest (SPEC 0069)", () => {
 });
 
 // Today's board, pinned before the tree takes over (SPEC 0069 Phase 1).
-// Later phases change these on purpose and say so.
+// Later phases change these on purpose and say so. SPEC 0070 Phase 1: with
+// nested mode on, Book venue (#later) and Draft agenda ([/]) become cards of
+// their own, and Plan launch shows them as pointer rows.
 describe("board behavior pinned for SPEC 0069", () => {
 	const filters = ["parking", "tag:notetag", "agenda"];
 
@@ -259,15 +261,34 @@ describe("board behavior pinned for SPEC 0069", () => {
 			    ],
 			    "preview": [
 			      1,
-			      2,
-			      3,
 			      4,
 			      5,
 			      6,
 			      7,
 			      8,
 			    ],
-			    "progress": "3/7",
+			    "progress": "2/5",
+			  },
+			  {
+			    "card": "Book venue",
+			    "column": "later",
+			    "matches": [
+			      "parking",
+			    ],
+			    "preview": [
+			      2,
+			      3,
+			    ],
+			    "progress": "1/2",
+			  },
+			  {
+			    "card": "Draft agenda",
+			    "column": "started",
+			    "matches": [
+			      "agenda",
+			    ],
+			    "preview": [],
+			    "progress": "0/0",
 			  },
 			  {
 			    "card": "Ship release",

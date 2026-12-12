@@ -18,7 +18,7 @@ import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from 
 import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
-import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine } from "./task_reading";
+import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine, subtaskStatusPlaces, type BoardColumn } from "./task_reading";
 import { coveredSourceNodes, WHOLE_SUBTREE_SCOPE, type CardScope } from "./task_cards";
 
 export { isArchivedTaskString, isStatusMatch };
@@ -294,7 +294,11 @@ export class Task {
 		// this board's settings (SPEC 0069).
 		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags };
 		const reading = readTaskLine(rawContent, this._displayStatus, context);
-		const placement = placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption);
+		// A card that sits under another task is placed by its own signals,
+		// where an open status is none (SPEC 0070); the policy made it a card
+		// because those signals put it in a different column.
+		const placement = placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption,
+			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus) });
 		const matchedColumn = placement.matched;
 		this.properties = reading.properties;
 		this._done = reading.done;
@@ -534,6 +538,22 @@ export class Task {
 		return this._previewSourceChildren ??= coveredSourceNodes(this.sourceChildren, this.scope.coverage.preview, this.scope);
 	}
 	private _previewSourceChildren?: SourceBlockNode[];
+
+	/**
+	 * The text of the task this card sits under on the board, for its parent
+	 * line (SPEC 0070). Undefined for cards that stand alone.
+	 */
+	get parentLine(): string | undefined {
+		return this.scope.parent?.content.trim();
+	}
+
+	/**
+	 * The column of the nested card a preview row points to (SPEC 0070), or
+	 * undefined when the row is an ordinary row of this card.
+	 */
+	pointerColumn(rowIndex: number): BoardColumn | undefined {
+		return this.scope.coverage.preview === "pointers" ? this.scope.separateCards.get(rowIndex) : undefined;
+	}
 
 	/** The nested source rows filters search, as the card scope covers them. */
 	get searchedSourceChildren(): SourceBlockNode[] {

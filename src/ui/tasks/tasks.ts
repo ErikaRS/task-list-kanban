@@ -14,8 +14,8 @@ import {
 	type SourceBlockNode,
 } from "./source_block";
 import { buildTaskForest, type TaskNode } from "./task_tree";
-import { taskVisibility } from "./task_reading";
-import { cardPolicy, deriveCards, type VisibilityOf } from "./task_cards";
+import { isStatusMatch, readTaskLine, taskColumn, taskVisibility } from "./task_reading";
+import { cardPolicy, deriveCards, type CardBoard, type VisibilityOf } from "./task_cards";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
 import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
@@ -125,7 +125,7 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
-		for (const card of deriveCards(forest, visibilityFromSourceTree(nodesByRowIndex), cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
+		for (const card of deriveCards(forest, cardBoardFromSourceTree(nodesByRowIndex, parseContext), cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
 			const { node, scope } = card;
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
 				node.rowIndex, parseContext, sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node);
@@ -213,6 +213,23 @@ export function visibilityFromSourceTree(nodesByRowIndex: ReadonlyMap<number, So
 	return (node) => {
 		const source = nodesByRowIndex.get(node.rowIndex);
 		return source?.kind === "task" ? source.taskVisibility : "ignored";
+	};
+}
+
+/**
+ * A board's reading of a file's task nodes, for card derivations: their
+ * visibility as `buildSourceTree` read it, and their columns and
+ * cancellation under the board's settings.
+ */
+export function cardBoardFromSourceTree(
+	nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>,
+	parseContext: ConstructorParameters<typeof Task>[3],
+): CardBoard {
+	return {
+		visibilityOf: visibilityFromSourceTree(nodesByRowIndex),
+		isCancelled: (node) => isStatusMatch(node.status, parseContext.cancelledStatusMarkers),
+		columnOf: (node, parentColumn) => taskColumn(node, readTaskLine(node.rawLine, node.status, parseContext),
+			parentColumn, parseContext.columnDefinitions, parseContext.propertySchema.id),
 	};
 }
 
