@@ -180,6 +180,11 @@ export function coveredSourceNodes(nodes: SourceBlockNode[], extent: CardExtent,
 	}
 }
 
+/** The nodes with a card's nested cards left out, pointer rows included: Hide moved (SPEC 0070). */
+export function withoutSeparateCards(nodes: SourceBlockNode[], scope: CardScope): SourceBlockNode[] {
+	return withoutRows(nodes, scope.separateCards);
+}
+
 function withoutRows(nodes: SourceBlockNode[], rows: ReadonlyMap<number, unknown>): SourceBlockNode[] {
 	if (rows.size === 0) return nodes;
 	return nodes.flatMap((node) => rows.has(node.rowIndex)

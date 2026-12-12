@@ -7,6 +7,7 @@ import TaskComponent from "../task.svelte";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
+import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
 
@@ -25,22 +26,23 @@ beforeAll(() => {
 let component: TaskComponent | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
 
-async function parseRoot(contents: string, nested: boolean): Promise<Task> {
+async function parseRoot(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task> {
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
-		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		columnDefinitionsStore: writable(columns), columnPlacementTagTableStore: writable({}), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
 	return [...tasks.values()][0]!;
 }
 
-async function mount(contents: string, { nested = true, readonly = false, props = {} as Record<string, unknown> } = {}) {
+async function mount(contents: string,
+	{ nested = true, readonly = false, columns = [] as ColumnDefinition[], props = {} as Record<string, unknown> } = {}) {
 	const host = document.createElement("div");
 	document.body.append(host);
 	component = new TaskComponent({ target: host, props: {
 		app: {} as never,
-		task: await parseRoot(contents, nested),
+		task: await parseRoot(contents, nested, columns),
 		taskActions: readonly ? undefined : { addSourceBlockRow: vi.fn(async () => {}) } as unknown as TaskActions,
 		columnTagTableStore: writable({}),
 		showFilepath: false,
@@ -183,8 +185,47 @@ it("hides completed subtasks but keeps notes, and folding still hides everything
 	expect(nestedRows(host)).toBe(2);
 });
 
-it("offers Hide completed only when there is a completed subtask", async () => {
-	expect(hideToggle(await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note"))).toBeNull();
+const hideMovedToggle = (host: HTMLElement) => host.querySelector<HTMLButtonElement>(".hide-moved-toggle");
+const laterColumn = { id: "later" as ColumnTag, label: "Later", matchMode: "name", matchTags: [] } as ColumnDefinition;
+
+// SPEC 0070 requirement 8: both toggles show wherever the progress bar does, even with nothing to hide.
+it("offers both Hide toggles on every editable card with a progress bar", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note");
+	expect(hideToggle(host)).not.toBeNull();
+	expect(hideMovedToggle(host)).not.toBeNull();
+	component?.$destroy();
+	const readonly = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
+	expect(readonly.querySelector(".task-progress-text")).not.toBeNull();
+	expect(hideToggle(readonly)).toBeNull();
+	expect(hideMovedToggle(readonly)).toBeNull();
+	component?.$destroy();
+	expect(hideMovedToggle(await mount("- [ ] Plan launch\n  - venue shortlist"))).toBeNull();
+});
+
+it("hides moved subtasks' pointer rows without changing progress", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue #later\n    - [ ] Call venue\n  - [x] Draft post\n  - note",
+		{ columns: [laterColumn], props: { columnTagTableStore: writable({ later: "Later" }) } });
+	const pointers = () => host.querySelectorAll(".source-row.is-pointer").length;
+	expect(nestedRows(host)).toBe(3);
+	expect(pointers()).toBe(1);
+	expect(host.querySelector(".source-row-pointer-chip")?.textContent).toBe("→ Later");
+	expect(host.querySelector(".task-progress-text")?.textContent).toBe("1/2 (50%)");
+
+	hideMovedToggle(host)!.click();
+	await tick();
+	expect(hideMovedToggle(host)?.getAttribute("aria-label")).toBe("Show moved subtasks");
+	expect(nestedRows(host)).toBe(2);
+	expect(pointers()).toBe(0);
+	expect(host.querySelector(".task-progress-text")?.textContent).toBe("1/2 (50%)");
+
+	// The two toggles combine: with completed hidden too, only the note is left.
+	hideToggle(host)!.click();
+	await tick();
+	expect(nestedRows(host)).toBe(1);
+
+	hideMovedToggle(host)!.click();
+	await tick();
+	expect(pointers()).toBe(1);
 });
 
 it("holds then fades a subtask closed while hiding before it leaves", async () => {
