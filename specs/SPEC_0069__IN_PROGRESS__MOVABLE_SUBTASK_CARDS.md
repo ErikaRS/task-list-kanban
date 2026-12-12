@@ -21,15 +21,17 @@ Either way it is never shown twice. No new Markdown, no new frontmatter.
 
 ## User Requirements
 
-1. With nested mode on and the new setting on, a nested task with its own
-   column placement tag becomes a movable card in that column. Its card shows
-   a parent hint (the parent card's text) at the top.
+1. With nested mode on, a nested task with its own column placement tag
+   becomes a movable card in that column. There is no separate setting: this
+   is what a tagged subtask is expected to do. Its card shows a parent hint
+   (the parent card's text) at the top.
 2. A subtask without its own placement info — or with a tag for the parent's
    column — stays inside the parent card, as before.
-3. The detached card exists exactly once. The parent card keeps its subtask in
-   the progress count and, with **Show moved subtask rows in parent cards**
-   (default on), renders its row as a plain hint row pointing at the column;
-   with the setting off, the parent hides the row and its subtree.
+3. The subtask is interactive in exactly one place, its card. The parent card
+   keeps it in the progress count and shows a faded, read-only pointer row
+   with a `→ <column>` chip, without its subtree. **Hide moved subtasks**, a
+   per-card filter on the progress row next to **Hide completed subtasks**,
+   drops the pointer rows.
 4. Detachment resolves against the nearest owning *card*; rows in between
    (attached subtasks with no card) don't block it.
 5. Writes still act on the complete Markdown item: moving the parent moves the
@@ -51,7 +53,7 @@ Either way it is never shown twice. No new Markdown, no new frontmatter.
 ## High-Level Design
 
 - **Parse** (`updateMapsFromFile` in `tasks.ts`): when
-  `movableSubtaskCards` + `treatNestedTasksAsSubtasks` are on, each visible
+  `treatNestedTasksAsSubtasks` is on, each visible
   nested task is parsed as a `Task`. If its `taggedColumn ?? column` differs
   from the nearest owning card's effective column (`done` / `column` /
   `uncategorised`), it is cached as a card with `parentTask` set and
@@ -63,14 +65,14 @@ Either way it is never shown twice. No new Markdown, no new frontmatter.
 - **Display** (`task.svelte`): the parent's preview filters
   `previewSourceChildren` through `withoutDetachedSubtreeNodes`
   (`source_block.ts`), keeping detached rows as copy rows without their
-  subtree, or dropping them when `showMovedSubtaskRows` is off. Every kept row
-  gets a `→ <column>` hint chip. A detached card renders a parent hint at the
+  subtree, or dropping them under the card's Hide moved filter. Kept rows
+  render read-only and faded (`TaskSourceRow`'s `movedLabel`) with a
+  `→ <column>` chip. A detached card renders a parent hint at the
   top (click opens the parent's card via `viewFile`; disabled read-only).
 - **Placement**: detached cards are ordinary tasks; the matrix places them by
   their own tags. No matrix changes.
-- **Settings**: `movableSubtaskCards` (parse-affecting; in
-  `PARSE_SETTING_KEYS`, so it changes what a board parses), `showMovedSubtaskRows`
-  (display-only; flows through `boardDisplayProps`).
+- **Settings**: none. The first draft added `movableSubtaskCards` and
+  `showMovedSubtaskRows`; Phase 6 removed both.
 
 **Embedded board impact (SPEC 0057):** embeds render the same components and
 spread `boardDisplayProps(settings)`, so they show the same cards, hints, and
@@ -176,16 +178,35 @@ visible.
 5. ⬜ Status, priority, and done markers should not detach a subtask: only
    explicit placement info should (`taggedColumn ?? column` reads both today).
 
+### Phase 6: No settings; read-only pointer rows
+**Goal:** Moving subtasks is simply part of nested mode, and the parent's
+copy of a moved subtask is a pointer, not a second working row.
+
+1. ✅ Remove `movableSubtaskCards`: nested mode always lets tagged subtasks
+   become cards (settings UI, store, `PARSE_SETTING_KEYS`,
+   `boardDisplayProps`, prop chains).
+2. ✅ Remove `showMovedSubtaskRows`; add the per-card **Hide moved subtasks**
+   toggle on the progress row, sharing Hide completed's styling
+   (`progress-filter-toggle`).
+3. ✅ Moved rows in the parent are faded and read-only (no status button,
+   edit, delete, or drag) with a `→ <column>` chip. Component test in
+   `task_folding.tests.ts`.
+4. ✅ README, README.architecture.md, this spec.
+5. ✅ Test vault fixtures in `periodic/2025-10-21.md` with a dedicated board,
+   `periodic/Kanban-Movable-Subtasks.md`.
+
 ### Manual acceptance checks
 
-- ⬜ Manual: nested mode on, movable on: a subtask with its own tag shows
-  once, in its column, with parent hint; the parent shows the hint row.
+- ⬜ Manual: nested mode on: a subtask with its own tag shows as a card in
+  its column, with parent hint; the parent shows a faded `→ Column` pointer
+  row that can't be checked, edited, deleted, or dragged.
+- ⬜ Manual: Hide moved subtasks drops the pointer rows and keeps the
+  progress count; it shows only on cards with a moved subtask.
 - ⬜ Manual: reattach a subtask, then move the parent; the subtask moves with
   it.
 - ⬜ Manual: release a subtask reorder over the parent card's title or
   padding; the file is unchanged.
 - ⬜ Manual: drag detached card to a third column; it moves and keeps its hint.
 - ⬜ Manual: drag it back to the parent's column; it reintegrates.
-- ⬜ Manual: `showMovedSubtaskRows` off hides the row in the parent card.
 - ⬜ Manual: an embedded board matches the board.
 - ⬜ Manual: moving the parent card moves the detached row's lines with it.
