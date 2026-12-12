@@ -115,10 +115,19 @@ No drags, and no Hide toggles (read-only cards show no progress toggles).
 Everything here is a derivation policy over the SPEC 0069 tree; the model
 does not change.
 
-- **Columns:** a subtask's column is `placeTaskLine` on its own line with
-  open, done, and cancelled statuses not counted as signals, falling back
-  to its enclosing task's column. Memoized; parents resolve before
-  children.
+- **Columns:** one function, `subtaskColumn(node, reading, parentColumn,
+  board)`, holds the subtask rule; top-level tasks never call it, so they
+  resolve exactly as today:
+  - done or cancelled → `parentColumn` (it rides with its parent);
+  - otherwise `placeTaskLine` with `statusPlaces: node.status !== " "`, so
+    `[ ]` is not passed to the column matcher and a `[ ]` column cannot
+    claim the row, while tags, text, priority, and other statuses match as
+    usual; no own column → `parentColumn`.
+
+  This needs a `statusPlaces` option on `placeTaskLine` and a `cancelled`
+  field on `readTaskLine`. A later "`[ ]` columns take subtasks" setting
+  would only change what `statusPlaces` is given. Memoized; parents
+  resolve before children.
 - **Cards:** the nested-mode policy of `deriveCards`: a visible task node
   is a card when it has no enclosing task, or its column differs from its
   enclosing task's, and no hidden task (requirement 3) encloses it. A card
