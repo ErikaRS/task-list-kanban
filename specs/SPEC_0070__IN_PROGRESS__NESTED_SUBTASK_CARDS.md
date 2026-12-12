@@ -1,4 +1,4 @@
-Status: DRAFT
+Status: IN_PROGRESS
 
 # SPEC 0070: Nested Subtask Cards
 
@@ -115,35 +115,38 @@ No drags, and no Hide toggles (read-only cards show no progress toggles).
 Everything here is a derivation policy over the SPEC 0069 tree; the model
 does not change.
 
-- **Columns:** one function, `subtaskColumn(node, reading, parentColumn,
-  board)`, holds the subtask rule; top-level tasks never call it, so they
-  resolve exactly as today:
+- **Columns:** one function, `taskColumn(facts, reading, parentColumn,
+  board)` in `task_reading.ts`, holds the rule. Without a `parentColumn` it
+  is the top-level rule, unchanged: Done when done, else where the line
+  places it, else Uncategorized. With one (a subtask):
   - done or cancelled → `parentColumn` (it rides with its parent);
-  - otherwise `placeTaskLine` with `statusPlaces: node.status !== " "`, so
+  - otherwise `placeTaskLine` with `statusPlaces: status !== " "`, so
     `[ ]` is not passed to the column matcher and a `[ ]` column cannot
     claim the row, while tags, text, priority, and other statuses match as
     usual; no own column → `parentColumn`.
 
-  This needs a `statusPlaces` option on `placeTaskLine` and a `cancelled`
-  field on `readTaskLine`. A later "`[ ]` columns take subtasks" setting
-  would only change what `statusPlaces` is given. Memoized; parents
-  resolve before children.
-- **Cards:** a new `CardPolicy` (`task_cards.ts`) replaces
-  `NESTED_TASKS_AS_SUBTASKS`. Its `isCard`: a visible task node is a card
-  when it has no enclosing task, or its column differs from its enclosing
-  task's, and no hidden task (requirement 3) encloses it. `isCard` then
-  needs each node's column as well as its visibility, so `deriveCards`
-  passes the policy a `columnOf` alongside `visibilityOf`. The card's
-  `CardScope.separateCardRows` are its moved subtasks, which it shows as
-  pointers.
-- **Parent line:** `enclosingTask(card.node)`. The card it moved out of is
-  the card covering that task.
-- **Preview, counts, and filters:** today's `own` extent drops a separate
-  card's row with its subtree. This policy needs a fourth extent that keeps
-  each separate card's own line as a pointer row and drops only what is
-  under it: previews render those rows as pointers (requirement 7), and
-  progress and filters count each pointer's own line once
-  (requirements 10–11).
+  `placeTaskLine` takes a `statusPlaces` option and `readTaskLine` reads
+  `cancelled`. A later "`[ ]` columns take subtasks" setting would only
+  change what `statusPlaces` is given.
+- **Cards:** `deriveCards` takes a `CardBoard` (visibility, cancellation,
+  and `columnOf(node, parentColumn)` under the board's settings) and
+  resolves each node's column once, parents first, through the policy's
+  `parentOf`. `NESTED_TASKS_AS_SUBTASKS` now implements this spec:
+  `parentOf` is the nearest enclosing task that is not ignored; a visible
+  task is a card when it has none, or when its column differs from that
+  parent's and no cancelled or archived task encloses it (requirement 3).
+  Nested mode off keeps `parentOf` empty, so nothing inherits. Each card's
+  `CardScope.separateCards` maps its nested cards' rows to their columns,
+  and `CardScope.parent` is the task it sits under.
+- **Parent line:** `CardScope.parent`, the policy's `parentOf` (through
+  notes and ignored tasks). The card it moved out of is the card covering
+  that task.
+- **Preview, counts, and filters:** the `own` extent drops a separate
+  card's row with its subtree. Nested mode uses a fourth extent,
+  `pointers`, that keeps each separate card's own line and drops only what
+  is under it: previews render those rows as pointers (requirement 7,
+  `Task.pointerColumn`), and progress and filters count each pointer's own
+  line once (requirements 10–11).
 - **Writes:** existing line transforms. Reattach is `changeColumnTransform`
   to Uncategorized from the column the card left; a row drag writes the
   target column's signal; drop refusal is decided from the target column's
@@ -219,15 +222,15 @@ Builds on [SPEC 0069](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)
 shows as its own card; its parent shows a pointer row. Changed through
 the existing editing (status picker, text edit, ticking).
 
-1. ⬜ Nested-mode inheritance and the open, done, and cancelled exceptions
+1. ✅ Nested-mode inheritance and the open, done, and cancelled exceptions
    (requirements 1–3).
-2. ⬜ The nested-mode card policy: tree rule, one task per card, hidden and
+2. ✅ The nested-mode card policy: tree rule, one task per card, hidden and
    done parents (requirements 3–5).
-3. ⬜ Parent line and inert pointer rows (requirements 6–7).
-4. ⬜ Progress and filters over the card's own tree (requirements 10–11);
+3. ✅ Parent line and inert pointer rows (requirements 6–7).
+4. ✅ Progress and filters over the card's own tree (requirements 10–11);
    update the SPEC 0069 pinned snapshots on purpose.
-5. ⬜ Tests: both Detailed Behavior examples; nested off unchanged.
-6. ⬜ Gates; deploy to the test vault.
+5. ✅ Tests: both Detailed Behavior examples; nested off unchanged.
+6. ✅ Gates; deploy to the test vault.
 
 **Deliverable:** Retagging or restatusing a subtask moves it to its own
 card; setting it back returns it.
