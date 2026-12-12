@@ -159,7 +159,7 @@ export async function updateMapsFromFile({
 				(movableMode && parentCard) ? false : (treatNestedTasksAsSubtasks ?? false));
 			const ownColumn = task.taggedColumn ?? task.column;
 			if (movableMode && parentCard && ownColumn && ownColumn !== "archived"
-				&& ownColumn !== effectiveCardColumn(parentCard)) {
+				&& ownColumn !== parentCard.cardColumn) {
 				parentCard.markDetachedSubtaskRow(node.rowIndex, ownColumn);
 				task.parentTask = parentCard;
 				cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
@@ -193,11 +193,6 @@ export function countStatusMarkers(nodes: Iterable<SourceBlockNode>): Map<string
 		if (node.kind === "task") counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
 	}
 	return counts;
-}
-
-/** The column a card is shown in, including the implicit buckets. */
-function effectiveCardColumn(task: Task): string {
-	return task.done ? "done" : task.column ?? "uncategorised";
 }
 
 function cacheParsedTask({

@@ -903,15 +903,32 @@ describe("task actions", () => {
 				expect(Object.fromEntries(parent.detachedSubtaskRows)).toEqual({ 1: "later" });
 			});
 
-			it("reattaches by writing the parent's column tag", async () => {
+			// A reattached subtask must not carry the parent's tag: it would
+			// detach again, left behind, as soon as the parent moves on.
+			it("reattaches a row by dropping its placement info, so it follows the parent", async () => {
 				const { actions, taskId, contents, reload, tasks } = await setupNestedActions(
 					"- [ ] Parent #todo\n  - [ ] Child #later",
 					{ columns: tagColumns, movableSubtaskCards: true },
 				);
 				await actions.moveSourceTaskRowToColumn(taskId, 1, "todo" as ColumnTag);
-				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child #todo");
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
+
+				const parent = await reload();
+				await actions.changeColumn(parent.id, "later" as ColumnTag);
 				await reload();
+				expect(contents()).toBe("- [ ] Parent #later\n  - [ ] Child");
 				expect(tasks().map(task => task.content)).toEqual(["Parent"]);
+			});
+
+			it("reattaches a detached card dragged into the parent's column", async () => {
+				const { actions, contents, reload, tasks } = await setupNestedActions(
+					"- [ ] Parent #todo\n  - [ ] Child #later",
+					{ columns: tagColumns, movableSubtaskCards: true },
+				);
+				await reload();
+				const child = tasks().find(task => task.content === "Child")!;
+				await actions.changeColumn(child.id, "todo" as ColumnTag);
+				expect(contents()).toBe("- [ ] Parent #todo\n  - [ ] Child");
 			});
 
 			it("clears the placement tag when moving to uncategorised", async () => {

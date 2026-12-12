@@ -740,6 +740,11 @@ export class Task {
 	 */
 	parentTask: Task | undefined = undefined;
 
+	/** The column this card is shown in, including the implicit Done and Uncategorised buckets. */
+	get cardColumn(): ColumnTag | DefaultColumns | "archived" {
+		return this.done ? "done" : this.column ?? "uncategorised";
+	}
+
 	private findSourceBlockNode(rowIndex: number): SourceBlockNode | null {
 		return flattenSourceBlockNodes(this.sourceChildren).find((node) => node.rowIndex === rowIndex) ?? null;
 	}
