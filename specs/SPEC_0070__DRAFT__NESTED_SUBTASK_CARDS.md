@@ -10,7 +10,7 @@ move subtasks independently while **Treat nested tasks as subtasks** is on).
 Inspired by [#247](https://github.com/ErikaRS/task-list-kanban/pull/247) from
 mattelacchiato and the review of it. This spec replaces #247 and its spec;
 it is built fresh on the task tree model
-([SPEC 0069](SPEC_0069__IN_PROGRESS__TASK_TREE_MODEL.md)).
+([SPEC 0069](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)).
 
 With nested mode on, a board shows only top-level tasks as cards, so a
 subtask can never sit in a different column from its parent. In Jira terms,
@@ -128,15 +128,22 @@ does not change.
   field on `readTaskLine`. A later "`[ ]` columns take subtasks" setting
   would only change what `statusPlaces` is given. Memoized; parents
   resolve before children.
-- **Cards:** the nested-mode policy of `deriveCards`: a visible task node
-  is a card when it has no enclosing task, or its column differs from its
-  enclosing task's, and no hidden task (requirement 3) encloses it. A card
-  covers its node's subtree down to child cards, which become pointers:
-  `Card = { node, column, pointers: { node, column }[] }`.
+- **Cards:** a new `CardPolicy` (`task_cards.ts`) replaces
+  `NESTED_TASKS_AS_SUBTASKS`. Its `isCard`: a visible task node is a card
+  when it has no enclosing task, or its column differs from its enclosing
+  task's, and no hidden task (requirement 3) encloses it. `isCard` then
+  needs each node's column as well as its visibility, so `deriveCards`
+  passes the policy a `columnOf` alongside `visibilityOf`. The card's
+  `CardScope.separateCardRows` are its moved subtasks, which it shows as
+  pointers.
 - **Parent line:** `enclosingTask(card.node)`. The card it moved out of is
   the card covering that task.
-- **Counts and filters:** `cardProgress` and `cardMatches` fold over the
-  card's coverage plus its pointers' own lines (requirements 10–11).
+- **Preview, counts, and filters:** today's `own` extent drops a separate
+  card's row with its subtree. This policy needs a fourth extent that keeps
+  each separate card's own line as a pointer row and drops only what is
+  under it: previews render those rows as pointers (requirement 7), and
+  progress and filters count each pointer's own line once
+  (requirements 10–11).
 - **Writes:** existing line transforms. Reattach is `changeColumnTransform`
   to Uncategorized from the column the card left; a row drag writes the
   target column's signal; drop refusal is decided from the target column's
@@ -203,7 +210,9 @@ A tag board, deeper:
 
 ## Implementation Plan
 
-Depends on SPEC 0069 Phases 2–3 (columns and cards from the tree).
+Builds on [SPEC 0069](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)
+(complete): `placeTaskLine` and `readTaskLine` in `task_reading.ts`, and
+`CardPolicy`, `deriveCards`, and `CardScope` in `task_cards.ts`.
 
 ### Phase 1: Placed subtasks become their own cards
 **Goal:** With nested mode on, a subtask whose line places it elsewhere
