@@ -193,6 +193,35 @@ their mapping lists; with no schema selected, a saved Status/Priority source
 uses the default color until a schema is enabled again. Color settings never
 write task Markdown, and embedded boards use the same colors.
 
+### Quick Action
+
+Configure **Quick action** in board settings (or in plugin-wide board defaults)
+to add or update a preset combination of task metadata in one step — for
+example, to snooze, defer, or triage tasks using your own dates, statuses,
+tags, or text conventions.
+
+- **Action name**: optional label shown on the card button tooltip, popover
+  header, and bulk Select menu (defaults to **Quick action**).
+- **Due date / Scheduled date / Start date**: enable any subset independently
+  (shown when a **Property schema** is selected). Each enabled date gets its
+  own picker in the popover, kept in sync with an **In N days** control
+  (default `1`, counting from today) so you can shift all enabled dates
+  together or adjust one individually.
+- **Priority**: optionally set a priority level in the active schema's format
+  (shown when a **Property schema** is selected).
+- **Status marker**: optionally replace the task's checkbox marker (for
+  example, `[s]` or `[>]`); normal board and column status rules apply.
+- **Add tags / Add text**: add one or more tags or text literals without
+  duplicating values already on the line.
+
+Quick action is pure addition/upsert: it never clears other fields or hides
+tasks on its own — pair it with your board's filters (such as `start:<=$TODAY`),
+date swimlanes, or status/tag columns. It appears only when at least one
+applicable field is configured (a name alone does not enable it). Switching
+**Property schema** to **None** hides and ignores date and priority fields
+while keeping saved values intact. Saved views do not capture or overwrite
+Quick action, and embedded read-only boards do not show it.
+
 ### Tag Display
 
 Enable **Consolidate tags** in settings to move non-column tags to the card footer.
@@ -452,6 +481,13 @@ Limitations:
   selected card's selection circle to set every selected card at once; a
   status is outlined only if all of them already have it. See
   [Status picker](#status-picker) for which statuses the grid offers.
+- **Quick action**: when configured in board settings, open cards show a
+  lightning-bolt button (next to **Add subtask** on Table cards, or inline on
+  the task line in List layout) and non-Done columns in **Select** mode offer
+  it in the bulk menu. Clicking it opens a popover showing the date pickers
+  (synced with **In N days** from today) and/or a preview of the metadata to be
+  applied in one edit to the card's top-level task line. Hidden on Done cards
+  and read-only embedded boards.
 - **Advance**: choose **Advance** from the card action mode selector beside the total task count above the board, then click a card's arrow to move it to the next configured column. The workflow runs from **Uncategorized** through custom columns to **Done**, then **Archived**, regardless of the board's visual direction or hidden columns.
 - **Cancel or restore**: use the task menu to switch between cancelled and active.
 - **Archive**: archive tasks from the task menu or bulk menu. By default this marks open tasks done and adds the `#archived` tag. Boards configured to replace the tag with an archive status write their first archive marker instead. Completing or archiving a task never removes its priority.

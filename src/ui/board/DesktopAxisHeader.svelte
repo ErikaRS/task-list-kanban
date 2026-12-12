@@ -14,6 +14,7 @@
 	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
 	import type { CardActionMode } from "../selection/card_action_mode";
+	import type { QuickActionSettings } from "../tasks/quick_action";
 	export let bucket: AxisBucket;
 	export let role: "column" | "row";
 	export let app: App;
@@ -31,6 +32,7 @@
 	export let cardActionMode: CardActionMode = "done";
 	export let excludedTags: string[] = [];
 	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
+	export let quickAction: QuickActionSettings | undefined = undefined;
 
 	$: isCollapsibleGroup = bucket.kind === "group" && bucket.meta?.source !== undefined &&
 		bucket.meta.source.kind !== "none";
@@ -95,6 +97,7 @@
 		{columnTagTableStore} {columnColourTableStore} {columnMatchTagTableStore} {columnSubtitleTableStore}
 		{uncategorizedColumnName} {doneColumnName}
 		{cardActionMode}
+		{propertySchemaOption} {quickAction}
 		isCollapsed={bucket.collapsed} desktopAxis={role}
 		onToggleCollapse={() => onToggleCollapse(bucket.id as PrimaryBucketId)} />
 {:else}

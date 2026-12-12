@@ -9,6 +9,7 @@
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
 	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
+	import type { QuickActionSettings } from "../tasks/quick_action";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore, subtaskDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
@@ -52,6 +53,7 @@
 	export let workflowColumns: ColumnTag[] = [];
 	export let accentColor: string | undefined = undefined;
 	export let taskColors: TaskColorSettings | undefined = undefined;
+	export let quickAction: QuickActionSettings | undefined = undefined;
 	export let treatNestedTasksAsSubtasks: boolean = false;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
@@ -259,6 +261,7 @@
 						{showFilepath}
 						{propertyDisplay}
 						{propertySchemaOption}
+						{quickAction}
 						{consolidateTags}
 						{excludedTags}
 						{treatNestedTasksAsSubtasks}

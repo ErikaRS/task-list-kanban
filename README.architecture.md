@@ -76,6 +76,28 @@ This plugin follows a modular architecture with clear separation between parsing
   Done cards match normally. `archive_column.svelte` receives no color settings,
   so archive cards stay neutral. No task parser inputs or write paths change.
 
+**Configurable Quick Action** (`src/ui/tasks/quick_action.ts`, SPEC 0071)
+- `quickAction` is one optional sparse board setting eligible for global board
+  defaults and excluded from saved views. `parseQuickAction` isolates malformed
+  subfields and sheds empty configs to `undefined`; `isQuickActionConfigured`
+  enables the UI only when at least one field applicable to the active
+  `propertySchema` is set (a name alone does not activate it).
+- `settings/quick_action_editor.ts` renders the shared editor in board settings
+  and global defaults with single-unit inheritance, gating Due/Scheduled/Start
+  date toggles and Priority on the active schema while preserving saved values
+  across schema switches.
+- `boardDisplayProps` supplies `quickAction` to Table/List renderers,
+  `BoardCell`, `ColumnHeader`, and `task.svelte`. Open cards show a
+  `lucide-zap` button (`.card-action-row` in Table, `.dense-toolbar` in List),
+  and non-Done columns in Select mode offer it in the bulk menu; Done cards and
+  read-only embedded boards (`taskActions === undefined`) omit all controls.
+- `components/QuickActionPopover.svelte` (portal-mounted via
+  `quick_action_popover.ts`) always opens on trigger, syncing `In N days`
+  (counting from today) with separate per-field date pickers and previewing
+  non-date updates. `taskActions.applyQuickAction` applies
+  `applyQuickActionTransform` in one batched per-file surgical header edit,
+  skipping Done tasks and unchanged lines.
+
 **Embedded Boards** (`src/ui/embed/`, SPEC 0057)
 
 A `task-list-kanban` code block renders a read-only board in a note. It is a

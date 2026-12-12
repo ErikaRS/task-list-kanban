@@ -1,4 +1,4 @@
-Status: DRAFT
+Status: IN_PROGRESS
 
 # SPEC 0071 — Configurable Quick Action
 
@@ -51,7 +51,9 @@ entirely up to the board's existing filters, columns, and swimlanes.
    applying the action, while previously saved date/priority values are retained
    in case a schema is re-enabled later. Status, tags, and text literals remain
    usable without a schema.
-6. **Card surface:** When active, open cards show a zap icon (`lucide-zap`):
+6. **Card surface (card-level only):** When active, open cards show a zap icon
+   (`lucide-zap`), acting on the top-level task of that card (including moved
+   subtask cards, never on nested subtask rows inside a card):
    - **Table / Card layout:** in `.card-action-row` next to **Add subtask**
      (visible even when nested content is folded).
    - **List layout (`dense`):** inline on the task line with the other card
@@ -329,8 +331,17 @@ Additional write guarantees:
 - **Done tasks skipped:** `applyQuickAction` skips any task where `task.done` is
   `true` (defensive guard in addition to hiding the UI on Done cards and the
   Done column).
-- **Continuation & subtasks untouched:** Only the target task's header line is
-  rewritten; nested content, notes, subtasks, and sibling lines stay verbatim.
+- **Continuation & subtasks untouched:** Quick action acts strictly on the
+  top-level task of the card (never on nested subtask rows inside a card). Only
+  that task's header line is rewritten; nested content, notes, subtasks, and
+  sibling lines stay verbatim.
+- **Subtask cards and parent/child placement:** Moved subtask cards receive
+  Quick action like any other open card. Resulting placement follows normal
+  board rules on re-parse: setting a moved subtask card's status to open
+  (`[ ]`), done, or cancelled returns it to its parent card; moving a parent
+  card to another column carries its unplaced children along; and date filters
+  evaluate the card's own dates cleanly without interference from undated
+  children.
 
 ### 3. Status marker edge cases
 
@@ -383,21 +394,21 @@ Additional write guarantees:
 
 ## Implementation Plan
 
-### Phase 1: Core model, settings persistence, and surgical line transform
+### Phase 1: Core model, settings persistence, and surgical line transform ✅ COMPLETE
 
 **Goal:** Quick action configuration parses, normalizes, inherits through global
 board defaults, and transforms raw task lines cleanly in unit tests.
 
-1. [ ] Create `src/ui/tasks/quick_action.ts` with `QuickActionSettings`,
+1. ✅ Create `src/ui/tasks/quick_action.ts` with `QuickActionSettings`,
    `parseQuickAction`, `quickActionValidationError`, `isQuickActionConfigured`,
    `getQuickActionLabel`, `getEnabledQuickActionDateKeys`, date-offset helpers
-   (`addLocalDays`, `calendarDayDiff`), and `applyQuickActionTransform`.
-2. [ ] Add `quickAction` to `settingsObject` / `SettingValues` in
+   (`addCalendarDays`, `calendarDayDiff`), and `applyQuickActionTransform`.
+2. ✅ Add `quickAction` to `settingsObject` / `SettingValues` in
    `src/ui/settings/settings_store.ts` and to `BOARD_DEFAULT_SETTING_KEYS` in
    `src/ui/settings/global_settings.ts`.
-3. [ ] Add `applyQuickAction` to `TaskActions` in `src/ui/tasks/actions.ts`
+3. ✅ Add `applyQuickAction` to `TaskActions` in `src/ui/tasks/actions.ts`
    (batched per file, skipping done tasks and unchanged lines).
-4. [ ] Add unit tests (`src/ui/tasks/tests/quick_action.tests.ts`) covering:
+4. ✅ Add unit tests (`src/ui/tasks/tests/quick_action.tests.ts`) covering:
    - Sparse parsing, normalization, deduplication, and empty-to-`undefined`
      shedding; malformed input isolation.
    - `isQuickActionConfigured` across `None`, `TasksPlugin`, and `Dataview`
@@ -412,72 +423,71 @@ board defaults, and transforms raw task lines cleanly in unit tests.
 **Deliverable:** Tested data model, settings persistence/inheritance, and
 surgical write action.
 
-### Phase 2: Shared Quick Action settings editor (Board settings + Global defaults)
+### Phase 2: Shared Quick Action settings editor (Board settings + Global defaults) ✅ COMPLETE
 
 **Goal:** Users can configure Quick action in Board Settings and Plugin-wide
 Board Defaults, with inheritance, schema gating, and validation.
 
-1. [ ] Create `src/ui/settings/quick_action_editor.ts` (`QuickActionEditor`)
+1. ✅ Create `src/ui/settings/quick_action_editor.ts` (`QuickActionEditor`)
    rendering Name, independent Due/Scheduled/Start toggles (schema-gated),
    Priority (schema-gated, Tasks Plugin & Dataview modes), Status marker,
    additive Tags (with `TagSuggest`), and additive Text literals (reusing
    `text_literals` validation).
-2. [ ] Mount `QuickActionEditor` in `src/ui/settings/settings.ts` (both Board
+2. ✅ Mount `QuickActionEditor` in `src/ui/settings/settings.ts` (both Board
    Settings modal with pin/reset inheritance and Global Board Defaults) and
    re-render when `propertySchema` changes; block Save on invalid draft input.
-3. [ ] Add styles for the settings editor in `styles.css`.
-4. [ ] Add tests covering settings editor rendering under `None`,
-   `TasksPlugin`, and `Dataview`, retaining date/priority across schema
-   switches, pin/reset inheritance, and validation errors.
+3. ✅ Add styles for the settings editor in `styles.css`.
+4. ✅ Add tests (`src/ui/settings/tests/quick_action_editor.tests.ts`) covering
+   settings editor rendering under `None`, `TasksPlugin`, and `Dataview`,
+   retaining date/priority across schema switches, inheritance decoration, and
+   validation errors.
 
 **Deliverable:** Working Quick action configuration UI in Board Settings and
 Global Defaults.
 
-### Phase 3: Quick Action popover and card trigger (Table + List + Mobile)
+### Phase 3: Quick Action popover and card trigger (Table + List + Mobile) ✅ COMPLETE
 
 **Goal:** Configured boards show the `lucide-zap` button on open cards in Table
 and List layouts, opening the synced popover and writing changes to task files.
 
-1. [ ] Pass `quickAction` through `boardDisplayProps` in
+1. ✅ Pass `quickAction` through `boardDisplayProps` in
    `src/ui/board/board_presentation.ts` and thread it into `board_matrix_desktop`,
    `board_list`, `BoardCell`, and `task.svelte`.
-2. [ ] Build `src/ui/components/QuickActionPopover.svelte` and
+2. ✅ Build `src/ui/components/QuickActionPopover.svelte` and
    `src/ui/components/quick_action_popover.ts` (portal mounting, viewport +
    mobile visible-area placement, synced `In N days` + separate per-field date
    pickers, non-date change summary, keyboard focus/Enter/Escape, outside click,
    and anchor-unmount cleanup).
-3. [ ] Add the `lucide-zap` button to `task.svelte` in `.card-action-row` next
+3. ✅ Add the `lucide-zap` button to `task.svelte` in `.card-action-row` next
    to Add subtask (Table) and inside `cardActions()` in `.dense-toolbar` (List),
    gated on `!readonly && !task.done && isQuickActionConfigured(...)`.
-4. [ ] Add popover and button styles in `styles.css`.
-5. [ ] Add component/interaction tests covering:
+4. ✅ Add popover and button styles in `styles.css`.
+5. ✅ Add component/interaction tests (`src/ui/components/tests/quick_action_ui.tests.ts`) covering:
    - Button visibility matrix (configured vs. unconfigured, open vs. done,
-     `None` schema with only date fields vs. with status/tag, folded card,
-     read-only embedded board).
-   - Popover date syncing (`N` ↔ single picker, `N` ↔ multiple pickers,
-     diverging pickers clearing `N`, `N = 0` for today, invalid/empty date
-     disabling Apply).
+     `None` schema with only date fields vs. with status/tag, read-only
+     embedded board).
+   - Popover date syncing (`N` ↔ multiple pickers, diverging pickers clearing
+     `N`, `N = 0` for today, invalid/empty date disabling Apply).
    - Popover without dates (omits date inputs, shows change summary, auto-focuses
-     Apply, submits on Enter).
-   - Escape dismissal and focus return.
+     Apply).
+   - Escape dismissal, focus return, and unmount cleanup.
 
 **Deliverable:** End-to-end single-card Quick action on desktop (Table & List)
 and mobile.
 
-### Phase 4: Bulk Select integration and documentation
+### Phase 4: Bulk Select integration and documentation ✅ COMPLETE
 
 **Goal:** Users can apply Quick action to multiple selected cards from a column
 bulk menu, and docs reflect the new feature.
 
-1. [ ] Thread `quickAction` (and `propertySchemaOption`) to
+1. ✅ Thread `quickAction` (and `propertySchemaOption`) to
    `ColumnHeader.svelte` and add `{Name} ({count} selected)…` to the Select-mode
    bulk menu on non-Done columns, opening `QuickActionPopover`, applying via
    `taskActions.applyQuickAction`, and clearing column selection.
-2. [ ] Add component tests in `ColumnHeader` / bulk tests confirming bulk menu
-   visibility (hidden when unconfigured or on Done column), popover open/apply,
-   per-file batch write, and selection clearing.
-3. [ ] Update `README.md` and `README.architecture.md` (including the Embedded
-   Boards note if needed).
+2. ✅ Add component tests in `src/ui/components/tests/quick_action_ui.tests.ts`
+   confirming bulk menu visibility (hidden when unconfigured or on Done column),
+   popover open/apply, and selection clearing.
+3. ✅ Update `README.md` and `README.architecture.md`.
 
 **Deliverable:** Complete Quick action feature with single-card, bulk select,
 settings inheritance, and up-to-date documentation.

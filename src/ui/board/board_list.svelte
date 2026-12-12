@@ -18,6 +18,7 @@
 	import ColumnHeader from "../components/ColumnHeader.svelte";
 	import BoardCell from "./BoardCell.svelte";
 	import type { TaskColorSettings } from "./task_colors";
+	import type { QuickActionSettings } from "../tasks/quick_action";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import type { ManualOrderStore } from "../tasks/manual_order";
@@ -37,6 +38,7 @@
 
 	export let app: App;
 	export let taskColors: TaskColorSettings | undefined = undefined;
+	export let quickAction: QuickActionSettings | undefined = undefined;
 	export let matrix: BoardMatrix;
 	export let taskActions: TaskActions | undefined = undefined;
 	/** Read-only boards only: a card click (outside links) opens the board. */
@@ -130,6 +132,8 @@
 					{uncategorizedColumnName}
 					{doneColumnName}
 					{cardActionMode}
+					{propertySchemaOption}
+					{quickAction}
 					compactMobileHeader={true}
 					headingId={`mobile-column-${pBucket.id}`}
 				/>
@@ -158,6 +162,7 @@
 						{#if !isCellFolded(pBucket, sBucket)}
 							<BoardCell
 							{taskColors}
+							{quickAction}
 							{app}
 							cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
 							primaryTasks={tasksByPrimary[pBucket.id] ?? []}
@@ -228,6 +233,8 @@
 								{uncategorizedColumnName}
 								{doneColumnName}
 								{cardActionMode}
+								{propertySchemaOption}
+								{quickAction}
 								taskCountOverride={getListCellTaskCount(matrix, pBucket.id, sBucket.id)}
 								compactMobileHeader={true}
 								headingId={`mobile-cell-${sBucket.id}-${pBucket.id}`}
@@ -237,6 +244,7 @@
 						{#if !isCellFolded(pBucket, sBucket)}
 							<BoardCell
 								{taskColors}
+								{quickAction}
 								{app}
 								cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
 								primaryTasks={tasksByPrimary[pBucket.id] ?? []}

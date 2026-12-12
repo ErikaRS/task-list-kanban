@@ -29,6 +29,8 @@
 	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
 	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
+	import { getQuickActionLabel, isQuickActionConfigured, type QuickActionSettings } from "../tasks/quick_action";
 	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
@@ -48,6 +50,7 @@
 	export let showFilepath: boolean;
 	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
 	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
+	export let quickAction: QuickActionSettings | undefined = undefined;
 	export let consolidateTags: boolean;
 	export let excludedTags: string[] = [];
 	export let displayColumn: ColumnTag | DefaultColumns;
@@ -110,6 +113,28 @@
 			if (newRowIndex != null) autoEditRowIndex = newRowIndex;
 		});
 	}
+	let quickActionButtonEl: HTMLButtonElement | undefined;
+	$: showQuickAction = !readonly && !task.done && isQuickActionConfigured(quickAction, propertySchemaOption);
+	$: quickActionLabel = getQuickActionLabel(quickAction);
+
+	function openCardQuickAction(e: MouseEvent) {
+		const actions = taskActions;
+		const anchor = e.currentTarget instanceof HTMLElement ? e.currentTarget : quickActionButtonEl;
+		if (!actions || !anchor || !quickAction || !showQuickAction) return;
+		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
+		openQuickActionPopover({
+			anchor,
+			quickAction,
+			propertySchemaOption,
+			getVisibleBottom: Platform.isMobile
+				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
+				: undefined,
+			onApply: (dates) => {
+				void actions.applyQuickAction([task.id], dates);
+			},
+		});
+	}
+
 	// #244: the flag button sets the priority in the board's metadata format.
 	function openPriorityMenu(e: MouseEvent) {
 		if (!(e.currentTarget instanceof HTMLElement)) return;
@@ -505,6 +530,9 @@
 
 	// Cleanup on destroy
 	onDestroy(() => {
+		if (quickActionButtonEl) {
+			closeQuickActionPopoverFor(quickActionButtonEl);
+		}
 		if (markdownComponent) {
 			markdownComponent.unload();
 		}
@@ -643,6 +671,19 @@
 			on:click|stopPropagation={addSubtask}
 		>
 			<Icon name="lucide-list-plus" size={16} />
+		</button>
+	{/if}
+	{#if showQuickAction}
+		<button
+			type="button"
+			class="card-action quick-action-button"
+			aria-label={quickActionLabel}
+			title={quickActionLabel}
+			aria-haspopup="dialog"
+			bind:this={quickActionButtonEl}
+			on:click|stopPropagation={openCardQuickAction}
+		>
+			<Icon name="lucide-zap" size={16} />
 		</button>
 	{/if}
 {/snippet}
@@ -858,17 +899,32 @@
 		{/if}
 	{/if}
 
-	{#if taskActions && !dense && treatNestedTasksAsSubtasks}
+	{#if taskActions && !dense && (treatNestedTasksAsSubtasks || showQuickAction)}
 		<div class="card-action-row">
-			<button
-				type="button"
-				class="card-action add-subtask-action"
-				aria-label="Add subtask"
-				title="Add subtask"
-				on:click|stopPropagation={addSubtask}
-			>
-				<Icon name="lucide-list-plus" size={16} />
-			</button>
+			{#if treatNestedTasksAsSubtasks}
+				<button
+					type="button"
+					class="card-action add-subtask-action"
+					aria-label="Add subtask"
+					title="Add subtask"
+					on:click|stopPropagation={addSubtask}
+				>
+					<Icon name="lucide-list-plus" size={16} />
+				</button>
+			{/if}
+			{#if showQuickAction}
+				<button
+					type="button"
+					class="card-action quick-action-button"
+					aria-label={quickActionLabel}
+					title={quickActionLabel}
+					aria-haspopup="dialog"
+					bind:this={quickActionButtonEl}
+					on:click|stopPropagation={openCardQuickAction}
+				>
+					<Icon name="lucide-zap" size={16} />
+				</button>
+			{/if}
 		</div>
 	{/if}
 

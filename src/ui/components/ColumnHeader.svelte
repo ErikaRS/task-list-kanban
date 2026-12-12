@@ -1,5 +1,11 @@
 <script lang="ts">
-	import { Menu } from "obsidian";
+	import { Menu, Platform } from "obsidian";
+	import { onDestroy } from "svelte";
+	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
+	import { getQuickActionLabel, isQuickActionConfigured, type QuickActionSettings } from "../tasks/quick_action";
+	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
+	import { MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		type ColumnTag,
 		type DefaultColumns,
@@ -40,6 +46,8 @@
 	export let uncategorizedColumnName: string | undefined = undefined;
 	export let doneColumnName: string | undefined = undefined;
 	export let cardActionMode: CardActionMode = "done";
+	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
+	export let quickAction: QuickActionSettings | undefined = undefined;
 	// A nested renderer can retain this header's column actions while showing a
 	// count scoped to one matrix cell instead of the whole column.
 	export let taskCountOverride: number | undefined = undefined;
@@ -109,10 +117,20 @@
 		? `${selectedCount} selected; ${taskCountLabel} in column`
 		: taskCountLabel;
 
+	let menuContainerEl: HTMLDivElement | undefined;
+	let activeQuickActionAnchor: HTMLElement | undefined;
+
+	onDestroy(() => {
+		if (activeQuickActionAnchor) {
+			closeQuickActionPopoverFor(activeQuickActionAnchor);
+		}
+	});
+
 	function showMenu(e: MouseEvent) {
 		const actions = taskActions;
 		if (!actions) return;
 		const menu = new Menu();
+		const menuAnchor = e.currentTarget instanceof HTMLElement ? e.currentTarget : menuContainerEl;
 
 		if (isSelectMode && selectedCount > 0) {
 			// Bulk actions for selected tasks
@@ -142,6 +160,43 @@
 			}
 
 			menu.addSeparator();
+
+			if (
+				column !== "done"
+				&& quickAction
+				&& isQuickActionConfigured(quickAction, propertySchemaOption)
+				&& menuAnchor
+			) {
+				const actionConfig = quickAction;
+				const schema = propertySchemaOption;
+				const ids = [...selectedIds];
+				const allIds = [...columnTaskIds];
+				const label = getQuickActionLabel(actionConfig);
+				menu.addItem((i) => {
+					i.setTitle(`${label} (${ids.length} selected)…`).onClick(() => {
+						// After the menu closes and restores focus, so the popover keeps it.
+						window.setTimeout(() => {
+							activeQuickActionAnchor = menuAnchor;
+							const ownerWindow = menuAnchor.ownerDocument.defaultView ?? window;
+							openQuickActionPopover({
+								anchor: menuAnchor,
+								quickAction: actionConfig,
+								propertySchemaOption: schema,
+								targetCount: ids.length,
+								getVisibleBottom: Platform.isMobile
+									? () => Math.min(mobileVisibleBottom(menuAnchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
+									: undefined,
+								onApply: (dates) => {
+									void actions.applyQuickAction(ids, dates).then(() => {
+										clearColumnSelections(allIds);
+									});
+								},
+							});
+						}, 0);
+					});
+				});
+				menu.addSeparator();
+			}
 
 			const selectedTasks = selectedIds.map(id => tasks.find(t => t.id === id)).filter(Boolean) as Task[];
 			const allCancelled = selectedTasks.length > 0 && selectedTasks.every(t => t.isCancelled);
@@ -221,7 +276,7 @@
 		{#if isCollapsed || showTaskCount || compactMobileHeader}
 			<span class="task-count" aria-live="polite" aria-label={compactHeaderCountLabel}>{compactHeaderCount}</span>
 		{/if}
-		<div class="header-menu">
+		<div class="header-menu" bind:this={menuContainerEl}>
 			{#if showContextMenu}
 				<IconButton
 					icon="lucide-more-vertical"
