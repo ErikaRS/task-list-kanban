@@ -349,9 +349,10 @@ subtask keeps the full card features. Embedded boards show the same cards.
 
 Any card with nested content has a fold chevron to hide or show all of its
 nested items, including cards with only sub-bullets or notes. Cards with a
-subtask progress bar also offer **Hide completed subtasks** when there are
-closed subtasks, and **Hide moved subtasks** when a subtask has moved to
-another column, which drops its pointer row. Hide completed hides done, cancelled, and archived subtasks with their
+subtask progress bar also offer two card settings on that bar, whether or not
+there is anything to hide yet: **Hide completed subtasks**, and **Hide moved
+subtasks**, which drops the pointer rows of subtasks moved to another column.
+Hide completed hides done, cancelled, and archived subtasks with their
 nested content, while keeping notes and any closed parent needed to show open
 work. Cancelled subtasks count as completed in the progress bar; archived
 subtasks stay out of the count. Folding and hiding affect only the display

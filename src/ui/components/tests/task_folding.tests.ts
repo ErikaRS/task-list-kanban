@@ -231,12 +231,17 @@ it("ignores clicks on a moved subtask's pointer row, even on a read-only card", 
 	expect(onOpenCard).toHaveBeenCalledTimes(1);
 });
 
-it("offers Hide moved only when a subtask moved", async () => {
-	expect((await mount("- [ ] Plan launch\n  - [ ] Book venue")).querySelector(".hide-moved-toggle")).toBeNull();
-});
+// SPEC 0069: the Hide toggles are card settings, shown with the progress bar
+// even when there is nothing to hide yet.
+it("offers both Hide toggles on any editable card with a progress bar", async () => {
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note");
+	expect(hideToggle(host)).not.toBeNull();
+	expect(host.querySelector(".hide-moved-toggle")).not.toBeNull();
 
-it("offers Hide completed only when there is a completed subtask", async () => {
-	expect(hideToggle(await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note"))).toBeNull();
+	const notesOnly = await mount("- [ ] Call dentist\n  - ask about Thursday");
+	expect(notesOnly.querySelector(".progress-filter-toggle")).toBeNull();
+	const readonlyHost = await mount("- [ ] Plan launch\n  - [ ] Book venue", { readonly: true });
+	expect(readonlyHost.querySelector(".progress-filter-toggle")).toBeNull();
 });
 
 it("holds then fades a subtask closed while hiding before it leaves", async () => {

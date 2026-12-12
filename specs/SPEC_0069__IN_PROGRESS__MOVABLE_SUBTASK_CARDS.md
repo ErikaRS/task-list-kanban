@@ -192,7 +192,13 @@ copy of a moved subtask is a pointer, not a second working row.
    edit, delete, or drag) with a `→ <column>` chip. Component test in
    `task_folding.tests.ts`.
 4. ✅ README, README.architecture.md, this spec.
-5. ✅ Test vault fixtures in `periodic/2025-10-21.md` with a dedicated board,
+5. ✅ Pointer rows are purely visual: a click does nothing, even on a
+   read-only card that would otherwise open the file.
+6. ✅ Hide completed and Hide moved are card settings: both show on every
+   editable card with a progress bar, not only when there is something to
+   hide (this changes SPEC 0059's Hide completed, which appeared only with a
+   closed subtask). Test in `task_folding.tests.ts`.
+7. ✅ Test vault fixtures in `periodic/2025-10-21.md` with a dedicated board,
    `periodic/Kanban-Movable-Subtasks.md`.
 
 ### Manual acceptance checks
@@ -201,7 +207,8 @@ copy of a moved subtask is a pointer, not a second working row.
   its column, with parent hint; the parent shows a faded `→ Column` pointer
   row that can't be checked, edited, deleted, or dragged.
 - ⬜ Manual: Hide moved subtasks drops the pointer rows and keeps the
-  progress count; it shows only on cards with a moved subtask.
+  progress count; it and Hide completed show on every card with a progress
+  bar (MV-2 too).
 - ⬜ Manual: reattach a subtask, then move the parent; the subtask moves with
   it.
 - ⬜ Manual: release a subtask reorder over the parent card's title or

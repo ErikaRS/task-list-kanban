@@ -562,12 +562,14 @@
 		return labels;
 	})();
 	$: canFold = !readonly && previewWithMoved.length > 0;
-	$: showHideMovedToggle = !readonly && showsProgressRow && (movedRowColumns.size > 0 || hideMoved);
 
 	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
 	let hideCompleted = false;
 	$: hidingCompleted = hideCompleted && showsProgressRow;
-	$: showHideCompletedToggle = canFold && showsProgressRow && (completedSubtasksCount > 0 || hideCompleted);
+	// The Hide toggles are card settings, not reactions to content: they
+	// show on every editable card with a progress bar, even with nothing to
+	// hide yet (SPEC 0069).
+	$: showProgressFilters = !readonly && showsProgressRow;
 
 	// A subtask closed while hiding first stays fully visible in its checked
 	// state, then fades, instead of vanishing under the pointer. Declared
@@ -782,7 +784,7 @@
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
 					<span class="task-progress-text">{completedSubtasksCount}/{totalSubtasksCount} ({completionPercentage}%)</span>
-					{#if showHideCompletedToggle}
+					{#if showProgressFilters}
 						<button
 							type="button"
 							class="progress-filter-toggle hide-completed-toggle"
@@ -794,7 +796,7 @@
 							<Icon name="lucide-list-checks" size={14} />
 						</button>
 					{/if}
-					{#if showHideMovedToggle}
+					{#if showProgressFilters}
 						<button
 							type="button"
 							class="progress-filter-toggle hide-moved-toggle"
