@@ -603,11 +603,6 @@
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
 		: cardPreview;
 
-	/** Opens the card the subtask moved away from (SPEC 0069). */
-	function openParentTask(e: MouseEvent | KeyboardEvent) {
-		const parent = task.parentTask;
-		if (!readonly && parent) taskActions?.viewFile(parent.id, e);
-	}
 </script>
 
 {#snippet dateAction(className: string, size: number)}
@@ -691,17 +686,15 @@
 >
 	<!-- Task row -->
 	{#if parentTask}
-		<!-- SPEC 0069: a detached subtask card points back to its parent card. -->
-		<button
-			type="button"
-			class="parent-hint"
-			disabled={readonly}
-			title={parentTask.content}
-			on:click|stopPropagation={openParentTask}
-		>
+		<!-- SPEC 0069: a detached subtask card names its parent card. It is a
+		     label only: the board has no way to navigate to another card, and
+		     opening the file would be a surprise. A click does nothing, even on
+		     a read-only card that otherwise opens the file. -->
+		<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+		<div class="parent-hint" title={parentTask.content} on:click|stopPropagation>
 			<span class="parent-hint-glyph" aria-hidden="true">↳</span>
 			<span class="parent-hint-name">{parentTask.content}</span>
-		</button>
+		</div>
 	{/if}
 	<TaskLineRow variant="card" hasActions={!readonly}
 		dragHandle={!readonly} {dragEnabled}
@@ -1615,7 +1608,7 @@
 		}
 	}
 
-	/* SPEC 0069: the detached card's hint back to its parent card. */
+	/* SPEC 0069: the detached card's label naming its parent card. */
 	.parent-hint {
 		display: flex;
 		align-items: center;
@@ -1624,27 +1617,9 @@
 		min-width: 0;
 		margin: 0 0 2px;
 		padding: 1px 4px;
-		border: 0;
-		border-radius: var(--radius-s);
-		background: transparent;
 		color: var(--text-muted);
 		font-size: var(--font-ui-smaller);
-		text-align: left;
-		cursor: pointer;
-
-		&:disabled {
-			cursor: default;
-		}
-
-		&:not(:disabled):hover {
-			background: var(--background-modifier-hover);
-			color: var(--text-normal);
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--background-modifier-border-focus);
-			outline-offset: 1px;
-		}
+		cursor: default;
 
 		.parent-hint-glyph {
 			flex: none;

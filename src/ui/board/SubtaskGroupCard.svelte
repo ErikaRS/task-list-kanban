@@ -17,23 +17,14 @@
 	export let column: string;
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
-
-	function openParentTask(e: MouseEvent | KeyboardEvent) {
-		if (taskActions) taskActions.viewFile(parentTask.id, e);
-	}
 </script>
 
 <div class="subtask-group-card" role="group">
-	<button
-		type="button"
-		class="group-parent-hint"
-		disabled={!taskActions}
-		title={parentTask.content}
-		on:click|stopPropagation={openParentTask}
-	>
+	<!-- A label only, like the detached card's parent hint. -->
+	<div class="group-parent-hint" title={parentTask.content}>
 		<span class="parent-hint-glyph" aria-hidden="true">↳</span>
 		<span class="parent-hint-name">{parentTask.content}</span>
-	</button>
+	</div>
 	<TaskSourceRows
 		{app}
 		task={parentTask}
@@ -65,27 +56,9 @@
 		min-width: 0;
 		margin-bottom: 4px;
 		padding: 2px 4px;
-		border: 0;
-		border-radius: var(--radius-s);
-		background: transparent;
 		color: var(--text-muted);
 		font-size: var(--font-ui-smaller);
-		text-align: left;
-		cursor: pointer;
-
-		&:disabled {
-			cursor: default;
-		}
-
-		&:not(:disabled):hover {
-			background: var(--background-modifier-hover);
-			color: var(--text-normal);
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--background-modifier-border-focus);
-			outline-offset: 1px;
-		}
+		cursor: default;
 
 		.parent-hint-glyph {
 			flex: none;

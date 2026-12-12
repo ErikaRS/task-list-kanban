@@ -68,7 +68,7 @@ Either way it is never shown twice. No new Markdown, no new frontmatter.
   subtree, or dropping them under the card's Hide moved filter. Kept rows
   render read-only and faded (`TaskSourceRow`'s `movedLabel`) with a
   `→ <column>` chip. A detached card renders a parent hint at the
-  top (click opens the parent's card via `viewFile`; disabled read-only).
+  top: a label only, since the board can't navigate to another card.
 - **Placement**: detached cards are ordinary tasks; the matrix places them by
   their own tags. No matrix changes.
 - **Settings**: none. The first draft added `movableSubtaskCards` and
@@ -198,7 +198,9 @@ copy of a moved subtask is a pointer, not a second working row.
    editable card with a progress bar, not only when there is something to
    hide (this changes SPEC 0059's Hide completed, which appeared only with a
    closed subtask). Test in `task_folding.tests.ts`.
-7. ✅ Test vault fixtures in `periodic/2025-10-21.md` with a dedicated board,
+7. ✅ The parent hint on moved cards and group cards is a plain label, no
+   longer a button that opened the file (replaces Phase 3 item 4).
+8. ✅ Test vault fixtures in `periodic/2025-10-21.md` with a dedicated board,
    `periodic/Kanban-Movable-Subtasks.md`.
 
 ### Manual acceptance checks

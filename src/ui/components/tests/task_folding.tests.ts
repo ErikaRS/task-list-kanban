@@ -27,6 +27,10 @@ let component: TaskComponent | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
 
 async function parseRoot(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task> {
+	return (await parseAll(contents, nested, columns))[0]!;
+}
+
+async function parseAll(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task[]> {
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
@@ -34,7 +38,7 @@ async function parseRoot(contents: string, nested: boolean, columns: ColumnDefin
 		columnPlacementTagTableStore: writable(createColumnData(columns).columnPlacementTagTable), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
-	return [...tasks.values()][0]!;
+	return [...tasks.values()];
 }
 
 async function mount(contents: string, { nested = true, readonly = false, props = {} as Record<string, unknown> } = {}) {
@@ -233,6 +237,26 @@ it("ignores clicks on a moved subtask's pointer row, even on a read-only card", 
 
 // SPEC 0069: the Hide toggles are card settings, shown with the progress bar
 // even when there is nothing to hide yet.
+it("labels a moved subtask's card with its parent, and a click goes nowhere", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const moved = (await parseAll("- [ ] Plan launch #todo\n  - [ ] Book venue #later", true, columns))[1]!;
+	const viewFile = vi.fn();
+	const host = await mount("", { props: { task: moved, taskActions: { viewFile } as unknown as TaskActions } });
+	const hint = host.querySelector<HTMLElement>(".parent-hint")!;
+	expect(hint.tagName).toBe("DIV");
+	expect(hint.textContent).toContain("Plan launch");
+	hint.click();
+	expect(viewFile).not.toHaveBeenCalled();
+
+	const onOpenCard = vi.fn();
+	const readonlyHost = await mount("", { readonly: true, props: { task: moved, onOpenCard } });
+	readonlyHost.querySelector<HTMLElement>(".parent-hint")!.click();
+	expect(onOpenCard).not.toHaveBeenCalled();
+});
+
 it("offers both Hide toggles on any editable card with a progress bar", async () => {
 	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue\n  - note");
 	expect(hideToggle(host)).not.toBeNull();
