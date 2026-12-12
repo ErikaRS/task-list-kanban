@@ -1,3 +1,4 @@
+import { buildTaskForest, type TaskNode } from "./task_tree";
 import type { TFile, EventRef, Vault } from "obsidian";
 import { writable } from "svelte/store";
 import { getTagsFromContent } from "../../parsing/tags/tags";
@@ -150,13 +151,15 @@ export class ArchivePageReader {
 			const rows = contents.split("\n");
 			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
 			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: config.context, excludedTaskTags: config.excludedTaskTags });
+			const forest = buildTaskForest(tree.roots, file.path);
 			for (const node of tree.nodesByRowIndex.values()) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (node.kind !== "task" || node.taskVisibility !== "archived"
 					|| (cursor?.path === file.path && node.rowIndex < cursor.row)
 					|| (config.nested && hasOwningTaskAncestor(node, tree.parentByRowIndex))) continue;
 				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
-					config.context, node.sourceChildren, node.source, config.nested);
+					config.context, node.sourceChildren, node.source, config.nested,
+					forest.byRowIndex.get(node.rowIndex) as TaskNode);
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };
 				cards.push({ task, file, row: node.rowIndex, raw: node.rawLine });
