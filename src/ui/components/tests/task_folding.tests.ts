@@ -9,6 +9,7 @@ import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
+import { createColumnData, type ColumnDefinition } from "../../columns/columns";
 
 vi.mock("obsidian", () => ({
 	moment, Platform: { isMobile: false }, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
@@ -25,11 +26,12 @@ beforeAll(() => {
 let component: TaskComponent | undefined;
 afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
 
-async function parseRoot(contents: string, nested: boolean): Promise<Task> {
+async function parseRoot(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task> {
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
-		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		columnDefinitionsStore: writable(columns),
+		columnPlacementTagTableStore: writable(createColumnData(columns).columnPlacementTagTable), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
 	return [...tasks.values()][0]!;
@@ -181,6 +183,36 @@ it("hides completed subtasks but keeps notes, and folding still hides everything
 	chevron(host)!.click();
 	await tick();
 	expect(nestedRows(host)).toBe(2);
+});
+
+// SPEC 0069: a subtask whose card lives in another column stays in its
+// parent as a read-only pointer, and Hide moved drops it like Hide completed.
+it("shows a moved subtask as a read-only pointer that Hide moved drops", async () => {
+	const columns = [
+		{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] },
+		{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] },
+	] as ColumnDefinition[];
+	const host = await mount("", { props: {
+		task: await parseRoot("- [ ] Plan launch #todo\n  - [ ] Book venue #later\n  - [ ] Make schedule", true, columns),
+		taskActions: { viewFile: vi.fn() } as unknown as TaskActions,
+		columnTagTableStore: writable({ todo: "Todo", later: "Later" }),
+	} });
+	const moved = host.querySelector<HTMLElement>(".source-row.is-moved-pointer")!;
+	expect(moved.querySelector(".moved-hint")?.textContent).toBe("→ Later");
+	expect(moved.querySelector(".source-row-status")).toBeNull();
+	expect(moved.querySelector(".delete-subtask-btn")).toBeNull();
+	expect(host.querySelectorAll(".source-row-status")).toHaveLength(1);
+
+	const hideMoved = host.querySelector<HTMLButtonElement>(".hide-moved-toggle")!;
+	hideMoved.click();
+	await tick();
+	expect(hideMoved.getAttribute("aria-label")).toBe("Show moved subtasks");
+	expect(nestedRows(host)).toBe(1);
+	expect(host.querySelector(".task-progress-text")?.textContent).toBe("0/2 (0%)");
+});
+
+it("offers Hide moved only when a subtask moved", async () => {
+	expect((await mount("- [ ] Plan launch\n  - [ ] Book venue")).querySelector(".hide-moved-toggle")).toBeNull();
 });
 
 it("offers Hide completed only when there is a completed subtask", async () => {

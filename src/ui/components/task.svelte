@@ -64,8 +64,6 @@
 	export let isPinned: boolean = false;
 	export let onUnpin: () => void = () => {};
 	export let treatNestedTasksAsSubtasks: boolean = false;
-	/** SPEC 0069: keep moved subtask rows (with their column hint) in the parent card. */
-	export let showMovedSubtaskRows: boolean = true;
 	/**
 	 * Dense list card (SPEC 0055): one line with the card actions, go to file
 	 * and menu as an always-visible toolbar (SPEC 0060). Table cards put the
@@ -540,16 +538,17 @@
 
 	// SPEC 0069 movable subtask cards: rows whose cards live in another
 	// column carry their subtree on their own card, so the parent preview
-	// keeps them as plain hint rows — or hides them entirely when the board
-	// hides moved rows. The full sourceChildren stay untouched for writes,
-	// progress, and filters.
+	// keeps them as faded pointer rows, or drops them under Hide moved, a
+	// per-card filter like Hide completed. The full sourceChildren stay
+	// untouched for writes, progress, and filters.
+	let hideMoved = false;
 	$: movedRowColumns = new Map(task.detachedSubtaskRows);
+	$: movedRowIndexes = new Set(movedRowColumns.keys());
 	$: parentTask = task.parentTask;
-	$: cardPreview = withoutDetachedSubtreeNodes(
-		task.previewSourceChildren,
-		new Set(movedRowColumns.keys()),
-		!showMovedSubtaskRows,
-	);
+	$: previewWithMoved = withoutDetachedSubtreeNodes(task.previewSourceChildren, movedRowIndexes, false);
+	$: cardPreview = hideMoved
+		? withoutDetachedSubtreeNodes(task.previewSourceChildren, movedRowIndexes, true)
+		: previewWithMoved;
 	$: movedRowLabels = (() => {
 		const labels = new Map<number, string>();
 		for (const [rowIndex, column] of movedRowColumns) {
@@ -562,7 +561,8 @@
 		}
 		return labels;
 	})();
-	$: canFold = !readonly && cardPreview.length > 0;
+	$: canFold = !readonly && previewWithMoved.length > 0;
+	$: showHideMovedToggle = !readonly && showsProgressRow && (movedRowColumns.size > 0 || hideMoved);
 
 	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
 	let hideCompleted = false;
@@ -785,13 +785,25 @@
 					{#if showHideCompletedToggle}
 						<button
 							type="button"
-							class="hide-completed-toggle"
+							class="progress-filter-toggle hide-completed-toggle"
 							class:active={hideCompleted}
 							class:always-visible={toolbarAlwaysVisible}
 							aria-label={hideCompleted ? "Show completed subtasks" : "Hide completed subtasks"}
 							on:click|stopPropagation={() => hideCompleted = !hideCompleted}
 						>
 							<Icon name="lucide-list-checks" size={14} />
+						</button>
+					{/if}
+					{#if showHideMovedToggle}
+						<button
+							type="button"
+							class="progress-filter-toggle hide-moved-toggle"
+							class:active={hideMoved}
+							class:always-visible={toolbarAlwaysVisible}
+							aria-label={hideMoved ? "Show moved subtasks" : "Hide moved subtasks"}
+							on:click|stopPropagation={() => hideMoved = !hideMoved}
+						>
+							<Icon name="lucide-arrow-right-from-line" size={14} />
 						</button>
 					{/if}
 				</div>
@@ -1485,8 +1497,9 @@
 		transition: color 0.3s ease;
 	}
 
-	/* Hide completed: shown on hover/focus on desktop, always while on or on mobile. */
-	.hide-completed-toggle {
+	/* Hide completed and Hide moved (SPEC 0069): shown on hover/focus on
+	   desktop, always while on or on mobile. */
+	.progress-filter-toggle {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1517,10 +1530,10 @@
 		}
 	}
 
-	.task:hover .hide-completed-toggle,
-	.task:focus-within .hide-completed-toggle,
-	.hide-completed-toggle.active,
-	.hide-completed-toggle.always-visible {
+	.task:hover .progress-filter-toggle,
+	.task:focus-within .progress-filter-toggle,
+	.progress-filter-toggle.active,
+	.progress-filter-toggle.always-visible {
 		opacity: 1;
 	}
 

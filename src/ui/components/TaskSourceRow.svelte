@@ -27,7 +27,11 @@
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
-	/** SPEC 0069: set when this row's subtask card lives in another column. */
+	/**
+	 * SPEC 0069: set when this row's subtask is a card in another column. The
+	 * row is then a faded, read-only pointer to that card: the card is where
+	 * the subtask is checked, edited, and moved.
+	 */
 	export let movedLabel: string | undefined = undefined;
 	/** SPEC 0069: the board column this row is shown in, recorded when it is dragged. */
 	export let dragColumn: string | undefined = undefined;
@@ -70,7 +74,8 @@
 
 	$: isListItem = node.kind === "task" || (node.source ? !!node.source.listPrefix : getRawListItemText(node) !== null);
 	$: previewText = getSourceNodePreview(node);
-	$: readonly = taskActions === undefined;
+	$: isMovedPointer = movedLabel !== undefined;
+	$: readonly = taskActions === undefined || isMovedPointer;
 
 	$: if (!$subtaskDraggingStore) {
 		isDraggedOver = false;
@@ -420,6 +425,7 @@
 <div
 	class="source-row"
 	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
+	class:is-moved-pointer={isMovedPointer}
 	class:is-source-list-item={isListItem}
 	class:is-dragging={isDragging}
 	class:is-fading-out={fadingOut}
@@ -434,7 +440,7 @@
 	<TaskLineRow {depth} hasActions={true} dragHandle={!readonly} {dragEnabled}
 		onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
 		<svelte:fragment slot="marker">
-			{#if !editTarget && node.kind === "task" && taskActions}
+			{#if !editTarget && node.kind === "task" && taskActions && !readonly}
 				<TaskSourceStatusButton
 					{task}
 					{taskActions}
@@ -473,7 +479,7 @@
 		{/if}
 		<svelte:fragment slot="actions">
 			{#if movedLabel}
-				<span class="moved-hint" title={`This subtask's card lives in ${movedLabel}. Drag it back to its parent's column to reattach it.`}>→ {movedLabel}</span>
+				<span class="moved-hint" title={`Moved to ${movedLabel}. Drag its card back to this column to return it here.`}>→ {movedLabel}</span>
 			{/if}
 			{#if !isSelectionMode && !editTarget && !readonly}
 				<button
@@ -646,13 +652,23 @@
 		color: var(--text-muted);
 	}
 
-	/* SPEC 0069: moved subtask rows keep pointing at their column. */
+	/* SPEC 0069: a moved subtask stays in its parent as a faded, read-only
+	   pointer; the "→ Column" chip names where its card lives. */
+	.is-moved-pointer .source-row-preview,
+	.is-moved-pointer .source-row-static-status {
+		opacity: 0.45;
+		pointer-events: none;
+	}
+
 	.moved-hint {
 		flex: none;
 		margin-left: auto;
-		padding-left: 8px;
-		color: var(--text-faint);
+		padding: 0 6px;
+		border-radius: var(--radius-s);
+		background: var(--background-modifier-hover);
+		color: var(--text-muted);
 		font-size: var(--font-ui-smaller);
+		line-height: 18px;
 		white-space: nowrap;
 	}
 
