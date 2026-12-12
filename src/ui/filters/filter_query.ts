@@ -60,13 +60,13 @@ export interface FilterableTask {
 	path: string;
 	tags: ReadonlySet<string>;
 	properties: TaskPropertyMap;
-	// Nested subtask/note rows rendered on the card (populated when "treat
-	// nested tasks as subtasks" is on). Content and tag matching search
-	// these along with the task's own line — the card matches if any of its
-	// rendered rows satisfies each token.
-	sourceChildren?: SourceBlockNode[];
-	includeDescendantsInFilters?: boolean;
-	previewContinuation?: string;
+	// The nested subtask/note rows and continuation lines the card's scope
+	// lets filters search (SPEC 0069): its whole subtree when nested tasks
+	// are subtasks, none otherwise. Content and tag matching search these
+	// along with the task's own line; the card matches if any of them
+	// satisfies each token.
+	searchedSourceChildren?: SourceBlockNode[];
+	searchedContinuation?: string;
 }
 
 const OPERATORS_BY_TEXT: ReadonlyArray<[string, DateFilterOperator]> = [
@@ -582,20 +582,20 @@ export function taskMatchesFilterQuery(
 		let descendants: SourceBlockNode[] | undefined;
 		let texts: string[] | undefined;
 		let tags: Set<string> | undefined;
-		const getDescendants = () => descendants ??= task.includeDescendantsInFilters !== false && task.sourceChildren?.length
-			? flattenSourceBlockNodes(task.sourceChildren)
+		const getDescendants = () => descendants ??= task.searchedSourceChildren?.length
+			? flattenSourceBlockNodes(task.searchedSourceChildren)
 			: [];
 		return query.clauses.every((clause) => clause.atoms.some((atom) => {
 			let matches: boolean;
 			switch (atom.kind) {
 				case "content":
-					texts ??= [task.content, task.includeDescendantsInFilters !== false ? task.previewContinuation ?? "" : "", ...getDescendants().map(getSourceNodeText)].map((text) => text.toLowerCase());
+					texts ??= [task.content, task.searchedContinuation ?? "", ...getDescendants().map(getSourceNodeText)].map((text) => text.toLowerCase());
 					matches = texts.some((text) => text.includes(atom.value.toLowerCase()));
 					break;
 				case "tag":
 					if (!tags) {
 						tags = new Set(task.tags);
-						if (task.includeDescendantsInFilters !== false) for (const tag of getTagsFromContent(task.previewContinuation ?? "")) tags.add(tag);
+						for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
 						for (const node of getDescendants()) {
 							for (const tag of getTagsFromContent(getSourceNodeText(node))) tags.add(tag);
 						}
@@ -609,14 +609,14 @@ export function taskMatchesFilterQuery(
 			return atom.negative ? !matches : matches;
 		}));
 	}
-	const descendants = task.includeDescendantsInFilters !== false && task.sourceChildren?.length
-		? flattenSourceBlockNodes(task.sourceChildren)
+	const descendants = task.searchedSourceChildren?.length
+		? flattenSourceBlockNodes(task.searchedSourceChildren)
 		: [];
 
 	if (query.contentTerms.length > 0) {
 		const texts = [
 			task.content,
-			task.includeDescendantsInFilters !== false ? task.previewContinuation ?? "" : "",
+			task.searchedContinuation ?? "",
 			...descendants.map(getSourceNodeText),
 		].map((text) => text.toLowerCase());
 		const matchesEveryTerm = query.contentTerms.every((term) => {
@@ -630,7 +630,7 @@ export function taskMatchesFilterQuery(
 
 	if (query.tagGroups.length > 0) {
 		const tags = new Set(task.tags);
-		if (task.includeDescendantsInFilters !== false) for (const tag of getTagsFromContent(task.previewContinuation ?? "")) tags.add(tag);
+		for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
 		for (const node of descendants) {
 			for (const tag of getTagsFromContent(getSourceNodeText(node))) {
 				tags.add(tag);
