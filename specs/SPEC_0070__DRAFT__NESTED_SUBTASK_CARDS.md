@@ -31,10 +31,9 @@ places it elsewhere. No new Markdown, no new settings.
 ### Placement
 
 1. **A subtask inherits its parent's column** unless its own line places it.
-   With nested mode on, the SPEC 0069 column chain uses the parent's column
-   as its inherited layer: own signals, then the parent's column, then
-   default values, then Uncategorized. With nested mode off, nothing
-   changes.
+   With nested mode on, a subtask's column is what its own signals place
+   (SPEC 0069 requirement 4), or else its parent's column. Top-level tasks,
+   and every task with nested mode off, resolve exactly as today.
 2. **Status places a subtask like any other signal, with three
    exceptions.** A tag, text literal, priority, or status marker on a
    subtask's own line places it, except:
@@ -116,10 +115,10 @@ No drags, and no Hide toggles (read-only cards show no progress toggles).
 Everything here is a derivation policy over the SPEC 0069 tree; the model
 does not change.
 
-- **Columns:** `columnOf(node, board, inherited)` with `inherited` = the
-  column of the node's enclosing task, in nested mode. `ownPlacement` in
-  nested mode returns nothing for open, done, and cancelled rows.
-  Memoized; parents resolve before children.
+- **Columns:** a subtask's column is `placeTaskLine` on its own line with
+  open, done, and cancelled statuses not counted as signals, falling back
+  to its enclosing task's column. Memoized; parents resolve before
+  children.
 - **Cards:** the nested-mode policy of `deriveCards`: a visible task node
   is a card when it has no enclosing task, or its column differs from its
   enclosing task's, and no hidden task (requirement 3) encloses it. A card
