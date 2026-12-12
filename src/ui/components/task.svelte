@@ -4,6 +4,7 @@
 	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
 	import type { BoardColumn } from "../tasks/task_reading";
+	import { withoutSeparateCards } from "../tasks/task_cards";
 	import MarkdownBodyEditor from "./MarkdownBodyEditor.svelte";
 	import type { MarkdownSource } from "../tasks/markdown_source";
 	import TaskLineRow from "./TaskLineRow.svelte";
@@ -538,10 +539,14 @@
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
 	$: canFold = !readonly && task.previewSourceChildren.length > 0;
 
-	// SPEC 0059 Hide completed: subtasks only, so it lives on the progress row.
+	// SPEC 0059 Hide completed and SPEC 0070 Hide moved: subtasks only, so
+	// they live on the progress row. Both show on every editable card that
+	// has one, even with nothing to hide.
 	let hideCompleted = false;
+	let hideMoved = false;
 	$: hidingCompleted = hideCompleted && showsProgressRow;
-	$: showHideCompletedToggle = canFold && showsProgressRow && (completedSubtasksCount > 0 || hideCompleted);
+	$: hidingMoved = hideMoved && showsProgressRow;
+	$: showProgressToggles = !readonly && showsProgressRow;
 
 	// A subtask closed while hiding first stays fully visible in its checked
 	// state, then fades, instead of vanishing under the pointer. Declared
@@ -578,10 +583,13 @@
 		return $columnTagTableStore[column] ?? column;
 	}
 
-	$: renderedChildren = hidingCompleted
-		? filterCompletedSourceNodes(task.previewSourceChildren,
-			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
+	$: shownChildren = hidingMoved
+		? withoutSeparateCards(task.previewSourceChildren, task.scope)
 		: task.previewSourceChildren;
+	$: renderedChildren = hidingCompleted
+		? filterCompletedSourceNodes(shownChildren,
+			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
+		: shownChildren;
 </script>
 
 {#snippet dateAction(className: string, size: number)}
@@ -749,16 +757,28 @@
 						<div class="task-progress-bar" style="width: {completionPercentage}%"></div>
 					</div>
 					<span class="task-progress-text">{completedSubtasksCount}/{totalSubtasksCount} ({completionPercentage}%)</span>
-					{#if showHideCompletedToggle}
+					{#if showProgressToggles}
 						<button
 							type="button"
-							class="hide-completed-toggle"
+							class="progress-toggle hide-completed-toggle"
 							class:active={hideCompleted}
 							class:always-visible={toolbarAlwaysVisible}
 							aria-label={hideCompleted ? "Show completed subtasks" : "Hide completed subtasks"}
+							title={hideCompleted ? "Show completed subtasks" : "Hide completed subtasks"}
 							on:click|stopPropagation={() => hideCompleted = !hideCompleted}
 						>
 							<Icon name="lucide-list-checks" size={14} />
+						</button>
+						<button
+							type="button"
+							class="progress-toggle hide-moved-toggle"
+							class:active={hideMoved}
+							class:always-visible={toolbarAlwaysVisible}
+							aria-label={hideMoved ? "Show moved subtasks" : "Hide moved subtasks"}
+							title={hideMoved ? "Show moved subtasks" : "Hide moved subtasks"}
+							on:click|stopPropagation={() => hideMoved = !hideMoved}
+						>
+							<Icon name="lucide-arrow-right-from-line" size={14} />
 						</button>
 					{/if}
 				</div>
@@ -1462,7 +1482,7 @@
 	}
 
 	/* Hide completed: shown on hover/focus on desktop, always while on or on mobile. */
-	.hide-completed-toggle {
+	.progress-toggle {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1493,10 +1513,10 @@
 		}
 	}
 
-	.task:hover .hide-completed-toggle,
-	.task:focus-within .hide-completed-toggle,
-	.hide-completed-toggle.active,
-	.hide-completed-toggle.always-visible {
+	.task:hover .progress-toggle,
+	.task:focus-within .progress-toggle,
+	.progress-toggle.active,
+	.progress-toggle.always-visible {
 		opacity: 1;
 	}
 
