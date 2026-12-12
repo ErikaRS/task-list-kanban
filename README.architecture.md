@@ -133,10 +133,64 @@ reads settings, through a read-only store.
   as well as on a board.
 
 **Task Management** (`src/ui/tasks/`)
-- `task.ts`: Core Task model with parsing and serialization
+- `task.ts`: `Task`, the card type components use, with display and serialization
+- `task_tree.ts`, `task_reading.ts`, `task_cards.ts`: the task tree and what each board derives from it (below)
 - `markdown_source.ts`: Source-positioned Markdown item/block parsing, reversible container indentation, and legacy-break conversion limited to text-edit drafts
 - `store.ts`: Reactive task store with file system integration
 - `actions.ts`: Task manipulation operations (move, done, cancel/restore, archive, delete)
+
+**Task Tree and Derivations** (`src/ui/tasks/`, SPEC 0069)
+
+> The model is what the Markdown says. Everything that mentions a board is
+> derived from it.
+
+```
+file rows
+  → buildSourceTree      SourceBlockNode rows (render and write), each task's visibility
+  → buildTaskForest      TaskForest: TaskNode / NoteNode, line facts and parent links only
+  → deriveCards          the board's CardPolicy: which nodes are cards, and each card's scope
+  → new Task(...)        reads its line (task_reading) and follows its scope
+```
+
+- **Model** (`task_tree.ts`): every task line is a `TaskNode` (row, raw line,
+  status marker, text, tags, block link, parent, nested items); other list
+  items are `NoteNode`s. No board setting touches it. It is a fresh,
+  read-only parse each time: writes edit lines, then the file is parsed
+  again. `enclosingTask` finds the task an item sits under, through notes.
+  Node ids use the card id formula (text + path + row), so a card's id is its
+  node's id.
+- **Reading** (`task_reading.ts`): pure functions of a line's facts and the
+  board's settings. `taskVisibility` (visible, ignored, archived),
+  `readTaskLine` (done, properties), and `placeTaskLine` (the matched column,
+  the column the line places the task in, and the column its tags name).
+  Placement is one pass over the board's columns in board order, so a `[ ]`
+  status column listed before a tag column wins over that tag.
+- **Cards** (`task_cards.ts`): a `CardPolicy` is the only code that reads
+  nested mode. `isCard` says which visible or archived nodes are cards;
+  `coverage` says how far a card's preview, progress, and filters reach:
+  `subtree` (all nested items and the task's continuation lines), `own`
+  (nested items that are not cards of their own), or `line` (the first line
+  alone).
+
+  | Policy | Card | Preview | Progress | Filters |
+  |---|---|---|---|---|
+  | Nested off | every task | `own` | `subtree` | `line` |
+  | Nested on | no shown task above it | `subtree` | `subtree` | `subtree` |
+
+  `deriveCards` gives each card a `CardScope` (the coverage plus the nested
+  rows that are cards of their own). The board derives visible cards and the
+  archive archived ones. `Task` applies the scope through
+  `coveredSourceNodes` in `previewSourceChildren`, `subtaskProgress`,
+  `searchedSourceChildren`, and `searchedContinuation`; filters read the last
+  two.
+
+**Changing board behavior:** a new way to show tasks (SPEC 0070's nested
+subtask cards, roll-ups, a tree view) is a new policy or derivation, not a
+change to the tree or to `Task`. A new line fact every reader agrees on goes
+in the tree; anything that needs a board setting to read goes in
+`task_reading.ts`. `src/ui/tasks/tests/task_tree.tests.ts` pins each card's
+column, preview, progress, and filter matches for both policies; a change
+that moves them is a behavior change and needs a spec.
 
 **Parsing Layer** (`src/parsing/`)
 - `text_literals/`: Shared case-sensitive token matching, validation, and surgical text edits for column placement and swimlanes. Task parsing retains original content for lane matching; card rendering keeps matched text literals visible in task descriptions.
@@ -158,7 +212,7 @@ Obsidian Files → File System Events → Task Parsing → Reactive Stores → S
 
 **File Monitoring**: The plugin watches for file changes using Obsidian's vault events and automatically updates the task store when markdown files are modified.
 
-**Task Parsing**: `mdast-util-from-markdown` supplies Markdown list-item and block positions. The existing task-header parser recognizes supported checkbox/status markers only within real list items; code, YAML, HTML blocks, and blockquotes do not create task cards. Source spans and continuation bodies are retained in both nested-task modes. The setting controls card extraction and descendant filter behavior. Tags, placement, and properties remain tied to the task's first source line.
+**Task Parsing**: `mdast-util-from-markdown` supplies Markdown list-item and block positions. The existing task-header parser recognizes supported checkbox/status markers only within real list items; code, YAML, HTML blocks, and blockquotes do not create task cards. Source spans and continuation bodies are retained in both nested-task modes; the board's card policy decides which tasks are cards and what each covers (see Task Tree and Derivations). Tags, placement, and properties remain tied to the task's first source line.
 
 **State Management**: Svelte stores provide reactive state management, automatically updating the UI when tasks or settings change.
 
@@ -178,12 +232,12 @@ nested item editors expose their own list/checkbox markers through
 `markdownBlock` and write them literally through `replaceMarkdownBlock`.
 Desktop fields share `MarkdownBodyEditor`; mobile fields share
 `MobileEditorSheet`, with the parent wrapper adding date controls.
-`TaskSourceRows` renders the card's `Task.previewSourceChildren`. With nested
-mode on that is every nested node. With it off, nested tasks are their own
-cards, so `withoutSeparateCardNodes` leaves out each non-ignored nested task
-and its subtree (SPEC 0061); raw and ignored-status rows stay. This is display
-only: row actions, writes, and filters still use `sourceChildren`. The archive
-column previews the same children. A generated outer list wrapper is unwrapped
+`TaskSourceRows` renders the card's `Task.previewSourceChildren`, which its
+card scope covers. With nested mode on that is every nested node. With it
+off, nested tasks are their own cards, so each non-ignored nested task is left
+out with its subtree (SPEC 0061); raw and ignored-status rows stay. This is
+display only: row actions and writes use `sourceChildren`, and filters use
+`searchedSourceChildren`. The archive column previews the same children. A generated outer list wrapper is unwrapped
 because the row supplies its own marker; inner Markdown retains its formatting.
 
 ### Key Design Patterns
