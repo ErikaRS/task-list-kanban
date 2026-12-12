@@ -17,6 +17,7 @@ import type { ManualOrderStore } from "../tasks/manual_order";
 import { savedFilterToQuery } from "../filters/filter_state";
 import type { SourceFileOpenMode } from "../tasks/source_file_opener";
 import { emptyTaskColors, parseTaskColors, type TaskColorSettings } from "../board/task_colors";
+import { parseQuickAction, type QuickActionSettings } from "../tasks/quick_action";
 
 export interface SavedGrouping {
 	id: string;
@@ -248,6 +249,7 @@ const manualOrderSchema = z.preprocess((value) => {
 // (columns, colors, etc.) to be silently replaced with defaults.
 const settingsObject = z.object({
 	taskColors: z.unknown().transform(parseTaskColors).optional(),
+	quickAction: z.unknown().transform(parseQuickAction).optional(),
 	columns: z.array(z.union([z.string(), columnDefinitionSchema])),
 	scope: z.enum(ScopeOption).catch(ScopeOption.Folder),
 	showFilepath: z.boolean().optional(),
@@ -329,6 +331,7 @@ const settingsObject = z.object({
 
 export interface SettingValues {
 	taskColors?: TaskColorSettings;
+	quickAction?: QuickActionSettings;
 	columns: ColumnDefinition[];
 	scope: ScopeOption;
 	showFilepath?: boolean;

@@ -188,6 +188,7 @@ export function createTasksStore(
 		},
 		getDailyNoteSource,
 		getPropertySchemaOption: () => get(settingsStore).propertySchema ?? PropertySchemaOption.None,
+		getQuickAction: () => get(settingsStore).quickAction,
 		getStatusMarkerOrder: () => get(settingsStore).statusMarkerOrder ?? "",
 		getStatusChoiceSettings: () => {
 			const settings = get(settingsStore);

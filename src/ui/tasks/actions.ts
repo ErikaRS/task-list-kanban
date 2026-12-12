@@ -29,6 +29,11 @@ import {
 	type PropertyEdit,
 } from "../../parsing/properties";
 import { createSwimlanePropertyTransform } from "./swimlane_property";
+import {
+	applyQuickActionTransform,
+	type QuickActionDates,
+	type QuickActionSettings,
+} from "./quick_action";
 import { getStatusChoices, getStatusRole, type StatusChoiceSection, type StatusChoiceSettings } from "./status_choices";
 import { showFilePickerMenu, type PinnedPickerEntry } from "../components/file_picker_menu";
 import {
@@ -108,6 +113,11 @@ export type TaskActions = {
 	getStatusChoices: (ids: string[]) => StatusChoiceSection[];
 	/** SPEC 0063: the status every one of these cards has, or undefined if they differ. */
 	getSharedStatus: (ids: string[]) => string | undefined;
+	/**
+	 * Applies the board's configured Quick action (SPEC 0071) to one or more
+	 * open tasks in a single per-file batched pass. Done tasks are skipped.
+	 */
+	applyQuickAction: (ids: string[], dates?: QuickActionDates) => Promise<void>;
 	/**
 	 * Applies one or more date or priority edits to one task in a single
 	 * write. An empty value clears that property. Separate writes per field
@@ -223,6 +233,7 @@ export function createTaskActions({
 	setLastUsedTaskFile,
 	getDailyNoteSource = () => ({ kind: "unconfigured" }),
 	getPropertySchemaOption,
+	getQuickAction = () => undefined,
 	getStatusMarkerOrder,
 	getStatusChoiceSettings,
 	getKnownStatusMarkers,
@@ -248,6 +259,7 @@ export function createTaskActions({
 	setLastUsedTaskFile: (path: string) => void;
 	getDailyNoteSource?: () => DailyNoteSource;
 	getPropertySchemaOption: () => PropertySchemaOption;
+	getQuickAction?: () => QuickActionSettings | undefined;
 	getStatusMarkerOrder: () => string;
 	/** The board's effective status settings; without them the picker offers only the tasks' own statuses. */
 	getStatusChoiceSettings?: () => StatusChoiceSettings;
@@ -768,6 +780,20 @@ export function createTaskActions({
 			if (changed) {
 				setManualOrder(next);
 			}
+		},
+
+		async applyQuickAction(ids, dates) {
+			const quickAction = getQuickAction();
+			const propertySchemaOption = getPropertySchemaOption();
+			if (!quickAction || ids.length === 0) return;
+			await editTasks(ids, (task, row) => {
+				if (task.done) return row;
+				return applyQuickActionTransform(row, {
+					quickAction,
+					propertySchemaOption,
+					dates,
+				});
+			});
 		},
 
 		async markDone(id) {
