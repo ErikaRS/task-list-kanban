@@ -258,17 +258,17 @@ card; setting it back returns it.
    trees.
 
 ### Manual acceptance checks
-- ⬜ Manual: on a tag board, tagging a subtask moves it with its subtree to
-  its own card; removing the tag returns it.
-- ⬜ Manual: on a status board, setting a subtask to another status moves
-  it; setting it back to `[ ]` returns it.
-- ⬜ Manual: ticking a moved card returns it to its parent, ticked.
-- ⬜ Manual: siblings in one column are separate cards, each with a parent
-  line naming its immediate parent.
-- ⬜ Manual: pointer rows are faded and do nothing when clicked; Hide moved
-  hides them.
-- ⬜ Manual: progress on a parent counts a moved subtask once and nothing
-  under it.
+- ✅ Manual: on a tag board, tagging a subtask moves it with its subtree to
+  its own card; removing the tag returns it (verified 2026-12-12).
+- ✅ Manual: on a status board, setting a subtask to another status moves
+  it; setting it back to `[ ]` returns it (verified 2026-12-12).
+- ✅ Manual: ticking a moved card returns it to its parent, ticked (verified 2026-12-12).
+- ✅ Manual: siblings in one column are separate cards, each with a parent
+  line naming its immediate parent (verified 2026-12-12).
+- ✅ Manual: pointer rows are faded and do nothing when clicked (verified 2026-12-12).
+- ⬜ Manual: Hide moved hides pointer rows.
+- ✅ Manual: progress on a parent counts a moved subtask once and nothing
+  under it (verified 2026-12-12).
 - ⬜ Manual: dragging a row onto a column, and a moved card back, work;
   refused drops change nothing.
 - ⬜ Manual: an embedded board shows the same cards read-only.
