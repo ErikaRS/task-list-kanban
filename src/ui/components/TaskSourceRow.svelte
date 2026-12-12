@@ -27,7 +27,7 @@
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
 	export let node: SourceBlockNode;
-	/** SPEC 0068: set when this row's subtask card lives in another column. */
+	/** SPEC 0069: set when this row's subtask card lives in another column. */
 	export let movedLabel: string | undefined = undefined;
 	/** SPEC 0069: the board column this row is shown in, recorded when it is dragged. */
 	export let dragColumn: string | undefined = undefined;
@@ -646,7 +646,7 @@
 		color: var(--text-muted);
 	}
 
-	/* SPEC 0068: moved subtask rows keep pointing at their column. */
+	/* SPEC 0069: moved subtask rows keep pointing at their column. */
 	.moved-hint {
 		flex: none;
 		margin-left: auto;

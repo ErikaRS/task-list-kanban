@@ -64,7 +64,7 @@
 	export let isPinned: boolean = false;
 	export let onUnpin: () => void = () => {};
 	export let treatNestedTasksAsSubtasks: boolean = false;
-	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	/** SPEC 0069: keep moved subtask rows (with their column hint) in the parent card. */
 	export let showMovedSubtaskRows: boolean = true;
 	/**
 	 * Dense list card (SPEC 0055): one line with the card actions, go to file
@@ -538,7 +538,7 @@
 	$: ({ closed: completedSubtasksCount, total: totalSubtasksCount, percentage: completionPercentage } = task.subtaskProgress);
 	$: showsProgressRow = treatNestedTasksAsSubtasks && totalSubtasksCount > 0;
 
-	// SPEC 0068 movable subtask cards: rows whose cards live in another
+	// SPEC 0069 movable subtask cards: rows whose cards live in another
 	// column carry their subtree on their own card, so the parent preview
 	// keeps them as plain hint rows — or hides them entirely when the board
 	// hides moved rows. The full sourceChildren stay untouched for writes,
@@ -601,7 +601,7 @@
 			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
 		: cardPreview;
 
-	/** Opens the card the subtask moved away from (SPEC 0068). */
+	/** Opens the card the subtask moved away from (SPEC 0069). */
 	function openParentTask(e: MouseEvent | KeyboardEvent) {
 		const parent = task.parentTask;
 		if (!readonly && parent) taskActions?.viewFile(parent.id, e);
@@ -689,7 +689,7 @@
 >
 	<!-- Task row -->
 	{#if parentTask}
-		<!-- SPEC 0068: a detached subtask card points back to its parent card. -->
+		<!-- SPEC 0069: a detached subtask card points back to its parent card. -->
 		<button
 			type="button"
 			class="parent-hint"
@@ -1600,7 +1600,7 @@
 		}
 	}
 
-	/* SPEC 0068: the detached card's hint back to its parent card. */
+	/* SPEC 0069: the detached card's hint back to its parent card. */
 	.parent-hint {
 		display: flex;
 		align-items: center;

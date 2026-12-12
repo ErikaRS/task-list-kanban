@@ -121,7 +121,7 @@ export type TaskActions = {
 	/** SPEC 0063: sets a subtask's marker; done markers stamp a completion date. */
 	setSourceTaskStatus: (id: string, rowIndex: number, status: string) => Promise<void>;
 	/**
-	 * SPEC 0068: moves a subtask row to a column of its own by rewriting only
+	 * SPEC 0069: moves a subtask row to a column of its own by rewriting only
 	 * its placement fragments. The row stays where it is in the Markdown; the
 	 * board renders it as a detached card. The parent's column reattaches it.
 	 */

@@ -1,4 +1,4 @@
-// Board cell item grouping (SPEC 0068): detached subtask cards that moved to
+// Board cell item grouping (SPEC 0069): detached subtask cards that moved to
 // another column are Jira-style cards. Two or more detached subtasks of the
 // same parent card in the same cell (same column, group, and lane) render as
 // one card — a parent hint over that parent's rows as they appear in the

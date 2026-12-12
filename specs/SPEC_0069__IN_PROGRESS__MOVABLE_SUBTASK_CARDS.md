@@ -1,17 +1,18 @@
 Status: IN_PROGRESS
 
-# SPEC 0068: Movable Subtask Cards (Jira-Style)
+# SPEC 0069: Movable Subtask Cards (Jira-Style)
 
 ## Feature Request Summary
 
-Refs [#222](https://github.com/ErikaRS/task-list-kanban/issues/222) (second
-half: subtasks should be movable independently while **Treat nested tasks as
-subtasks** is on).
+Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246) and
+[#222](https://github.com/ErikaRS/task-list-kanban/issues/222) (second half:
+subtasks should be movable independently while **Treat nested tasks as
+subtasks** is on). Contributed in
+[#247](https://github.com/ErikaRS/task-list-kanban/pull/247); first drafted as
+SPEC 0068, renumbered because 0068 is the Board Intent Banner.
 
 With nested mode on, a board shows only the root task as a card, so there is
 nothing to drag into another column — moving "the card" moves the parent.
-A visual draft for this spec lives in
-`tmp_specs/issue222-subtask-cards-mockup.html` (untracked).
 
 Core idea, as in Jira: a subtask becomes its own card in another column when
 its own line carries explicit placement info for a column other than its
@@ -34,10 +35,18 @@ Either way it is never shown twice. No new Markdown, no new frontmatter.
 5. Writes still act on the complete Markdown item: moving the parent moves the
    subtask's lines with it, and the subtask keeps its own column tag. The
    existing column move (Drag to another card) only rewrites the subtask's
-   placement tag — dragging the detached card back to the parent's column
-   reattaches it. Progress, row actions, and filters keep using the full
+   placement tag. Progress, row actions, and filters keep using the full
    `sourceChildren`.
-6. Without the new setting, or with nested mode off, behavior is unchanged.
+6. Moving a subtask (its detached card or its row) into the parent card's
+   column reattaches it by removing every column's placement info from its
+   line, so it inherits the parent's column and follows the parent's later
+   moves. It never gains the parent's tag, which would pin it in place.
+7. A subtask row dropped in the column it was dragged from changes nothing,
+   silently. Such a drop is usually a reorder that missed its target row.
+8. Dropping a subtask on Done completes it. With **Keep column metadata when
+   completing** off (the default) its tag is removed, so it returns to the
+   parent card as a checked row instead of staying a card in Done.
+9. Without the new setting, or with nested mode off, behavior is unchanged.
 
 ## High-Level Design
 
@@ -112,7 +121,7 @@ parent link and hint rows; without the setting nothing changes.
    `movableSubtaskCards` is on: dropping on another column detaches it,
    dropping on the parent's column reattaches it.
 3. ✅ Reattach test: same-column tag parses without a card; stale rows
-   reject without writing (`actions.tests.ts`, SPEC 0068 describe).
+   reject without writing (`actions.tests.ts`, SPEC 0069 describe).
 4. ✅ Parent hint click calls `taskActions.viewFile(parentTask.id)`; disabled
    without actions.
 
@@ -149,11 +158,32 @@ read-only.
 3. ✅ README, README.architecture.md, this spec, spec index.
 **Deliverable:** Feature is configurable per board (frontmatter) and globally.
 
+### Phase 5: Review fixes (#247 review)
+**Goal:** Moves never leave hidden metadata behind, and every subtask stays
+visible.
+
+1. ✅ Reattach removes placement info instead of writing the parent's tag, for
+   both the row drag and the detached card drag (`subtaskTargetColumn` in
+   `actions.ts`, `Task.cardColumn`). Test: reattach, then move the parent; the
+   subtask follows.
+2. ✅ A subtask row drag records its board column (`fromColumn`); a cell in
+   that column refuses it (`subtaskRowDropFor`). Test in
+   `subtask_group.tests.ts`.
+3. ✅ Spec renumbered from 0068 to 0069; Done drop documented in the README.
+4. ⬜ Nested subtasks at any depth: a grandchild under a detached subtask is
+   currently shown nowhere, and same-parent detached rows below the top
+   level group into an empty card.
+5. ⬜ Status, priority, and done markers should not detach a subtask: only
+   explicit placement info should (`taggedColumn ?? column` reads both today).
+
 ### Manual acceptance checks
 
-- ✅ Nested mode on, movable on: subtask with own tag shows once, in its
-  column, with parent hint; parent shows the hint row (status: implemented;
-  verified via `tasks.tests.ts`).
+- ⬜ Manual: nested mode on, movable on: a subtask with its own tag shows
+  once, in its column, with parent hint; the parent shows the hint row.
+- ⬜ Manual: reattach a subtask, then move the parent; the subtask moves with
+  it.
+- ⬜ Manual: release a subtask reorder over the parent card's title or
+  padding; the file is unchanged.
 - ⬜ Manual: drag detached card to a third column; it moves and keeps its hint.
 - ⬜ Manual: drag it back to the parent's column; it reintegrates.
 - ⬜ Manual: `showMovedSubtaskRows` off hides the row in the parent card.

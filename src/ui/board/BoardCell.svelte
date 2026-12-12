@@ -55,9 +55,9 @@
 	export let accentColor: string | undefined = undefined;
 	export let taskColors: TaskColorSettings | undefined = undefined;
 	export let treatNestedTasksAsSubtasks: boolean = false;
-	/** SPEC 0068: keep moved subtask rows (with their column hint) in the parent card. */
+	/** SPEC 0069: keep moved subtask rows (with their column hint) in the parent card. */
 	export let showMovedSubtaskRows: boolean = true;
-	/** SPEC 0068: subtask rows can be dragged onto a column as their own card. */
+	/** SPEC 0069: subtask rows can be dragged onto a column as their own card. */
 	export let movableSubtaskCards: boolean = false;
 	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
 	// controls whether the drag handle can mutate this cell's order.
@@ -105,7 +105,7 @@
 		: new Set<string>();
 	$: displayIds = tasks.map((t) => t.id);
 
-	// SPEC 0068: detached subtask cards of one parent collapse into a single
+	// SPEC 0069: detached subtask cards of one parent collapse into a single
 	// group card inside this cell.
 	$: cellItems = deriveBoardCellItems(tasks);
 

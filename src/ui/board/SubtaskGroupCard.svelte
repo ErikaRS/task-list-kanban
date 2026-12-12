@@ -1,4 +1,4 @@
-<!-- SPEC 0068: two or more detached subtasks of one parent card render as a
+<!-- SPEC 0069: two or more detached subtasks of one parent card render as a
      single card in their column: a parent hint over the parent's rows. Rows
      are the parent's own block, so status, editing, reorder, delete, and
      onto-column drags keep working; without `taskActions` rows render

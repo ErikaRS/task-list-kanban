@@ -10,7 +10,7 @@
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
 	export let nodes: SourceBlockNode[] = [];
-	/** SPEC 0068: for subtask rows moved to their own column, rowIndex → column label. */
+	/** SPEC 0069: for subtask rows moved to their own column, rowIndex → column label. */
 	export let movedRowLabels: ReadonlyMap<number, string> = new Map();
 	/** SPEC 0069: the board column these rows are shown in, for subtask drags. */
 	export let dragColumn: string | undefined = undefined;

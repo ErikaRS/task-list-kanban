@@ -302,7 +302,7 @@ describe("previewSourceChildren", () => {
 	});
 });
 
-// SPEC 0068 #222: with nested tasks as subtasks, a subtask carrying its own
+// SPEC 0069 #222: with nested tasks as subtasks, a subtask carrying its own
 // column tag becomes a movable card in that column and its parent keeps a
 // hint row for it — so every subtask is shown exactly once.
 describe("movable subtask cards", () => {

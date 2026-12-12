@@ -691,7 +691,7 @@ export class Task {
 
 	/**
 	 * The column encoded on a nested task row of this task, for subtask
-	 * column moves (SPEC 0068). Same rule as this card's `taggedColumn`,
+	 * column moves (SPEC 0069). Same rule as this card's `taggedColumn`,
 	 * applied to the row's own line: a placement tag or a text literal
 	 * matched against the card's column definitions. Status, priority, and
 	 * done markers resolve to undefined, so a move only rewrites placement
@@ -721,7 +721,7 @@ export class Task {
 
 	/**
 	 * Subtask rows that moved to a column of their own and became cards
-	 * elsewhere (SPEC 0068): rowIndex → the column id their card lives in.
+	 * elsewhere (SPEC 0069): rowIndex → the column id their card lives in.
 	 * Set by the parser only in movable mode; display only — writes, row
 	 * lookup, progress, and filters keep using the full `sourceChildren`.
 	 */
@@ -734,7 +734,7 @@ export class Task {
 	}
 
 	/**
-	 * The nearest ancestor card this subtask moved away from (SPEC 0068),
+	 * The nearest ancestor card this subtask moved away from (SPEC 0069),
 	 * set by the parser on detached subtask cards. Display only: the parent
 	 * hint at the top of the card.
 	 */

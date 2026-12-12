@@ -880,7 +880,7 @@ describe("task actions", () => {
 			});
 			});
 
-			describe("moving a subtask row to a column of its own (SPEC 0068)", () => {
+			describe("moving a subtask row to a column of its own (SPEC 0069)", () => {
 			const tagColumns: ColumnDefinition[] = [
 				{ id: "todo", label: "Todo", matchMode: "tags", matchTags: ["todo"] } as never,
 				{ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] } as never,

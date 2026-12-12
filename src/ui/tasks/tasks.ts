@@ -127,7 +127,7 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
-		// Movable subtask cards (SPEC 0068): a nested task with explicit
+		// Movable subtask cards (SPEC 0069): a nested task with explicit
 		// placement info that points at a column other than its nearest
 		// owning card's column becomes a card there, with a link back to
 		// that card. Every other nested row stays inside its parent card,

@@ -379,9 +379,9 @@ export interface SettingValues {
 	propertySchema?: PropertySchemaOption;
 	propertyDisplay?: PropertyDisplayMode;
 	treatNestedTasksAsSubtasks?: boolean;
-	/** SPEC 0068: nested subtasks with their own column tag become movable cards. */
+	/** SPEC 0069: nested subtasks with their own column tag become movable cards. */
 	movableSubtaskCards?: boolean;
-	/** SPEC 0068: moved subtasks stay in the parent card as hint rows. */
+	/** SPEC 0069: moved subtasks stay in the parent card as hint rows. */
 	showMovedSubtaskRows?: boolean;
 	columnOrderMode?: ColumnOrderMode;
 	sortProperty?: string | null;

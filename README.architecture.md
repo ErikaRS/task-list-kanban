@@ -186,7 +186,7 @@ only: row actions, writes, and filters still use `sourceChildren`. The archive
 column previews the same children. A generated outer list wrapper is unwrapped
 because the row supplies its own marker; inner Markdown retains its formatting.
 
-With **Allow subtasks to move to their own column** on (SPEC 0068), the parser
+With **Allow subtasks to move to their own column** on (SPEC 0069), the parser
 lets nested tasks with explicit placement info for a column other than their
 nearest owning card's column through as cards with a `parentTask` link; the
 card the subtask left records it in `detachedSubtaskRows`. The parent card

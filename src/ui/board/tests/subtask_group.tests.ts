@@ -49,7 +49,7 @@ const source = [
 	"- [ ] Release notes",
 ].join("\n");
 
-describe("deriveBoardCellItems (SPEC 0068)", () => {
+describe("deriveBoardCellItems (SPEC 0069)", () => {
 	it("collapses two detached subtasks of the same parent into one group card", async () => {
 		const tasks = await parseTasks(source);
 		const parent = tasks.find(task => task.content === "Plan launch")!;

@@ -335,7 +335,11 @@ Cards with subtasks show a completion count, percentage, and progress bar.
 Enable **Allow subtasks to move to their own column** to move subtasks out of
 their parent card: a nested task carrying its own column tag becomes a movable
 card in that column, with a hint at its top pointing back to the parent card.
-Dragging it back to the parent's column reattaches it. The parent keeps
+Dragging it back to the parent's column reattaches it and removes its column
+tag, so it moves with the parent again. Dropping a subtask row in the column
+it was dragged from does nothing. Dropping a subtask on **Done** completes it
+and returns it to its parent card as a checked row rather than leaving a card
+in Done; **Hide completed subtasks** tucks it away there. The parent keeps
 counting the moved subtask in its progress bar, and — with **Show moved
 subtask rows in parent cards** on — keeps a row pointing at the column the
 card lives in; with it off, the parent hides that row instead. The setting
