@@ -332,10 +332,27 @@ within its card the same way you move a card: with a mouse, drag its grip to the
 left of the checkbox; on a phone or tablet, press and hold the subtask, then drag.
 Cards with subtasks show a completion count, percentage, and progress bar.
 
+With this setting on, a subtask rides in its parent's column until its own
+line places it somewhere else, by a tag, text, priority, or status that
+matches another column. Then it gets its own card there, with its whole
+subtree and a faded `↳ parent` line above it, and its parent keeps a faded
+`→ Column` row in its place that you can't click or edit. The moved subtask
+still counts in its parent's progress. Some lines never move a subtask: an
+open `[ ]` status, done and cancelled subtasks (they stay on the parent,
+ticked), and subtasks under a cancelled or archived parent. A subtask whose
+parent is done stays a card of its own while it is open, and so do subtasks
+of an ignored task. To move a subtask, drag its row onto another column: the
+row takes that column's tag, text, or status. Drag the moved card back onto
+its parent's column, or onto **Uncategorized**, to remove what moved it; onto
+another column to replace it; or onto **Done** to tick it, which returns it
+to its parent. Drops that couldn't move it, such as onto a column only `[ ]`
+matches, are ignored.
+
 Any card with nested content has a fold chevron to hide or show all of its
 nested items, including cards with only sub-bullets or notes. Cards with a
 subtask progress bar also offer **Hide completed subtasks** when there are
-closed subtasks. It hides done, cancelled, and archived subtasks with their
+closed subtasks, and **Hide moved subtasks**, which hides the `→ Column` rows
+of subtasks that have their own cards. It hides done, cancelled, and archived subtasks with their
 nested content, while keeping notes and any closed parent needed to show open
 work. Cancelled subtasks count as completed in the progress bar; archived
 subtasks stay out of the count. Folding and hiding affect only the display

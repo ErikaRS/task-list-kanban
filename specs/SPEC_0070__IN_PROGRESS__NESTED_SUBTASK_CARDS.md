@@ -254,10 +254,10 @@ card; setting it back returns it.
 **Deliverable:** Subtasks move across the board and back by dragging.
 
 ### Phase 4: Docs and fixtures
-1. ⬜ README: nested mode, placement exceptions, pointer rows, drags.
+1. ✅ README: nested mode, placement exceptions, pointer rows, drags.
    `README.architecture.md`: the nested-mode policies.
-2. ⬜ Test vault: a status board and a tag board with the Detailed Behavior
-   trees.
+2. ✅ Test vault: a status board and a tag board with the Detailed Behavior
+   trees (`nested-subtasks/status` and `nested-subtasks/tags`).
 
 ### Manual acceptance checks
 - ✅ Manual: on a tag board, tagging a subtask moves it with its subtree to
