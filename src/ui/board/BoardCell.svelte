@@ -6,7 +6,7 @@
 	import { deriveCellCreationMetadata } from "./cell_creation";
 	import type { TaskActions } from "../tasks/actions";
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
-	import { deriveBoardCellItems } from "./subtask_group";
+	import { deriveBoardCellItems, subtaskRowDropFor } from "./subtask_group";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
 	import SubtaskGroupCard from "./SubtaskGroupCard.svelte";
@@ -175,10 +175,12 @@
 	});
 	$: canDrop = dropPlan !== null;
 
-	// SPEC 0068: a subtask row being dragged can land in any column. Dropping
-	// it on the parent's own column reattaches the row; another column makes
-	// the row a detached card there.
-	$: subtaskDrag = movableSubtaskCards && !readonly ? $subtaskDraggingStore : null;
+	// SPEC 0069: a subtask row being dragged can land in any other column.
+	// Dropping it on the parent's own column reattaches the row; another
+	// column makes the row a detached card there. The column the row was
+	// dragged from refuses it, so a reorder that misses its target row
+	// silently changes nothing.
+	$: subtaskDrag = movableSubtaskCards && !readonly ? subtaskRowDropFor($subtaskDraggingStore, column) : null;
 
 	const cellZone: DropZoneAdapter = {
 		accepts: () => subtaskDrag !== null || canDrop,
@@ -291,7 +293,7 @@
 					dense={isCompactEmpty}
 				/>
 				{:else}
-					<SubtaskGroupCard {app} parentTask={item.parentTask} rows={item.rows} {taskActions} />
+					<SubtaskGroupCard {app} parentTask={item.parentTask} rows={item.rows} {column} {taskActions} />
 				{/if}
 			</div>
 		{/each}

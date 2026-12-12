@@ -6,7 +6,7 @@ import {
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
 } from "../../tasks/task";
-import { deriveBoardCellItems } from "../subtask_group";
+import { deriveBoardCellItems, subtaskRowDropFor } from "../subtask_group";
 import { createColumnData, type ColumnDefinition } from "../../columns/columns";
 import { NoneSchema } from "../../../parsing/properties/none_schema";
 import type { Task } from "../../tasks/task";
@@ -100,5 +100,21 @@ describe("deriveBoardCellItems (SPEC 0068)", () => {
 
 		const items = deriveBoardCellItems([book, pick]);
 		expect(items.map(item => item.kind)).toEqual(["card", "card"]);
+	});
+});
+
+describe("subtaskRowDropFor (SPEC 0069)", () => {
+	const drag = { taskId: "parent", draggedRowIndex: 1, draggedIndentation: "  ", fromColumn: "todo" };
+
+	it("refuses the column the row was dragged from, so a missed reorder writes nothing", () => {
+		expect(subtaskRowDropFor(drag, "todo")).toBeNull();
+	});
+
+	it("takes the row in any other column", () => {
+		expect(subtaskRowDropFor(drag, "later")).toBe(drag);
+	});
+
+	it("refuses rows dragged from outside the board", () => {
+		expect(subtaskRowDropFor({ ...drag, fromColumn: undefined }, "later")).toBeNull();
 	});
 });

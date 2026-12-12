@@ -860,6 +860,7 @@
 				{taskActions}
 				nodes={renderedChildren}
 				movedRowLabels={movedRowLabels}
+				dragColumn={displayColumn}
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}

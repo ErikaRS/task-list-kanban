@@ -13,6 +13,8 @@
 	export let app: App;
 	export let parentTask: Task;
 	export let rows: SourceBlockNode[];
+	/** The board column this group card is shown in, for subtask drags (SPEC 0069). */
+	export let column: string;
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
 
@@ -38,6 +40,7 @@
 		{taskActions}
 		nodes={rows}
 		movedRowLabels={new Map()}
+		dragColumn={column}
 		isSelectionMode={false}
 		depth={0}
 	/>

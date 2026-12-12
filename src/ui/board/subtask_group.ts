@@ -9,6 +9,7 @@
 // a renderer.
 import { withoutDetachedSubtreeNodes, type SourceBlockNode } from "../tasks/source_block";
 import type { Task } from "../tasks/task";
+import type { SubtaskDraggingData } from "../dnd/store";
 
 export type BoardCellItem =
 	| { kind: "card"; key: string; task: Task }
@@ -58,4 +59,17 @@ export function deriveBoardCellItems(tasks: readonly Task[]): BoardCellItem[] {
 		});
 	}
 	return items;
+}
+
+/**
+ * The subtask row drag a board cell in `column` takes, or null (SPEC 0069).
+ * The column the row was dragged from refuses it: a drop there is most
+ * often a reorder inside the card that missed its target row, and must not
+ * write anything.
+ */
+export function subtaskRowDropFor(
+	drag: SubtaskDraggingData | null,
+	column: string,
+): SubtaskDraggingData | null {
+	return drag?.fromColumn !== undefined && drag.fromColumn !== column ? drag : null;
 }
