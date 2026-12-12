@@ -113,6 +113,8 @@ export type CardScope = {
 	readonly separateCards: ReadonlyMap<number, BoardColumn>;
 	/** The task this card sits under on the board, for its parent line (SPEC 0070). */
 	readonly parent?: TaskNode;
+	/** The column of the task it sits under, which it rejoins when dragged there. */
+	readonly parentColumn?: BoardColumn;
 };
 
 /** A card that covers its whole subtree; what a `Task` built on its own gets. */
@@ -159,7 +161,7 @@ export function deriveCards(
 					separateCards: new Map(descendantsOf(node)
 						.filter((item): item is TaskNode => item.kind === "task" && isSeparateCard(item))
 						.map((item) => [item.rowIndex, columnOf(item)])),
-					...(parent ? { parent } : {}),
+					...(parent ? { parent, parentColumn: columnOf(parent) } : {}),
 				},
 			};
 		});

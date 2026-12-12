@@ -56,6 +56,7 @@ export function deriveDropPlan({
 
 	const crossLane = dragging.fromSecondaryId !== secondaryId;
 	const changeColumn = changeColumnOverride ?? dragging.fromColumn !== column;
+	if (changeColumn && dragging.refusedColumns?.includes(column)) return null;
 	const source = bucketMeta?.source;
 
 	if (source && source.kind !== "none") {

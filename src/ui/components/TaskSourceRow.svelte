@@ -334,10 +334,12 @@
 
 	function beginDrag() {
 		isDragging = true;
+		const rowIndex = node.rowIndex;
 		subtaskDraggingStore.set({
 			taskId: task.id,
-			draggedRowIndex: node.rowIndex,
+			draggedRowIndex: rowIndex,
 			draggedIndentation: node.indentation,
+			canDropOnColumn: (column) => task.acceptsSubtaskRowDrop(rowIndex, column),
 		});
 	}
 

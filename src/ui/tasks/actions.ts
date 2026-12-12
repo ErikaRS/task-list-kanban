@@ -16,7 +16,8 @@ import { shouldIncludeFilePath } from "./scope";
 import { resolveDateTemplate } from "./path_scope";
 import { createDailyNote, DAILY_NOTE_TARGET, resolveDailyNotePath, type DailyNoteSource } from "./daily_note";
 import { createDuplicateLine } from "./duplicate";
-import { flattenSourceBlockNodes } from "./source_block";
+import { flattenSourceBlockNodes, type SourceBlockNode } from "./source_block";
+import { movedCardDrop } from "./subtask_drops";
 import { getTaskTagGroupValue } from "./task_grouping";
 import {
 	applyPropertyEdits,
@@ -128,6 +129,8 @@ export type TaskActions = {
 		kind: "task" | "raw",
 	) => Promise<number | undefined>;
 	deleteSourceBlockRow: (id: string, rowIndex: number) => Promise<void>;
+	/** SPEC 0070: writes a board column's signal on a subtask row, or ticks it for Done. */
+	moveSourceRowToColumn: (id: string, rowIndex: number, column: ColumnTag | DefaultColumns) => Promise<void>;
 	moveSourceBlockRow: (
 		id: string,
 		draggedRowIndex: number,
@@ -454,10 +457,16 @@ export function createTaskActions({
 
 	/**
 	 * Every column change, completion included, goes through this one
-	 * surgical transform.
+	 * surgical transform. A moved subtask card (SPEC 0070) rejoins its parent
+	 * on its parent's column or Uncategorized, by losing the signal of the
+	 * column it left, and is left alone on a column that can't place it.
 	 */
 	async function editTaskColumns(ids: string[], column: ColumnTag | DefaultColumns) {
-		await editTasks(ids, (task, row) => changeColumnTransform(row, getColumnChangeOptions(task, column)));
+		await editTasks(ids, (task, row) => {
+			const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions());
+			if (drop === "refuse") return row;
+			return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column));
+		});
 	}
 
 	function changeTaskStatus(task: Task, row: string, status: string): string {
@@ -481,6 +490,42 @@ export function createTaskActions({
 		}
 	}
 
+	/** Writes a subtask row's first line, keeping the rest of its block (continuations and nested rows). */
+	async function writeSourceTaskRowLine(fileHandle: TFile, original: SourceBlockNode, nextRow: string, changed: string) {
+		if (original.source) {
+			const source = original.source;
+			await replaceSourceRanges(vault, fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
+				replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
+		} else {
+			await transformSourceRows(vault, fileHandle, [{ rowIndex: original.rowIndex, transform: row => {
+				if (row !== original.rawLine) throw new Error(`Subtask changed; refresh the board before ${changed}.`);
+				return nextRow;
+			} }], prepareFileContentsForWrite);
+		}
+	}
+
+	/**
+	 * SPEC 0070: a subtask row dropped on a board column takes that column's
+	 * signal, which makes it a card there; on Done it is ticked and stays
+	 * on its parent's card. Drops that can't move it do nothing.
+	 */
+	async function moveSourceRowToColumn(id: string, rowIndex: number, column: ColumnTag | DefaultColumns): Promise<void> {
+		const entry = getTaskWithMetadata(id);
+		if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
+		const { task } = entry;
+		const original = flattenSourceBlockNodes(task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		if (!original || original.kind !== "task") throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
+		if (!task.acceptsSubtaskRowDrop(rowIndex, column)) return;
+		// The row rides in its card's column, so it leaves that column. A done
+		// or cancelled row is reopened unless it goes to Done.
+		const done = task.isSourceTaskStatusDone(original.status);
+		const line = !done && task.isSourceTaskClosed(original) && column !== "done"
+			? replaceStatusMarker(original.rawLine, " ")
+			: original.rawLine;
+		const nextRow = changeColumnTransform(line, { ...getColumnChangeOptions(task, column), wasDone: done });
+		await writeSourceTaskRowLine(entry.metadata.fileHandle, original, nextRow, "moving it");
+	}
+
 	async function setSourceTaskStatus(id: string, rowIndex: number, status: string): Promise<void> {
 		// Every no-op path throws a reason so the caller's notice reports it (SPEC 0056).
 		const entry = getTaskWithMetadata(id);
@@ -497,16 +542,7 @@ export function createTaskActions({
 				formatLocalDate(getCurrentDate?.() ?? new Date()));
 		}
 
-		if (original.source) {
-			const source = original.source;
-			await replaceSourceRanges(vault, entry.metadata.fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
-				replacement: [nextRow, ...sourceLines(source.raw).slice(1)].join("\n") }], prepareFileContentsForWrite);
-		} else {
-			await transformSourceRows(vault, entry.metadata.fileHandle, [{ rowIndex, transform: row => {
-				if (row !== original.rawLine) throw new Error("Subtask changed; refresh the board before changing its status.");
-				return nextRow;
-			} }], prepareFileContentsForWrite);
-		}
+		await writeSourceTaskRowLine(entry.metadata.fileHandle, original, nextRow, "changing its status");
 	}
 
 	async function setTaskStatus(ids: string[], status: string) {
@@ -627,6 +663,8 @@ export function createTaskActions({
 		async moveTasksToColumn(ids, column) {
 			await editTaskColumns(ids, column);
 		},
+
+		moveSourceRowToColumn,
 
 		async reorderTask(groupId, columnTag, displayOrderIds, draggedId, targetIndex) {
 			const displayOrder = displayOrderIds
