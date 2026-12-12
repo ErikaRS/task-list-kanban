@@ -8,7 +8,6 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
-- [0069 — Task Tree Model](SPEC_0069__IN_PROGRESS__TASK_TREE_MODEL.md) — In progress; every task line parses into one read-only tree of task nodes holding only what the Markdown says, and cards, columns, progress, and filters are derived per board. Reproduces today's boards; no behavior change. Phase 1 (tree parse) is in. Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 
 ## Completed and historical specs
 
@@ -82,6 +81,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 - [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
 - [0068 — Board Intent Banner](complete/SPEC_0068__COMPLETE__BOARD_INTENT.md) — Owner confirmed manual acceptance on 2026-12-08; implemented in [#251](https://github.com/ErikaRS/task-list-kanban/pull/251). Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
+- [0069 — Task Tree Model](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md) — Every task line parses into one read-only tree; columns and cards are derived per board, with no behavior change. Owner confirmed manual acceptance on 2026-12-12; implemented in [#258](https://github.com/ErikaRS/task-list-kanban/pull/258) and [#260](https://github.com/ErikaRS/task-list-kanban/pull/260). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 
 ## Numbering and maintenance
 
