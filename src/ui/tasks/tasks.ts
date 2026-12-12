@@ -12,10 +12,10 @@ import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import {
 	parseSourceTaskLine,
 	type SourceBlockNode,
-	type SourceTaskNode,
 } from "./source_block";
 import { buildTaskForest, type TaskNode } from "./task_tree";
 import { taskVisibility } from "./task_reading";
+import { cardPolicy, deriveCards, type VisibilityOf } from "./task_cards";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
 import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
@@ -120,17 +120,15 @@ export async function updateMapsFromFile({
 			propertySchema,
 		};
 
-		const { roots, nodesByRowIndex, parentByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
+		const { roots, nodesByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
 		const forest = buildTaskForest(roots, fileHandle.path);
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
-		for (const node of nodesByRowIndex.values()) {
-			if (node.kind !== "task" || node.taskVisibility !== "visible"
-				|| (treatNestedTasksAsSubtasks && hasOwningTaskAncestor(node, parentByRowIndex))) continue;
+		for (const card of deriveCards(forest, visibilityFromSourceTree(nodesByRowIndex), cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
+			const { node, scope } = card;
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, node.sourceChildren, node.source, treatNestedTasksAsSubtasks ?? false,
-				forest.byRowIndex.get(node.rowIndex) as TaskNode);
+				node.rowIndex, parseContext, sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node);
 			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
 			previousTaskIds.delete(task.id);
 		}
@@ -187,8 +185,7 @@ type BuildSourceTreeOptions = {
 
 export function buildSourceTree({ rows, sources, parseContext, excludedTaskTags }: BuildSourceTreeOptions) {
 	const nodesByRowIndex = new Map<number, SourceBlockNode>();
-	const parentByRowIndex = new Map<number, SourceBlockNode>();
-	function convert(source: MarkdownSource, parent?: SourceBlockNode): SourceBlockNode {
+	function convert(source: MarkdownSource): SourceBlockNode {
 		const rawLine = sourceLines(source.raw)[0] ?? "";
 		const parsed = source.listPrefix ? parseSourceTaskLine(rawLine) : null;
 		const node: SourceBlockNode = parsed ? {
@@ -201,24 +198,25 @@ export function buildSourceTree({ rows, sources, parseContext, excludedTaskTags 
 			),
 		} : { kind: "raw", source, rawLine, rowIndex: source.rowIndex, indentation: source.indentation, sourceChildren: [] };
 		nodesByRowIndex.set(node.rowIndex, node);
-		if (parent) parentByRowIndex.set(node.rowIndex, parent);
-		node.sourceChildren.push(...source.children.map(child => convert(child, node)));
+		node.sourceChildren.push(...source.children.map(child => convert(child)));
 		return node;
 	}
 	const roots = (sources ?? parseMarkdownSource(rows.join("\n"))).map(source => convert(source));
-	return { roots, nodesByRowIndex, parentByRowIndex };
+	return { roots, nodesByRowIndex };
 }
 
-export function hasOwningTaskAncestor(
-	node: SourceTaskNode,
-	parentByRowIndex: Map<number, SourceBlockNode>,
-): boolean {
-	let parent = parentByRowIndex.get(node.rowIndex);
-	while (parent) {
-		if (parent.kind === "task" && parent.taskVisibility !== "ignored") {
-			return true;
-		}
-		parent = parentByRowIndex.get(parent.rowIndex);
-	}
-	return false;
+/**
+ * A node's visibility as `buildSourceTree` read it under the board's
+ * settings, for card derivations over the task tree (SPEC 0069).
+ */
+export function visibilityFromSourceTree(nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>): VisibilityOf {
+	return (node) => {
+		const source = nodesByRowIndex.get(node.rowIndex);
+		return source?.kind === "task" ? source.taskVisibility : "ignored";
+	};
+}
+
+/** The nested source rows a card renders and rewrites, from the source tree. */
+export function sourceChildrenOf(nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>, node: TaskNode): SourceBlockNode[] {
+	return nodesByRowIndex.get(node.rowIndex)?.sourceChildren ?? [];
 }

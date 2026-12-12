@@ -19,6 +19,7 @@ import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
 import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine } from "./task_reading";
+import { coveredSourceNodes, WHOLE_SUBTREE_SCOPE, type CardScope } from "./task_cards";
 
 export { isArchivedTaskString, isStatusMatch };
 import {
@@ -27,7 +28,6 @@ import {
 	parseSourceTaskLine,
 	type SourceBlockNode,
 	type SourceTaskNode,
-	withoutSeparateCardNodes,
 } from "./source_block";
 
 /**
@@ -264,7 +264,12 @@ export class Task {
 		context: TaskParseContext,
 		sourceChildren: SourceBlockNode[] = [],
 		readonly source?: MarkdownSource,
-		readonly includeDescendantsInFilters = true,
+		/**
+		 * What this card covers of its nested source (SPEC 0069), as its
+		 * board's card policy decided. Tasks built on their own cover their
+		 * whole subtree.
+		 */
+		readonly scope: CardScope = WHOLE_SUBTREE_SCOPE,
 		/**
 		 * This card's node in the file's task tree (SPEC 0069). Set by the
 		 * parsers; tasks built on their own (tests, previews) have none.
@@ -521,16 +526,24 @@ export class Task {
 	}
 
 	/**
-	 * The nested source the card previews. With nested tasks treated as
-	 * subtasks this is everything; otherwise nested tasks are their own cards
-	 * and are left out (SPEC 0061). Display only: writes use `sourceChildren`.
+	 * The nested source the card previews, as its card scope covers it: with
+	 * nested tasks as their own cards, those are left out (SPEC 0061).
+	 * Display only: writes use `sourceChildren`.
 	 */
 	get previewSourceChildren(): SourceBlockNode[] {
-		return this._previewSourceChildren ??= this.includeDescendantsInFilters
-			? this.sourceChildren
-			: withoutSeparateCardNodes(this.sourceChildren);
+		return this._previewSourceChildren ??= coveredSourceNodes(this.sourceChildren, this.scope.coverage.preview, this.scope);
 	}
 	private _previewSourceChildren?: SourceBlockNode[];
+
+	/** The nested source rows filters search, as the card scope covers them. */
+	get searchedSourceChildren(): SourceBlockNode[] {
+		return coveredSourceNodes(this.sourceChildren, this.scope.coverage.filters, this.scope);
+	}
+
+	/** The task's own continuation lines, when filters reach past its first line. */
+	get searchedContinuation(): string {
+		return this.scope.coverage.filters === "line" ? "" : this.previewContinuation;
+	}
 
 	get sourceBlockLineCount(): number {
 		if (this.source) return this.source.endRowIndex - this.source.rowIndex;
@@ -625,7 +638,8 @@ export class Task {
 
 	/** Progress over visible subtasks; archived ones are not counted. */
 	get subtaskProgress(): { closed: number; total: number; percentage: number } {
-		const subtasks = getVisibleSourceTaskDescendants(this.sourceChildren);
+		const subtasks = getVisibleSourceTaskDescendants(
+			coveredSourceNodes(this.sourceChildren, this.scope.coverage.progress, this.scope));
 		const closed = subtasks.filter((node) => this.isSourceTaskClosed(node)).length;
 		const total = subtasks.length;
 		return { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };

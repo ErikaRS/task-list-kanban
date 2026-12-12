@@ -1,9 +1,10 @@
-import { buildTaskForest, type TaskNode } from "./task_tree";
+import { buildTaskForest } from "./task_tree";
 import type { TFile, EventRef, Vault } from "obsidian";
 import { writable } from "svelte/store";
 import { getTagsFromContent } from "../../parsing/tags/tags";
 import { Task, isArchivedTaskString, isStatusMatch, validateDoneStatusMarkers, type TaskParseContext } from "./task";
-import { buildSourceTree, hasOwningTaskAncestor } from "./tasks";
+import { buildSourceTree, sourceChildrenOf, visibilityFromSourceTree } from "./tasks";
+import { cardPolicy, deriveCards } from "./task_cards";
 import { parseMarkdownSource, type MarkdownSource } from "./markdown_source";
 import { parseSourceTaskLine } from "./source_block";
 import { transformSourceRow, type PrepareFileContentsForWrite } from "./source_line_editor";
@@ -152,14 +153,12 @@ export class ArchivePageReader {
 			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
 			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: config.context, excludedTaskTags: config.excludedTaskTags });
 			const forest = buildTaskForest(tree.roots, file.path);
-			for (const node of tree.nodesByRowIndex.values()) {
+			const archivedCards = deriveCards(forest, visibilityFromSourceTree(tree.nodesByRowIndex), cardPolicy(config.nested), "archived");
+			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
-				if (node.kind !== "task" || node.taskVisibility !== "archived"
-					|| (cursor?.path === file.path && node.rowIndex < cursor.row)
-					|| (config.nested && hasOwningTaskAncestor(node, tree.parentByRowIndex))) continue;
+				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
 				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
-					config.context, node.sourceChildren, node.source, config.nested,
-					forest.byRowIndex.get(node.rowIndex) as TaskNode);
+					config.context, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node);
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };
 				cards.push({ task, file, row: node.rowIndex, raw: node.rawLine });

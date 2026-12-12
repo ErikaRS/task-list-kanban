@@ -70,7 +70,7 @@ function task(overrides: {
 		path: overrides.path ?? "",
 		tags: new Set(overrides.tags ?? []),
 		properties,
-		sourceChildren: overrides.sourceChildren,
+		searchedSourceChildren: overrides.sourceChildren,
 	};
 }
 
@@ -569,7 +569,7 @@ describe("property filters", () => {
 			path: "notes.md",
 			tags: new Set(),
 			properties: schema.parseProperties(rawLine),
-			sourceChildren,
+			searchedSourceChildren: sourceChildren,
 		};
 	}
 

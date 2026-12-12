@@ -113,18 +113,39 @@ task an item sits under, through any notes between.
   `Task` reads its own line with the same functions, which gives the same
   result as reading its node (tested). It keeps only what the card shows:
   which tags and text to display once placement tags are dropped.
-- **Cards:** `deriveCards(forest, board, policy): Card[]`. `policy` decides
-  which nodes are cards and what a card shows; today's two policies are
-  nested off and nested on (requirement 5).
-- **Counts and filters:** `cardProgress(card)` and
-  `cardMatches(card, filter)` over what the policy says the card covers.
+- **Cards** (`tasks/task_cards.ts`): a `CardPolicy` is the only place the
+  board's nested mode is read. It says which visible or archived nodes are
+  cards (`isCard`) and how far each card's preview, progress, and filters
+  reach (`coverage`), each one of:
+  - `subtree`: every nested item, and the task's own continuation lines;
+  - `own`: nested items that are not cards of their own, with their
+    subtrees;
+  - `line`: the task's first line alone.
+
+  | Policy | Card | Preview | Progress | Filters |
+  |---|---|---|---|---|
+  | Nested off (`NESTED_TASKS_AS_CARDS`) | every task | `own` | `subtree` | `line` |
+  | Nested on (`NESTED_TASKS_AS_SUBTASKS`) | no shown task above it | `subtree` | `subtree` | `subtree` |
+
+  Nested-off progress is counted but never shown, and nested-off filters
+  skip notes and continuation lines; both reproduce today (requirement 6).
+
+  `deriveCards(forest, visibilityOf, policy, shown)` returns, in file
+  order, each card's node and its `CardScope`: the policy's coverage and
+  the nested rows that are cards of their own. The board derives with
+  `shown` visible and the archive with archived. `Task` takes the scope:
+  `previewSourceChildren`, `subtaskProgress`, `searchedSourceChildren`, and
+  `searchedContinuation` apply it through `coveredSourceNodes`, which prunes
+  the card's source rows (cards still render and write `SourceBlockNode`
+  rows). Filters read the last two.
 
 ### What goes away
 
 From `Task`: the column logic in its constructor (moves to `placeTaskLine`),
-`includeDescendantsInFilters`, and the preview filtering in
-`previewSourceChildren` (`withoutSeparateCardNodes`). From `tasks.ts`: the
-card decision (`hasOwningTaskAncestor`) in the parse loop. `Task` stays the
+`includeDescendantsInFilters` (replaced by its `CardScope`), and
+`withoutSeparateCardNodes`. From `tasks.ts` and the archive reader: the card
+decision (`hasOwningTaskAncestor`) in the parse loops, and the source
+tree's parent map, which the task tree replaces. `Task` stays the
 card type the components use, wrapping its `TaskNode`; writes keep going
 through the existing line transforms.
 
@@ -189,12 +210,15 @@ node; boards unchanged.
 **Goal:** `deriveCards` decides cards and what each covers; boards
 unchanged.
 
-1. ⬜ `deriveCards` with today's two policies replaces the parse loop's card
-   decision.
-2. ⬜ Previews, `cardProgress`, and `cardMatches` read the card's coverage;
-   remove `includeDescendantsInFilters` and `withoutSeparateCardNodes`.
-3. ⬜ Phase 1 snapshots untouched.
-4. ⬜ Gates.
+1. ✅ `task_cards.ts`: `deriveCards` with today's two policies replaces the
+   card decision in the board and archive parse loops.
+2. ✅ Previews, progress, and filter matches read the card's scope; remove
+   `includeDescendantsInFilters`, `withoutSeparateCardNodes`, and
+   `hasOwningTaskAncestor`.
+3. ✅ Tests (`task_cards.tests.ts`): both policies, archive cards, notes
+   between tasks, ignored parents, and each extent. Phase 1 snapshots
+   untouched.
+4. ✅ Gates.
 5. ⬜ Manual: nested mode on and off, Hide completed, folding, and filters
    look as before.
 
