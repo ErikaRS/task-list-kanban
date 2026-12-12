@@ -47,8 +47,11 @@ places it elsewhere. No new Markdown, no new settings.
      progress bar already shows it.
    - **Cancelled** behaves like done.
 3. **Hidden parents hide their subtree.** Subtasks of a cancelled or
-   archived task never become cards. Subtasks of an ignored task stay
-   cards, as today.
+   archived task never become cards: what happens to the parent applies to
+   its children. Subtasks of an ignored task stay cards, as today.
+3a. **A done parent doesn't hold back an open subtask.** A placed subtask
+   that isn't done becomes its own card even when its parent is done, since
+   the subtask is still in progress.
 
 ### Cards
 
@@ -185,12 +188,10 @@ A tag board, deeper:
 
 ## Open Questions
 
-1. **A done parent's placed subtasks.** A ticked parent sits in Done; an
-   unticked subtask with its own signal (`/`, `#later`) becomes its own card
-   elsewhere. Today it stays hidden in the done parent's card. Proposed:
-   keep the rule as written, since the subtask is genuinely in progress.
-2. **Closing #247.** Once this spec is accepted, close #247 with thanks to
-   its author and a link here.
+1. ✅ **A done parent's placed subtasks** (decided 2026-12-12): they become
+   their own cards (requirement 3a).
+2. **Closing #247.** Not yet: #247 carries status updates for its author.
+   Close it with thanks and a link here when the owner says so.
 
 ## Implementation Plan
 
@@ -203,8 +204,8 @@ the existing editing (status picker, text edit, ticking).
 
 1. ⬜ Nested-mode inheritance and the open, done, and cancelled exceptions
    (requirements 1–3).
-2. ⬜ The nested-mode card policy: tree rule, one task per card, hidden
-   parents (requirements 3–5).
+2. ⬜ The nested-mode card policy: tree rule, one task per card, hidden and
+   done parents (requirements 3–5).
 3. ⬜ Parent line and inert pointer rows (requirements 6–7).
 4. ⬜ Progress and filters over the card's own tree (requirements 10–11);
    update the SPEC 0069 pinned snapshots on purpose.
