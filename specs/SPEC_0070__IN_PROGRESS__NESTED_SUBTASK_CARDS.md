@@ -266,7 +266,7 @@ card; setting it back returns it.
 - ✅ Manual: siblings in one column are separate cards, each with a parent
   line naming its immediate parent (verified 2026-12-12).
 - ✅ Manual: pointer rows are faded and do nothing when clicked (verified 2026-12-12).
-- ⬜ Manual: Hide moved hides pointer rows.
+- ✅ Manual: Hide moved hides pointer rows (verified 2026-12-12).
 - ✅ Manual: progress on a parent counts a moved subtask once and nothing
   under it (verified 2026-12-12).
 - ⬜ Manual: dragging a row onto a column, and a moved card back, work;
