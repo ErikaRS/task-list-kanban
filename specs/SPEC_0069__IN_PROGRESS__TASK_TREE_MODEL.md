@@ -201,8 +201,8 @@ node; boards unchanged.
    lines, board order, visibility, and reading a node gives its card's
    result. Phase 1 snapshots untouched.
 4. ✅ Gates.
-5. ⬜ Manual: columns of every kind (tag, status, priority, text, Done,
-   Uncategorized) look as before.
+5. ✅ Manual: columns of every kind (tag, status, priority, text, Done,
+   Uncategorized) look as before (2026-12-12).
 
 **Deliverable:** No visible change; columns come from the tree.
 
@@ -219,10 +219,11 @@ unchanged.
    between tasks, ignored parents, and each extent. Phase 1 snapshots
    untouched.
 4. ✅ Gates.
-5. ⬜ Manual: nested mode on and off, Hide completed, folding, and filters
-   look as before.
+5. ✅ Manual: nested mode on and off, Hide completed, folding, and filters
+   look as before (2026-12-12).
 
 **Deliverable:** No visible change; `Task` holds no nested-mode policy.
 
 ### Phase 4: Docs
-1. ⬜ `README.architecture.md`: the model and its derivations.
+1. ✅ `README.architecture.md`: the model and its derivations, the card
+   policy table, and where new behavior goes.
