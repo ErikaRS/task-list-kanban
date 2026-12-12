@@ -1,4 +1,4 @@
-Status: IN_PROGRESS
+Status: COMPLETE
 
 # SPEC 0070: Nested Subtask Cards
 
@@ -10,7 +10,7 @@ move subtasks independently while **Treat nested tasks as subtasks** is on).
 Inspired by [#247](https://github.com/ErikaRS/task-list-kanban/pull/247) from
 mattelacchiato and the review of it. This spec replaces #247 and its spec;
 it is built fresh on the task tree model
-([SPEC 0069](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)).
+([SPEC 0069](SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)).
 
 With nested mode on, a board shows only top-level tasks as cards, so a
 subtask can never sit in a different column from its parent. In Jira terms,
@@ -213,7 +213,7 @@ A tag board, deeper:
 
 ## Implementation Plan
 
-Builds on [SPEC 0069](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)
+Builds on [SPEC 0069](SPEC_0069__COMPLETE__TASK_TREE_MODEL.md)
 (complete): `placeTaskLine` and `readTaskLine` in `task_reading.ts`, and
 `CardPolicy`, `deriveCards`, and `CardScope` in `task_cards.ts`.
 
@@ -273,5 +273,5 @@ card; setting it back returns it.
   under it (verified 2026-12-12).
 - ✅ Manual: dragging a row onto a column, and a moved card back, work;
   refused drops change nothing (verified 2026-12-12).
-- ⬜ Manual: an embedded board shows the same cards read-only.
-- ⬜ Manual: nested mode off looks as before.
+- ✅ Manual: an embedded board shows the same cards read-only (verified 2026-12-12).
+- ✅ Manual: nested mode off looks as before (verified 2026-12-12).
