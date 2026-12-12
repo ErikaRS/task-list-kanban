@@ -76,7 +76,7 @@ function forestOf(contents: string, ignoredStatusMarkers = "") {
 	return buildTaskForest(roots, "plan.md");
 }
 
-describe("buildTaskForest (SPEC 0070)", () => {
+describe("buildTaskForest (SPEC 0069)", () => {
 	it("makes every task line a task node and every other line a note, in file order", () => {
 		const forest = forestOf(fixture);
 		expect(forest.tasks.map((task) => [task.rowIndex, task.status, task.content])).toEqual([
@@ -141,9 +141,9 @@ describe("buildTaskForest (SPEC 0070)", () => {
 	});
 });
 
-// Today's board, pinned before the tree takes over (SPEC 0070 Phase 1).
+// Today's board, pinned before the tree takes over (SPEC 0069 Phase 1).
 // Later phases change these on purpose and say so.
-describe("board behavior pinned for SPEC 0070", () => {
+describe("board behavior pinned for SPEC 0069", () => {
 	const filters = ["parking", "tag:notetag", "agenda"];
 
 	// Cards show progress only with nested mode on, so the nested-off

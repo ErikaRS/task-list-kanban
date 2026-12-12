@@ -1,4 +1,4 @@
-// The task tree (SPEC 0070): what a Markdown file says, with no board
+// The task tree (SPEC 0069): what a Markdown file says, with no board
 // setting applied. Every task line is a `TaskNode`; every other line in a
 // list block is a `NoteNode`. Cards, columns, visibility, counts, and
 // filters are derived from this tree per board, never stored on it.
