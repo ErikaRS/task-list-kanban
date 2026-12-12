@@ -8,8 +8,8 @@ Implemented: 2026-12
 Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246). Grew out
 of reviewing [#247](https://github.com/ErikaRS/task-list-kanban/pull/247)
 (movable subtask cards), which had to bolt card-specific state onto `Task`
-for every nested-mode decision. The behavior #247 wanted becomes SPEC 0070
-(Nested Subtask Cards, being drafted), built on this model.
+for every nested-mode decision. The behavior #247 wanted becomes
+[SPEC 0070](../SPEC_0070__DRAFT__NESTED_SUBTASK_CARDS.md), built on this model.
 
 Today a `Task` is a card. The nested task tree exists only as anonymous
 `SourceBlockNode` rows hanging off cards, and every nested-mode decision is
