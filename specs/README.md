@@ -8,6 +8,7 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
+- [0070 — Task Tree Model](SPEC_0070__DRAFT__TASK_TREE_MODEL.md) — Draft; every task line parses into one read-only tree of task nodes, and cards, columns, progress, and filters are derived per board. Nested mode adds the parent's column to the placement chain; there, status places a subtask except open, done, and cancelled. Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 
 ## Completed and historical specs
 
