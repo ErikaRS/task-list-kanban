@@ -197,6 +197,8 @@
 			fromSecondaryId: displaySecondaryId,
 			draggedTaskIds: taskIds,
 			taskSecondaryIds,
+			// A multi-card drag skips refused cards when it writes instead.
+			refusedColumns: taskIds.length === 1 ? task.refusedDropColumns : undefined,
 		});
 		return taskIds;
 	}

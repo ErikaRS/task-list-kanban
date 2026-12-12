@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { type App, TFile } from "obsidian";
+	import { type App, Notice, TFile } from "obsidian";
 	import type { NewTaskTarget } from "../tasks/actions";
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
 	import type { ColumnTag, ColumnTagTable } from "../columns/columns";
@@ -10,7 +10,7 @@
 	import TaskComponent from "../components/task.svelte";
 	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
 	import NewTaskControls from "./NewTaskControls.svelte";
-	import { isDraggingStore } from "../dnd/store";
+	import { isDraggingStore, subtaskDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
@@ -164,9 +164,12 @@
 		canWriteProperties: getPropertyWriteAdapter(propertySchemaOption) !== null,
 	});
 	$: canDrop = dropPlan !== null;
+	// SPEC 0070: a subtask row dragged onto a column takes its signal.
+	$: subtaskDragging = readonly ? null : $subtaskDraggingStore;
+	$: canDropSubtask = !!subtaskDragging?.canDropOnColumn?.(column);
 
 	const cellZone: DropZoneAdapter = {
-		accepts: () => canDrop,
+		accepts: () => canDrop || canDropSubtask,
 		over: () => {
 			isDraggedOver = true;
 		},
@@ -179,6 +182,14 @@
 	async function handleDrop() {
 		const actions = taskActions;
 		isDraggedOver = false;
+		if (canDropSubtask && subtaskDragging && actions) {
+			const { taskId, draggedRowIndex } = subtaskDragging;
+			subtaskDraggingStore.set(null);
+			await actions.moveSourceRowToColumn(taskId, draggedRowIndex, column).catch((error: unknown) => {
+				new Notice(`Could not move subtask: ${error instanceof Error ? error.message : String(error)}`);
+			});
+			return;
+		}
 		const plan = dropPlan;
 		if (!actions || !plan || !draggingData) return;
 		const droppedIds = draggingData.draggedTaskIds;
@@ -208,7 +219,7 @@
 	class:collapsed={isCollapsed && !isVerticalFlow}
 	class:vertical-collapsed={isCollapsed && isVerticalFlow}
 	class:compact-empty={isCompactEmpty && cell.isEmpty}
-	class:drop-active={!!draggingData && !isManualReorderDrag}
+	class:drop-active={(!!draggingData && !isManualReorderDrag) || canDropSubtask}
 	class:drop-hover={isDraggedOver}
 	use:dropZone={readonly ? undefined : cellZone}
 >

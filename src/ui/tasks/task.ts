@@ -20,6 +20,7 @@ import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
 import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine, subtaskStatusPlaces, type BoardColumn } from "./task_reading";
 import { coveredSourceNodes, WHOLE_SUBTREE_SCOPE, type CardScope } from "./task_cards";
+import { acceptsSubtaskRowDrop as rowDropAccepted, movedCardDrop } from "./subtask_drops";
 
 export { isArchivedTaskString, isStatusMatch };
 import {
@@ -545,6 +546,40 @@ export class Task {
 	 */
 	get parentLine(): string | undefined {
 		return this.scope.parent?.content.trim();
+	}
+
+	/** The column of the task this card sits under on the board (SPEC 0070); undefined for cards that stand alone. */
+	get parentColumn(): BoardColumn | undefined {
+		return this.scope.parentColumn;
+	}
+
+	/** The board column this card shows in. */
+	get boardColumn(): BoardColumn {
+		if (this.done || this.column === "done") return "done";
+		return this.column && this.column !== "archived" ? this.column : "uncategorised";
+	}
+
+	/**
+	 * The columns this card can't be dropped on (SPEC 0070): for a moved
+	 * card, those only an open status reaches, other than its parent's.
+	 */
+	get refusedDropColumns(): ColumnTag[] {
+		const parentColumn = this.parentColumn;
+		if (parentColumn === undefined) return [];
+		return this.columnDefinitions
+			.filter((definition) => movedCardDrop(parentColumn, definition.id, this.columnDefinitions) === "refuse")
+			.map((definition) => definition.id);
+	}
+
+	/**
+	 * Whether a subtask row of this card can be dragged onto a board column
+	 * (SPEC 0070). Only with nested mode on, and only task rows shown here.
+	 */
+	acceptsSubtaskRowDrop(rowIndex: number, column: string): boolean {
+		if (this.scope.coverage.preview !== "pointers" || this.pointerColumn(rowIndex) !== undefined) return false;
+		const node = this.findSourceBlockNode(rowIndex);
+		if (!node || node.kind !== "task" || node.taskVisibility !== "visible") return false;
+		return rowDropAccepted(this.boardColumn, column, this.columnDefinitions, this.isSourceTaskStatusDone(node.status));
 	}
 
 	/**

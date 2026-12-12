@@ -243,11 +243,13 @@ card; setting it back returns it.
 **Deliverable:** Pointer rows can be hidden per card.
 
 ### Phase 3: Drags
-1. ⬜ Subtask row onto a column (requirement 13).
-2. ⬜ Moved card onto its parent's column or Uncategorized reattaches;
+1. ✅ Subtask row onto a column (requirement 13).
+2. ✅ Moved card onto its parent's column or Uncategorized reattaches;
    onto another column replaces its signal (requirements 14–15).
-3. ⬜ Silent refusals (requirement 16) and Done (requirement 17).
-4. ⬜ Tests; gates; deploy.
+3. ✅ Silent refusals (requirement 16) and Done (requirement 17). A row
+   is also refused on Uncategorized, where it already rides, and a done
+   row on Done; neither drop could move it.
+4. ✅ Tests; gates; deploy.
 
 **Deliverable:** Subtasks move across the board and back by dragging.
 

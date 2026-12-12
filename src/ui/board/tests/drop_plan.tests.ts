@@ -47,6 +47,12 @@ describe("deriveDropPlan", () => {
 		expect(derive({ drag: null })).toBeNull();
 	});
 
+	it("returns null for a column the dragged card refuses (SPEC 0070)", () => {
+		const drag = dragging({ refusedColumns: [OTHER_COLUMN] });
+		expect(derive({ drag, column: OTHER_COLUMN, secondaryId: "lane-a" })).toBeNull();
+		expect(derive({ drag: dragging({ refusedColumns: ["todo"] }), column: OTHER_COLUMN, secondaryId: "lane-a" })).not.toBeNull();
+	});
+
 	it("returns null for a drop on the task's own cell", () => {
 		expect(derive({ column: COLUMN, secondaryId: "lane-a" })).toBeNull();
 	});
