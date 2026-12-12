@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vitest";
+import { getTagsFromContent } from "../../../parsing/tags/tags";
+import { getSchemaImpl } from "../../../parsing/properties";
+import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
+import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
+import { buildSourceTree } from "../tasks";
+import { buildTaskForest } from "../task_tree";
+import { Task } from "../task";
+import { placeTaskLine, readTaskLine, taskVisibility, type TaskLineFacts } from "../task_reading";
+
+const column = (definition: Omit<ColumnDefinition, "id" | "matchTags"> & { id: string; matchTags?: string[] }) =>
+	({ matchTags: [], ...definition, id: definition.id as ColumnTag }) as ColumnDefinition;
+
+const todo = column({ id: "todo", label: "Todo", matchMode: "name" });
+const later = column({ id: "later", label: "Later", matchMode: "tags", matchTags: ["later"] });
+const started = column({ id: "started", label: "Started", matchMode: "status", matchStatus: "/" });
+const open = column({ id: "open", label: "Open", matchMode: "status", matchStatus: " " });
+const high = column({ id: "high", label: "High", matchMode: "priority", matchPriority: "high" });
+const office = column({ id: "office", label: "@office", matchMode: "text" });
+
+const tasksSchema = getSchemaImpl(PropertySchemaOption.TasksPlugin);
+const settings = { doneStatusMarkers: "xX", propertySchema: tasksSchema };
+
+function facts(line: string): TaskLineFacts {
+	const match = line.match(/^\s*[-*+] \[(.)\] (.*)$/)!;
+	const content = match[2]!;
+	return { rawLine: line, status: match[1]!, content, tags: getTagsFromContent(content) };
+}
+
+function place(line: string, columns: ColumnDefinition[]) {
+	const lineFacts = facts(line);
+	const reading = readTaskLine(line, lineFacts.status, settings);
+	const placement = placeTaskLine(lineFacts, reading, columns, PropertySchemaOption.TasksPlugin);
+	return { done: reading.done, column: placement.column, tagged: placement.taggedColumn, matched: placement.matched?.id };
+}
+
+describe("placeTaskLine (SPEC 0069)", () => {
+	it("places by a name or tags column's tag", () => {
+		expect(place("- [ ] Book #todo", [todo, later]).column).toBe("todo");
+		expect(place("- [ ] Book #later", [todo, later]).column).toBe("later");
+	});
+
+	it("places by status, priority, and text", () => {
+		expect(place("- [/] Book", [todo, started]).column).toBe("started");
+		expect(place("- [ ] Book ⏫", [todo, high]).column).toBe("high");
+		expect(place("- [ ] Call from @office", [todo, office]).column).toBe("office");
+	});
+
+	it("places nothing without a signal", () => {
+		expect(place("- [ ] Book", [todo, later, started])).toMatchObject({ column: undefined, matched: undefined });
+	});
+
+	it("sends a #done tag to Done", () => {
+		expect(place("- [ ] Book #done", [todo]).column).toBe("done");
+	});
+
+	it("gives a done line no column but keeps the column its tags name", () => {
+		expect(place("- [x] Book #later", [todo, later])).toMatchObject({ done: true, column: undefined, tagged: "later" });
+	});
+
+	it("matches columns in board order, so a status column listed first beats a tag", () => {
+		expect(place("- [ ] Book #later", [open, later]).column).toBe("open");
+		expect(place("- [ ] Book #later", [later, open]).column).toBe("later");
+	});
+
+	it("names a tagged column only for tags and text, not status", () => {
+		expect(place("- [/] Book", [started]).tagged).toBeUndefined();
+		expect(place("- [ ] Book #later", [later]).tagged).toBe("later");
+	});
+});
+
+describe("taskVisibility (SPEC 0069)", () => {
+	const visibility = (line: string, options: { ignored?: string; excluded?: string[]; archiveStatus?: string } = {}) =>
+		taskVisibility(
+			facts(line),
+			{
+				ignoredStatusMarkers: options.ignored ?? "",
+				replaceArchiveTagWithStatus: options.archiveStatus !== undefined,
+				archiveStatusMarkers: options.archiveStatus ?? "",
+			},
+			new Set(options.excluded ?? []),
+		);
+
+	it("ignores ignored markers and excluded tags", () => {
+		expect(visibility("- [~] Book", { ignored: "~" })).toBe("ignored");
+		expect(visibility("- [ ] Book #Private", { excluded: ["private"] })).toBe("ignored");
+	});
+
+	it("archives by tag, or by status when the board archives by status", () => {
+		expect(visibility("- [x] Book #archived")).toBe("archived");
+		expect(visibility("- [d] Book", { archiveStatus: "d" })).toBe("archived");
+		expect(visibility("- [x] Book #archived", { archiveStatus: "d" })).toBe("visible");
+	});
+
+	it("shows everything else", () => {
+		expect(visibility("- [ ] Book")).toBe("visible");
+	});
+});
+
+describe("reading a node matches its card (SPEC 0069)", () => {
+	it("gives every node the card's done-ness and column", () => {
+		const contents = [
+			"- [ ] Plan #todo",
+			"  - [/] Draft",
+			"  - [x] Sent #later",
+			"  - [ ] Call ⏫ from @office",
+			"- [ ] Loose #done ^link",
+		].join("\n");
+		const columns = [todo, later, started, high, office];
+		const context = {
+			columnDefinitions: columns,
+			columnPlacementTagTable: {} as never,
+			consolidateTags: false,
+			doneStatusMarkers: "xX",
+			cancelledStatusMarkers: "-",
+			ignoredStatusMarkers: "",
+			propertySchema: tasksSchema,
+		};
+		const { roots } = buildSourceTree({
+			rows: contents.split("\n"),
+			fileHandle: { path: "plan.md" } as never,
+			parseContext: context,
+			excludedTaskTags: new Set(),
+		});
+		const forest = buildTaskForest(roots, "plan.md");
+		for (const node of forest.tasks) {
+			const card = new Task(node.rawLine as never, { path: "plan.md" }, node.rowIndex, context);
+			const reading = readTaskLine(node.rawLine, node.status, context);
+			const placement = placeTaskLine(node, reading, columns, PropertySchemaOption.TasksPlugin);
+			expect({ done: reading.done, column: placement.column, tagged: placement.taggedColumn })
+				.toEqual({ done: card.done, column: card.column, tagged: card.taggedColumn });
+		}
+		expect(forest.tasks.map((node) => placeTaskLine(node, readTaskLine(node.rawLine, node.status, context), columns, PropertySchemaOption.TasksPlugin).column))
+			.toEqual(["todo", "started", undefined, "high", "done"]);
+	});
+});

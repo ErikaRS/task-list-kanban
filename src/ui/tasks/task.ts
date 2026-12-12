@@ -10,17 +10,17 @@ import type {
 import { getTagsFromContent, isValidTag } from "src/parsing/tags/tags";
 import {
 	isPlacementTag,
-	type PriorityColumnSchema,
-	resolveMatchedColumnDefinition,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTextMatching,
 } from "../columns/definitions";
 import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from "../../parsing/properties/property_schema";
-import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
 import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
+import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine } from "./task_reading";
+
+export { isArchivedTaskString, isStatusMatch };
 import {
 	flattenSourceBlockNodes,
 	getVisibleSourceTaskDescendants,
@@ -217,32 +217,6 @@ export function createCancelledStatusMarkers(markers: string): CancelledStatusMa
 	return markers as CancelledStatusMarkers;
 }
 
-/**
- * Common helper to check if a checkbox status matches any of the provided markers.
- * Properly handles multi-codepoint Unicode characters using Array.from.
- */
-export function isStatusMatch(statusContent: string | undefined, markers: string): boolean {
-	if (!statusContent || !markers) return false;
-
-	// Convert to arrays of Unicode code points to handle multi-codepoint chars
-	const contentChars = Array.from(statusContent);
-	const markersChars = Array.from(markers);
-
-	// Valid checkbox content must be exactly one code point
-	// Note: This will work correctly for most emoji and Unicode characters
-	// though it may not handle complex grapheme clusters perfectly
-	if (contentChars.length !== 1) {
-		return false;
-	}
-
-	const singleChar = contentChars[0];
-	if (!singleChar) return false;
-
-	// Check if the checkbox content matches any of the provided markers
-	return markersChars.includes(singleChar);
-}
-
-
 export interface TaskParseContext {
 	columnDefinitions: ColumnDefinition[];
 	columnPlacementTagTable: ColumnPlacementTagTable;
@@ -310,28 +284,21 @@ export class Task {
 		this._displayStatus = status || " ";
 		this._path = fileHandle.path;
 		this._indentation = indentation || "";
-		this.properties = context.propertySchema.parseProperties(rawContent);
 		this.propertySchemaOption = context.propertySchema.id;
-		const priorityMatches = getTaskPriorityMatchValues(rawContent);
-		const matchedColumn = resolveMatchedColumnDefinition(context.columnDefinitions, {
-			tags,
-			content,
-			status: this._displayStatus,
-			priority: getTaskPriorityMatchValue(this.propertySchemaOption, this.properties),
-			prioritySchema: this.propertySchemaOption === PropertySchemaOption.TasksPlugin
-				? PropertySchemaOption.TasksPlugin
-				: this.propertySchemaOption === PropertySchemaOption.Dataview
-				? PropertySchemaOption.Dataview
-				: undefined,
-			priorities: priorityMatches,
-		});
+		// Done-ness, properties, and column are readings of the line under
+		// this board's settings (SPEC 0069).
+		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags };
+		const reading = readTaskLine(rawContent, this._displayStatus, context);
+		const placement = placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption);
+		const matchedColumn = placement.matched;
+		this.properties = reading.properties;
+		this._done = reading.done;
+		this._column = placement.column;
+		this.taggedColumn = placement.taggedColumn;
 
-		this._done = isStatusMatch(this._displayStatus, context.doneStatusMarkers);
-		this.taggedColumn = matchedColumn && (usesTextMatching(matchedColumn) || Array.from(tags).some((tag) => isPlacementTag(matchedColumn, tag)))
-			? matchedColumn.id
-			: undefined;
-
-		for (const tag of tags) {
+		// What the card shows: placement tags and `#done` leave the displayed
+		// tags and, unless tags are consolidated, the displayed text.
+		for (const tag of Array.from(tags)) {
 			// A done task's column tags are ordinary tags: Done takes priority, and
 			// rewriting the task (e.g. editing its text) must keep every tag.
 			if (this._done) {
@@ -342,9 +309,6 @@ export class Task {
 			}
 
 			if (tag === "done") {
-				if (!this._column) {
-					this._column = "done";
-				}
 				tags.delete(tag);
 				if (!context.consolidateTags) {
 					this.content = this.stripTagFromContent(this.content, tag);
@@ -353,9 +317,6 @@ export class Task {
 			}
 
 			if (matchedColumn && isPlacementTag(matchedColumn, tag)) {
-				if (!this._column) {
-					this._column = matchedColumn.id;
-				}
 				tags.delete(tag);
 				if (!context.consolidateTags) {
 					this.content = this.stripTagFromContent(this.content, tag);
@@ -364,13 +325,6 @@ export class Task {
 			if (context.consolidateTags) {
 				this.content = this.stripTagFromContent(this.content, tag);
 			}
-		}
-
-		if (matchedColumn && usesStatusMatching(matchedColumn) && !this._column) {
-			this._column = matchedColumn.id;
-		}
-		if (matchedColumn && (usesPriorityMatching(matchedColumn) || usesTextMatching(matchedColumn)) && !this._column) {
-			this._column = matchedColumn.id;
 		}
 
 		this._tags = tags;
@@ -384,9 +338,6 @@ export class Task {
 		this.replaceArchiveTagWithStatus = context.replaceArchiveTagWithStatus ?? false;
 		this.archiveStatusMarkers = context.archiveStatusMarkers ?? "";
 
-		if (this._done) {
-			this._column = undefined;
-		}
 	}
 
 	private _id: string;
@@ -751,13 +702,6 @@ function createMobileTaskId(value: string): string {
 
 type TaskString = Brand<string, "TaskString">;
 
-export function isArchivedTaskString(input: string, statusMode = false, markers = ""): boolean {
-	const parsed = parseSourceTaskLine(input);
-	return parsed !== null && (statusMode
-		? isStatusMatch(parsed.status, markers)
-		: getTagsFromContent(parsed.content).has("archived"));
-}
-
 export function isTrackedTaskString(
 	input: string,
 	ignoredStatusMarkers: string = DEFAULT_IGNORED_STATUS_MARKERS,
@@ -791,29 +735,3 @@ function escapeRegExp(input: string): string {
 	return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function getTaskPriorityMatchValue(
-	propertySchemaOption: PropertySchemaOption,
-	properties: TaskPropertyMap,
-): string | undefined {
-	const priority = properties.get("priority");
-	if (propertySchemaOption === PropertySchemaOption.TasksPlugin && typeof priority?.value === "number") {
-		return getTasksPriorityValueFromWeight(priority.value);
-	}
-	if (propertySchemaOption === PropertySchemaOption.Dataview && typeof priority?.value === "string") {
-		return priority.value.trim();
-	}
-	return undefined;
-}
-
-function getTaskPriorityMatchValues(rawLine: string): Partial<Record<PriorityColumnSchema, string | undefined>> {
-	return {
-		[PropertySchemaOption.TasksPlugin]: getTaskPriorityMatchValue(
-			PropertySchemaOption.TasksPlugin,
-			getSchemaImpl(PropertySchemaOption.TasksPlugin).parseProperties(rawLine),
-		),
-		[PropertySchemaOption.Dataview]: getTaskPriorityMatchValue(
-			PropertySchemaOption.Dataview,
-			getSchemaImpl(PropertySchemaOption.Dataview).parseProperties(rawLine),
-		),
-	};
-}

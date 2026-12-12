@@ -42,16 +42,17 @@ derivations, not the model.
    read is derived per board, not stored: done, cancelled, ignored, and
    archived (status markers, archive settings, excluded tags), priority and
    dates (property schema), and the column.
-4. **Columns come from one precedence chain**, per board:
-   1. the row's **own signals**: what is written on its own line (a
-      placement tag, a text literal, a priority, a status marker);
-   2. an **inherited column**, when the board's policy supplies one;
-   3. **default values**: matches a row gets with nothing written beyond
-      `- [ ] text` (a column that matches the open status `[ ]`);
-   4. Uncategorized.
+4. **Columns come from reading the line.** A line's own signals (a
+   placement tag, `#done`, a text literal, a priority, a status marker) are
+   matched against the board's columns in one pass, in board order, with tag
+   columns ranked by specificity. So a column that matches the open status
+   `[ ]` and is listed before a tag column wins over that tag, as today.
+   A done line has no column (the board shows it in Done) but keeps the
+   column its tags name, for moving it back out.
 
-   Today's boards supply no inherited column, so every task resolves as it
-   does now. SPEC 0070 supplies the parent's column in nested mode.
+   An **inherited column** (SPEC 0070, nested mode) applies only to a row
+   that has one, and only when the row's own signals place nothing.
+   Top-level tasks never have one, so they always resolve as above.
 5. **Cards are derived per board.** Today's policy: with nested mode off,
    every visible task node is a card; with nested mode on, a visible task
    node is a card unless a task it sits under (other than an ignored one)
@@ -100,12 +101,18 @@ task an item sits under, through any notes between.
 
 ### Derivations (pure functions of forest + board settings)
 
-- **Reading:** `readNode(node, reading)` gives visibility, done, cancelled,
-  priority, and dates under the board's reading settings. Memoized per
-  pass.
-- **Columns:** `ownPlacement(node, board)` (layer 1),
-  `defaultPlacement(node, board)` (layer 3), and
-  `columnOf(node, board, inherited?)`, the chain.
+- **Reading** (`tasks/task_reading.ts`), over `TaskLineFacts` (raw line,
+  status, text, tags; a `TaskNode` has them all):
+  - `taskVisibility(facts, settings, excludedTags)`: visible, ignored, or
+    archived. `buildSourceTree` uses it.
+  - `readTaskLine(rawLine, status, settings)`: done and properties.
+  - `placeTaskLine(facts, reading, columns, schema)`: the matched column,
+    the column the line places the task in, and the tagged column
+    (requirement 4).
+
+  `Task` reads its own line with the same functions, which gives the same
+  result as reading its node (tested). It keeps only what the card shows:
+  which tags and text to display once placement tags are dropped.
 - **Cards:** `deriveCards(forest, board, policy): Card[]`. `policy` decides
   which nodes are cards and what a card shows; today's two policies are
   nested off and nested on (requirement 5).
@@ -114,7 +121,7 @@ task an item sits under, through any notes between.
 
 ### What goes away
 
-From `Task`: the column logic in its constructor (moves to `columnOf`),
+From `Task`: the column logic in its constructor (moves to `placeTaskLine`),
 `includeDescendantsInFilters`, and the preview filtering in
 `previewSourceChildren` (`withoutSeparateCardNodes`). From `tasks.ts`: the
 card decision (`hasOwningTaskAncestor`) in the parse loop. `Task` stays the
@@ -163,12 +170,16 @@ behave exactly as before.
 **Goal:** A card's done-ness, visibility, and column are derived from its
 node; boards unchanged.
 
-1. ⬜ `readNode`, `ownPlacement`, `defaultPlacement`, `columnOf` with no
-   inherited column.
-2. ⬜ `Task` takes its column and done-ness from them; the constructor's
-   column logic goes.
-3. ⬜ Tests for each layer of the chain; Phase 1 snapshots untouched.
-4. ⬜ Gates.
+1. ✅ `task_reading.ts`: `taskVisibility`, `readTaskLine`, `placeTaskLine`.
+   Splitting own signals from default values (a `[ ]` column) would change
+   which column wins when both match, so placement stays one pass in board
+   order; requirement 4 says so.
+2. ✅ `Task` takes its done-ness, properties, and column from them, and
+   `buildSourceTree` its visibility; the constructor's column logic goes.
+3. ✅ Tests (`task_reading.tests.ts`): every column kind, `#done`, done
+   lines, board order, visibility, and reading a node gives its card's
+   result. Phase 1 snapshots untouched.
+4. ✅ Gates.
 5. ⬜ Manual: columns of every kind (tag, status, priority, text, Done,
    Uncategorized) look as before.
 

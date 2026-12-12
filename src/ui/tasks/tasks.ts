@@ -4,8 +4,6 @@ import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
-	isArchivedTaskString,
-	isStatusMatch,
 	Task,
 } from "./task";
 import type { SettingValues } from "../settings/settings_store";
@@ -17,6 +15,7 @@ import {
 	type SourceTaskNode,
 } from "./source_block";
 import { buildTaskForest, type TaskNode } from "./task_tree";
+import { taskVisibility } from "./task_reading";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
 import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
@@ -192,12 +191,14 @@ export function buildSourceTree({ rows, sources, parseContext, excludedTaskTags 
 	function convert(source: MarkdownSource, parent?: SourceBlockNode): SourceBlockNode {
 		const rawLine = sourceLines(source.raw)[0] ?? "";
 		const parsed = source.listPrefix ? parseSourceTaskLine(rawLine) : null;
-		const visible = parsed && !isStatusMatch(parsed.status, parseContext.ignoredStatusMarkers)
-			&& !Array.from(getTagsFromContent(parsed.content)).some(tag => excludedTaskTags.has(tag.toLowerCase()));
 		const node: SourceBlockNode = parsed ? {
 			kind: "task", source, rawLine, rowIndex: source.rowIndex, indentation: source.indentation,
 			content: parsed.content, status: parsed.status || " ", sourceChildren: [],
-			taskVisibility: !visible ? "ignored" : isArchivedTaskString(rawLine, parseContext.replaceArchiveTagWithStatus, parseContext.archiveStatusMarkers) ? "archived" : "visible",
+			taskVisibility: taskVisibility(
+				{ rawLine, status: parsed.status, content: parsed.content, tags: getTagsFromContent(parsed.content) },
+				parseContext,
+				excludedTaskTags,
+			),
 		} : { kind: "raw", source, rawLine, rowIndex: source.rowIndex, indentation: source.indentation, sourceChildren: [] };
 		nodesByRowIndex.set(node.rowIndex, node);
 		if (parent) parentByRowIndex.set(node.rowIndex, parent);
