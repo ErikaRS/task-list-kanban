@@ -1,4 +1,5 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12
 
 # SPEC 0069: Task Tree Model
 
@@ -187,7 +188,7 @@ behave exactly as before.
 
 **Implemented by:** [2c23907](https://github.com/ErikaRS/task-list-kanban/commit/2c23907) ([#258](https://github.com/ErikaRS/task-list-kanban/pull/258))
 
-### Phase 2: Reading and columns from the tree
+### Phase 2: Reading and columns from the tree ✅ COMPLETE
 **Goal:** A card's done-ness, visibility, and column are derived from its
 node; boards unchanged.
 
@@ -206,7 +207,9 @@ node; boards unchanged.
 
 **Deliverable:** No visible change; columns come from the tree.
 
-### Phase 3: Cards from the tree
+**Implemented by:** [#260](https://github.com/ErikaRS/task-list-kanban/pull/260)
+
+### Phase 3: Cards from the tree ✅ COMPLETE
 **Goal:** `deriveCards` decides cards and what each covers; boards
 unchanged.
 
@@ -224,6 +227,10 @@ unchanged.
 
 **Deliverable:** No visible change; `Task` holds no nested-mode policy.
 
-### Phase 4: Docs
+**Implemented by:** [#260](https://github.com/ErikaRS/task-list-kanban/pull/260)
+
+### Phase 4: Docs ✅ COMPLETE
 1. ✅ `README.architecture.md`: the model and its derivations, the card
    policy table, and where new behavior goes.
+
+**Implemented by:** [#260](https://github.com/ErikaRS/task-list-kanban/pull/260)
