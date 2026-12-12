@@ -8,7 +8,7 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
-- [0070 — Task Tree Model](SPEC_0070__DRAFT__TASK_TREE_MODEL.md) — Draft; every task line parses into one read-only tree of task nodes, and cards, columns, progress, and filters are derived per board. Nested mode adds the parent's column to the placement chain; there, status places a subtask except open, done, and cancelled. Phase 1 (tree parse) is in. Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
+- [0069 — Task Tree Model](SPEC_0069__IN_PROGRESS__TASK_TREE_MODEL.md) — In progress; every task line parses into one read-only tree of task nodes holding only what the Markdown says, and cards, columns, progress, and filters are derived per board. Reproduces today's boards; no behavior change. Phase 1 (tree parse) is in. Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 
 ## Completed and historical specs
 
@@ -85,7 +85,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0069** (0066 is reserved for the Fill-Width Columns draft). **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0071** (0066 is reserved for the Fill-Width Columns draft; **0070** for Nested Subtask Cards, being drafted). Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

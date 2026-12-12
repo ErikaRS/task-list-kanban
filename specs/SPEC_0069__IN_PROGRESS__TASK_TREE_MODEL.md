@@ -1,0 +1,193 @@
+Status: IN_PROGRESS
+
+# SPEC 0069: Task Tree Model
+
+## Feature Request Summary
+
+Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246). Grew out
+of reviewing [#247](https://github.com/ErikaRS/task-list-kanban/pull/247)
+(movable subtask cards), which had to bolt card-specific state onto `Task`
+for every nested-mode decision. The behavior #247 wanted becomes SPEC 0070
+(Nested Subtask Cards, being drafted), built on this model.
+
+Today a `Task` is a card. The nested task tree exists only as anonymous
+`SourceBlockNode` rows hanging off cards, and every nested-mode decision is
+baked into the parse: which rows become cards (`hasOwningTaskAncestor`),
+which rows a card shows (`withoutSeparateCardNodes`), which rows its filters
+reach (`includeDescendantsInFilters`), and which column a line lands in (the
+`Task` constructor). Changing any of those policies means changing the card.
+
+This spec splits the two:
+
+> **The model is what the Markdown says.** Every task line parses into a
+> task node in one read-only tree. **Everything that mentions a board** (its
+> columns, its cards, its counts, its filters) **is derived** from that tree.
+
+The model never changes with a board setting or a display policy; settings
+only pick which derivation runs. This spec reproduces today's boards exactly.
+It adds no behavior; SPEC 0070 and later features (roll-ups such as earliest
+due date, subtree moves, a tree view, links between tasks) change
+derivations, not the model.
+
+## User Requirements
+
+1. **The Markdown file is the source of truth.** The tree is a fresh,
+   read-only parse of the files each time. Every write is a line edit
+   followed by a parse; nothing edits the tree in memory.
+2. **The model holds only line facts**, the ones every reader agrees on: a
+   task node has its file and row, raw line, indentation, status marker,
+   text, tags, and block link, plus its parent and its nested items (tasks
+   and notes) in file order.
+3. **Reading a line is a derivation.** Whatever needs a board setting to
+   read is derived per board, not stored: done, cancelled, ignored, and
+   archived (status markers, archive settings, excluded tags), priority and
+   dates (property schema), and the column.
+4. **Columns come from one precedence chain**, per board:
+   1. the row's **own signals**: what is written on its own line (a
+      placement tag, a text literal, a priority, a status marker);
+   2. an **inherited column**, when the board's policy supplies one;
+   3. **default values**: matches a row gets with nothing written beyond
+      `- [ ] text` (a column that matches the open status `[ ]`);
+   4. Uncategorized.
+
+   Today's boards supply no inherited column, so every task resolves as it
+   does now. SPEC 0070 supplies the parent's column in nested mode.
+5. **Cards are derived per board.** Today's policy: with nested mode off,
+   every visible task node is a card; with nested mode on, a visible task
+   node is a card unless a task it sits under (other than an ignored one)
+   is. A card's id is its node's id.
+6. **A card's preview, progress, and filter matches are derivations over
+   its tree**, reproducing today's rules, including the ones pinned in
+   Phase 1 that only show with nested mode off.
+7. **Ids are unchanged.** Every node takes today's id formula (text, file
+   path, row), so cards keep the ids that manual order, pins, and selection
+   already store.
+8. **No visible change and no new settings.**
+
+**Embedded board impact (SPEC 0057):** not applicable. The tree is
+board-independent and every derivation takes the board's own settings, so
+embedded boards derive the same cards as today.
+
+## High-Level Design
+
+### Model (`tasks/task_tree.ts`)
+
+```ts
+type TreeItem = TaskNode | NoteNode;
+type TaskNode = {
+	kind: "task";
+	id: string;                    // today's formula: text + path + row
+	path: string;
+	rowIndex: number;
+	rawLine: string;
+	indentation: string;
+	source: MarkdownSource | undefined;
+	status: string;                // the checkbox marker, " " when empty
+	content: string;               // text without a trailing block link
+	blockLink: string | undefined;
+	tags: ReadonlySet<string>;     // tags on the line itself
+	parent: TreeItem | undefined;  // the item it is nested under, task or note
+	items: TreeItem[];             // nested items, in file order
+};
+type NoteNode = { kind: "note"; rowIndex; rawLine; indentation; source; parent; items };
+type TaskForest = { path; roots: TreeItem[]; tasks: TaskNode[]; byRowIndex };
+```
+
+`buildTaskForest` builds it from the `SourceBlockNode`s `buildSourceTree`
+already produces. `parseTaskLineFacts` and `createTaskNodeId` are shared
+with `Task`, so node and card ids cannot drift. `enclosingTask(item)` is the
+task an item sits under, through any notes between.
+
+### Derivations (pure functions of forest + board settings)
+
+- **Reading:** `readNode(node, reading)` gives visibility, done, cancelled,
+  priority, and dates under the board's reading settings. Memoized per
+  pass.
+- **Columns:** `ownPlacement(node, board)` (layer 1),
+  `defaultPlacement(node, board)` (layer 3), and
+  `columnOf(node, board, inherited?)`, the chain.
+- **Cards:** `deriveCards(forest, board, policy): Card[]`. `policy` decides
+  which nodes are cards and what a card shows; today's two policies are
+  nested off and nested on (requirement 5).
+- **Counts and filters:** `cardProgress(card)` and
+  `cardMatches(card, filter)` over what the policy says the card covers.
+
+### What goes away
+
+From `Task`: the column logic in its constructor (moves to `columnOf`),
+`includeDescendantsInFilters`, and the preview filtering in
+`previewSourceChildren` (`withoutSeparateCardNodes`). From `tasks.ts`: the
+card decision (`hasOwningTaskAncestor`) in the parse loop. `Task` stays the
+card type the components use, wrapping its `TaskNode`; writes keep going
+through the existing line transforms.
+
+**Performance:** one node per task line, which nested-off boards already
+pay. Each derivation is one pass over the forest.
+
+## Detailed Behavior
+
+None visible. The Phase 1 snapshots in `tasks/tests/task_tree.tests.ts`
+define "unchanged": each card's column, preview rows, progress, and filter
+matches for a nested fixture, with nested mode on and off. Every phase
+keeps them passing untouched.
+
+## Open Questions
+
+1. ✅ **Cancelled markers** (decided 2026-12-12): for SPEC 0070, cancelled
+   subtasks behave like done ones. Nothing here changes.
+
+## Implementation Plan
+
+### Phase 1: Tree parse, boards unchanged ✅ COMPLETE
+**Goal:** Every task line parses into a `TaskNode`; boards look and
+behave exactly as before.
+
+1. ✅ Pin today's behavior: tests that parse a nested fixture (tags,
+   statuses, notes, done and cancelled rows, three levels deep) with nested
+   mode on and off, and record each card's column, preview rows, progress,
+   and filter matches.
+2. ✅ `task_tree.ts`: `TaskNode`, `NoteNode`, `TaskForest` built from
+   `buildSourceTree`, with parent links and line facts.
+3. ✅ `Task` holds its `TaskNode` (`task.node`), set by both parsers (board
+   and archive); ids unchanged.
+4. ✅ Answer open question 1 (cancelled counts as done).
+5. ✅ `npm run build`, `npm test`, `npm run lint`.
+6. ✅ Manual: boards, ids (manual order, pins), block links, nested mode on
+   and off, archive, and embedded boards behave as before (2026-12-12).
+
+**Deliverable:** No visible change; the pinned tests pass on the tree.
+
+**Implemented by:** [2c23907](https://github.com/ErikaRS/task-list-kanban/commit/2c23907) ([#258](https://github.com/ErikaRS/task-list-kanban/pull/258))
+
+### Phase 2: Reading and columns from the tree
+**Goal:** A card's done-ness, visibility, and column are derived from its
+node; boards unchanged.
+
+1. ⬜ `readNode`, `ownPlacement`, `defaultPlacement`, `columnOf` with no
+   inherited column.
+2. ⬜ `Task` takes its column and done-ness from them; the constructor's
+   column logic goes.
+3. ⬜ Tests for each layer of the chain; Phase 1 snapshots untouched.
+4. ⬜ Gates.
+5. ⬜ Manual: columns of every kind (tag, status, priority, text, Done,
+   Uncategorized) look as before.
+
+**Deliverable:** No visible change; columns come from the tree.
+
+### Phase 3: Cards from the tree
+**Goal:** `deriveCards` decides cards and what each covers; boards
+unchanged.
+
+1. ⬜ `deriveCards` with today's two policies replaces the parse loop's card
+   decision.
+2. ⬜ Previews, `cardProgress`, and `cardMatches` read the card's coverage;
+   remove `includeDescendantsInFilters` and `withoutSeparateCardNodes`.
+3. ⬜ Phase 1 snapshots untouched.
+4. ⬜ Gates.
+5. ⬜ Manual: nested mode on and off, Hide completed, folding, and filters
+   look as before.
+
+**Deliverable:** No visible change; `Task` holds no nested-mode policy.
+
+### Phase 4: Docs
+1. ⬜ `README.architecture.md`: the model and its derivations.
