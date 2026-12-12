@@ -246,8 +246,12 @@ behave exactly as before.
    and archive); ids unchanged.
 4. ✅ Answer open question 1 (cancelled counts as done).
 5. ✅ `npm run build`, `npm test`, `npm run lint`.
+6. ✅ Manual: boards, ids (manual order, pins), block links, nested mode on
+   and off, archive, and embedded boards behave as before (2026-12-12).
 
 **Deliverable:** No visible change; the pinned tests pass on the tree.
+
+**Implemented by:** [ab0983f](https://github.com/ErikaRS/task-list-kanban/commit/ab0983f)
 
 ### Phase 2: Column chain
 **Goal:** Columns come from the precedence chain; in nested mode, status
