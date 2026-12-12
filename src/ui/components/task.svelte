@@ -19,8 +19,9 @@
 	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
 	import { PropertyDisplayMode } from "../settings/settings_store";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-	import { EDITABLE_DATE_PROPERTY_KEYS, getPropertyWriteAdapter } from "../../parsing/properties/write";
-	import { toDisplayProperties, stripDisplayedPropertiesFromContent } from "../../parsing/properties/display";
+	import { EDITABLE_DATE_PROPERTY_KEYS, getEditablePropertyValues, getPropertyWriteAdapter } from "../../parsing/properties/write";
+	import { getPriorityChoices, showPriorityMenu } from "./priority_menu";
+	import { toDisplayProperties, stripDisplayedPropertiesFromContent, type DisplayProperty } from "../../parsing/properties/display";
 	import { renderTaskMarkdownSource } from "./task_markdown";
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
 	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
@@ -101,9 +102,22 @@
 		folded = !folded;
 	}
 	// The button stays visible on a folded card; unfold so the new row shows.
+	let autoEditRowIndex: number | undefined = undefined;
 	function addSubtask() {
 		folded = false;
-		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task");
+		// #253: when the write resolves, auto-open the inserted row's editor.
+		void taskActions?.addSourceBlockRow(task.id, task.rowIndex, "child", "task").then((newRowIndex) => {
+			if (newRowIndex != null) autoEditRowIndex = newRowIndex;
+		});
+	}
+	// #244: the flag button sets the priority in the board's metadata format.
+	function openPriorityMenu(e: MouseEvent) {
+		if (!(e.currentTarget instanceof HTMLElement)) return;
+		const current = getEditablePropertyValues(propertySchemaOption, task.properties).priority;
+		const icons = propertySchemaOption === PropertySchemaOption.TasksPlugin;
+		showPriorityMenu(e.currentTarget, getPriorityChoices({ icons, current }), current, (value) => {
+			void taskActions?.applyPropertyEdits(task.id, [{ key: "priority", value }]);
+		});
 	}
 	$: displayStatusIsCustom = task.displayStatus !== " ";
 	$: advanceDestination = nextAdvanceDestination(displayColumn, workflowColumns);
@@ -507,6 +521,16 @@
 				: prop)
 		: [];
 	$: nonDateDisplayProperties = displayProperties.filter((prop) => !editableDatePropertyKeys.has(prop.key));
+	// #244: editable Table cards give dates and priority their own rows, each
+	// with its button in the grip gutter. List cards keep them on the task line.
+	$: rowActions = !!taskActions && !dense && dateEditingEnabled;
+	// Only Pretty mode shows priority as a chip; otherwise it stays in the text.
+	$: priorityDisplayProperty = rowActions && propertyDisplay === PropertyDisplayMode.Pretty
+		? nonDateDisplayProperties.find((prop) => prop.key === "priority")
+		: undefined;
+	$: otherDisplayProperties = rowActions
+		? nonDateDisplayProperties.filter((prop) => prop.key !== "priority")
+		: nonDateDisplayProperties;
 	$: dateProperties = new Map(
 		Array.from(task.properties?.entries() ?? []).filter(([key]) => editableDatePropertyKeys.has(key)),
 	);
@@ -584,17 +608,45 @@
 	}
 </script>
 
+{#snippet dateAction(className: string, size: number)}
+	<button
+		type="button"
+		class="{className} add-date-action"
+		aria-label="Edit task dates"
+		title="Edit task dates"
+		on:click|stopPropagation={() => dateFields?.openEditor()}
+	>
+		<Icon name="lucide-calendar-plus" {size} />
+	</button>
+{/snippet}
+
+{#snippet priorityAction(className: string, size: number)}
+	<button
+		type="button"
+		class="{className} set-priority-action"
+		aria-label="Set priority"
+		title="Set priority"
+		on:click|stopPropagation={openPriorityMenu}
+	>
+		<Icon name="lucide-flag" {size} />
+	</button>
+{/snippet}
+
+{#snippet propertyChip(prop: DisplayProperty)}
+	<span class="task-property" class:dataview-property={propertySchemaOption === PropertySchemaOption.Dataview}>
+		{#if prop.icon}
+			<span class="task-property-icon" title={prop.label} aria-label={prop.label}>{prop.icon}</span>
+		{:else}
+			<span class="task-property-label">{prop.label}</span>
+		{/if}
+		<span class="task-property-value">{prop.value}</span>
+	</span>
+{/snippet}
+
 {#snippet cardActions()}
 	{#if dateEditingEnabled}
-		<button
-			type="button"
-			class="card-action add-date-action"
-			aria-label="Edit task dates"
-			title="Edit task dates"
-			on:click|stopPropagation={() => dateFields?.openEditor()}
-		>
-			<Icon name="lucide-calendar-plus" size={16} />
-		</button>
+		{@render dateAction("card-action", 16)}
+		{@render priorityAction("card-action", 16)}
 	{/if}
 	{#if treatNestedTasksAsSubtasks}
 		<button
@@ -811,13 +863,23 @@
 				{isSelectionMode}
 				depth={1}
 				{fadingRowIndexes}
+				{autoEditRowIndex}
+				onAutoEditHandled={() => autoEditRowIndex = undefined}
 			/>
 		{/if}
 	{/if}
 
-	{#if taskActions && !dense && (dateEditingEnabled || treatNestedTasksAsSubtasks)}
+	{#if taskActions && !dense && treatNestedTasksAsSubtasks}
 		<div class="card-action-row">
-			{@render cardActions()}
+			<button
+				type="button"
+				class="card-action add-subtask-action"
+				aria-label="Add subtask"
+				title="Add subtask"
+				on:click|stopPropagation={addSubtask}
+			>
+				<Icon name="lucide-list-plus" size={16} />
+			</button>
 		</div>
 	{/if}
 
@@ -838,9 +900,9 @@
 			<pre><code>{JSON.stringify(Array.from(task.properties.entries()), null, 2)}</code></pre>
 		</div>
 	{:else if propertyDisplay === PropertyDisplayMode.Pretty && task.properties}
-		{#if nonDateDisplayProperties.length > 0}
+		{#if otherDisplayProperties.length > 0}
 			<div class="task-properties">
-				{#each nonDateDisplayProperties as prop (prop.key)}
+				{#each otherDisplayProperties as prop (prop.key)}
 					<span class="task-property">
 						{#if prop.icon}
 							<span class="task-property-icon" title={prop.label} aria-label={prop.label}>{prop.icon}</span>
@@ -853,11 +915,23 @@
 			</div>
 		{/if}
 	{/if}
+	<!-- #244: Table cards put each row's button in the grip gutter, like Go to file. -->
+	{#if rowActions}
+		<div class="task-properties task-priority-row has-row-action">
+			{@render priorityAction("row-action", 14)}
+			<div class="row-action-content">
+				{#if priorityDisplayProperty}{@render propertyChip(priorityDisplayProperty)}{/if}
+			</div>
+		</div>
+	{/if}
 	{#if dateEditingEnabled && (taskActions || dateDisplayProperties.length > 0)}
 		<div
 			class="task-properties task-date-properties"
-			class:is-empty={!isEditingDates && dateDisplayProperties.length === 0}
+			class:has-row-action={rowActions}
+			class:is-empty={!rowActions && !isEditingDates && dateDisplayProperties.length === 0}
 		>
+			{#if rowActions}{@render dateAction("row-action", 14)}{/if}
+			<div class="row-action-content">
 			<!-- A single persistent instance: swapping instances across if/else
 			     branches destroys the editor's internal state the moment it
 			     opens, snapping the UI back to read mode. -->
@@ -873,20 +947,14 @@
 			{/if}
 			{#if !isEditingDates}
 				{#each dateDisplayProperties as prop (prop.key)}
-					<span class="task-property" class:dataview-property={propertySchemaOption === PropertySchemaOption.Dataview}>
-						{#if prop.icon}
-							<span class="task-property-icon" title={prop.label} aria-label={prop.label}>{prop.icon}</span>
-						{:else}
-							<span class="task-property-label">{prop.label}</span>
-						{/if}
-						<span class="task-property-value">{prop.value}</span>
-					</span>
+					{@render propertyChip(prop)}
 				{/each}
 			{/if}
+			</div>
 		</div>
 	{/if}
 	{#if showFilepath && !dense}
-		<div class="task-footer">
+		<div class="task-footer" class:has-row-action={!readonly}>
 			{#if readonly}
 				<span class="go-to-file-button"><span class="file-path">{task.path}</span></span>
 			{:else}
@@ -937,6 +1005,16 @@
 			var(--task-grip-gap-before) + var(--task-grip-icon-size) + var(--task-grip-gap-after)
 		);
 		--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
+		// #244: rows that start with a button (dates, priority, Go to file) put
+		// it in an 18px slot centred on the grip's column, and their text
+		// starts where the task text does. Without a grip the slot sits just
+		// right of the color strip.
+		--task-row-icon-slot: 18px;
+		--task-row-icon-left: calc(var(--task-strip-width) + 2px);
+		--task-row-icon-gap: max(
+			2px,
+			calc(var(--task-line-base-padding-left) - var(--task-row-icon-left) - var(--task-row-icon-slot))
+		);
 		position: relative;
 		overflow: hidden;
 		background: var(--background-primary);
@@ -955,6 +1033,10 @@
 
 		&.has-drag-handle {
 			--task-line-base-padding-left: calc(var(--task-strip-width) + var(--task-grip-hit-width));
+			--task-row-icon-left: calc(
+				var(--task-strip-width) + var(--task-grip-gap-before)
+				+ (var(--task-grip-icon-size) - var(--task-row-icon-slot)) / 2
+			);
 		}
 
 		// Phones have no grip (SPEC 0062); a tablet with a trackpad keeps it.
@@ -962,6 +1044,7 @@
 			&.has-drag-handle.grip-fine-pointer-only {
 				--task-grip-display: none;
 				--task-line-base-padding-left: calc(var(--task-strip-width) + var(--size-4-2));
+				--task-row-icon-left: calc(var(--task-strip-width) + 2px);
 			}
 		}
 
@@ -1140,6 +1223,19 @@
 				width: 1em;
 				height: 1em;
 			}
+
+			&.has-row-action {
+				padding-left: var(--task-row-icon-left);
+
+				.go-to-file-button {
+					gap: var(--task-row-icon-gap);
+				}
+
+				.go-to-file-button :global(svg) {
+					flex: 0 0 auto;
+					margin-inline: calc((var(--task-row-icon-slot) - 1em) / 2);
+				}
+			}
 		}
 
 		.task-tags {
@@ -1205,6 +1301,62 @@
 
 		.task-date-properties :global(.task-date-fields) {
 			flex-basis: 100%;
+		}
+
+		.row-action-content {
+			display: flex;
+			flex: 1 1 auto;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--size-2-2);
+			min-width: 0;
+		}
+
+		.task-properties.has-row-action {
+			flex-wrap: nowrap;
+			align-items: flex-start;
+			gap: var(--task-row-icon-gap);
+			padding-left: var(--task-row-icon-left);
+		}
+
+		.row-action {
+			display: inline-flex;
+			flex: 0 0 var(--task-row-icon-slot);
+			align-items: center;
+			justify-content: center;
+			width: var(--task-row-icon-slot);
+			height: var(--task-row-icon-slot);
+			min-height: 0;
+			margin: 0;
+			padding: 0;
+			border: 0;
+			border-radius: var(--radius-s);
+			box-shadow: none;
+			background: transparent;
+			color: var(--text-faint);
+			cursor: pointer;
+
+			&:hover {
+				background: var(--background-modifier-hover);
+				color: var(--text-normal);
+			}
+
+			&:focus-visible {
+				outline: 2px solid var(--background-modifier-border-focus);
+				outline-offset: 1px;
+			}
+		}
+
+		// Chips and an empty row line up with the 18px button.
+		.has-row-action .row-action-content {
+			min-height: var(--task-row-icon-slot);
+		}
+
+		// The row icons already separate the metadata rows, so only the first
+		// row keeps the divider under the card body. Rows with a button are
+		// never hidden, so the row before one is always visible.
+		:is(.task-properties, .task-properties-debug) + .has-row-action {
+			border-top: none;
 		}
 
 		.task-property {

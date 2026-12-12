@@ -6,7 +6,7 @@
 	import type { PrimaryBucketId } from "./board_matrix";
 	import { isDailyNoteDestination, type NewTaskTarget, type TaskActions } from "../tasks/actions";
 	import type { GroupProperty } from "../tasks/task_line_builder";
-	import DateInputFields, { type DateFieldValues } from "../components/DateInputFields.svelte";
+	import PropertyInputFields, { emptyPropertyFieldValues, type PropertyFieldValues } from "../components/PropertyInputFields.svelte";
 	import IconButton from "../components/icon_button.svelte";
 	import { MOBILE_CREATION, captureMobileCreation, type MobileCreationStore } from "./mobile_creation";
 	import { mobileFloatingAction } from "./mobile_floating_action";
@@ -14,7 +14,7 @@
 	import {
 		getPropertyWriteAdapter,
 		PropertySchemaOption,
-		type EditableDatePropertyKey,
+		type EditablePropertyKey,
 	} from "../../parsing/properties";
 
 	export let taskActions: TaskActions;
@@ -46,8 +46,8 @@
 	let newTaskError = "";
 	let newTaskTextAreaEl: HTMLTextAreaElement | undefined;
 	let newTaskInputEl: HTMLDivElement | undefined;
-	const emptyDateValues: DateFieldValues = { due: "", scheduled: "", start: "" };
-	let newTaskDateValues: DateFieldValues = { ...emptyDateValues };
+	const emptyDateValues: PropertyFieldValues = { ...emptyPropertyFieldValues };
+	let newTaskDateValues: PropertyFieldValues = { ...emptyDateValues };
 	$: canEditNewTaskDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
 	$: isColTag = isColumnTag(column, columnTagTableStore);
 	$: targetFileName = targetTaskFile ? targetTaskFile.path.split("/").pop() : "";
@@ -150,7 +150,7 @@
 	}
 
 	function handleNewTaskDateChange(
-		key: EditableDatePropertyKey,
+		key: EditablePropertyKey,
 		value: string,
 	) {
 		newTaskDateValues = {
@@ -223,9 +223,10 @@
 		{#if newTaskError}<div role="alert" class="new-task-error">{newTaskError}</div>{/if}
 		{#if canEditNewTaskDates}
 			<div class="new-task-date-fields">
-				<DateInputFields
+				<PropertyInputFields
 					values={newTaskDateValues}
-					onDateChange={handleNewTaskDateChange}
+					onChange={handleNewTaskDateChange}
+					showPriorityIcons={propertySchemaOption === PropertySchemaOption.TasksPlugin}
 				/>
 			</div>
 		{/if}

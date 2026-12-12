@@ -606,6 +606,12 @@ export class Task {
 	}
 
 	getSourceNodeEditContent(node: SourceBlockNode): string {
+		if (node.kind === "task" && node.source) {
+			// #253: the row's checkbox renders as its own status button, so the
+			// editor edits just the task body; the marker is re-attached on save.
+			return legacyBreaksToMarkdown(markdownBody(editableMarkdownSource(node.source)),
+				this.legacyHeaderTokens(node.rawLine), header => this.legacyHeaderTokens(header));
+		}
 		const content = node.source ? markdownBlock(editableMarkdownSource(node.source)) : node.rawLine.slice(node.indentation.length);
 		return legacyBreaksToMarkdown(content, node.kind === "task" ? this.legacyHeaderTokens(node.rawLine) : [],
 			header => this.legacyHeaderTokens(header));

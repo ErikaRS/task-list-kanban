@@ -285,6 +285,14 @@ describe("Invalid field resilience", () => {
 		expect(parseSettingsOverrides("{}").cardActionMode).toBeUndefined();
 	});
 
+	// SPEC 0068: the intent is board-local text; a bad value drops only itself.
+	it("round trips the board intent and isolates a non-string intent", () => {
+		expect(parseSettingsOverrides(toSettingsString({ intent: "Get a hold of planning" })))
+			.toEqual({ intent: "Get a hold of planning" });
+		expect(parseSettingsOverrides("{}")).not.toHaveProperty("intent");
+		expect(parseSettingsOverrides('{"intent":42,"columnWidth":450}')).toEqual({ columnWidth: 450 });
+	});
+
 	it("trims new task headings and round trips the placement settings", () => {
 		const settings = parseSettingsOverrides('{"newTaskHeading":" Tasks ","newTaskPosition":"top"}');
 		expect(parseSettingsOverrides(toSettingsString(settings))).toEqual({ newTaskHeading: "Tasks", newTaskPosition: "top" });

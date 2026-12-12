@@ -10,11 +10,24 @@ import { TasksPluginSchema } from "../../../parsing/properties/tasks_schema";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import { PropertyDisplayMode } from "../../settings/settings_store";
 
+const menus: { title: string; checked: boolean; click: () => void }[][] = [];
+
 vi.mock("obsidian", () => {
 	class Component { load() {} unload() {} }
-	class Menu {}
+	class Modal {}
+	class MenuItem {
+		title = ""; checked = false; click = () => {};
+		setTitle(title: string) { this.title = title; return this; }
+		setChecked(checked: boolean) { this.checked = checked; return this; }
+		onClick(click: () => void) { this.click = click; return this; }
+	}
+	class Menu {
+		items: MenuItem[] = [];
+		addItem(cb: (item: MenuItem) => void) { const item = new MenuItem(); cb(item); this.items.push(item); return this; }
+		showAtPosition() { menus.push(this.items); }
+	}
 	return {
-		Component, Menu, Modal: Menu, setIcon: vi.fn(), Platform: { isMobile: false },
+		Component, Menu, Modal, setIcon: vi.fn(), Platform: { isMobile: false },
 		Keymap: { isModEvent: () => false },
 		MarkdownRenderer: { render: async () => {} },
 	};
@@ -28,17 +41,18 @@ beforeAll(() => {
 });
 
 let component: TaskComponent | undefined;
-afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
+afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; menus.length = 0; });
 
 function mount(dense: boolean, line = "- [ ] Call the bank") {
 	const host = document.createElement("div");
 	document.body.append(host);
 	const viewFile = vi.fn();
 	const addSourceBlockRow = vi.fn(async () => {});
+	const applyPropertyEdits = vi.fn(async () => {});
 	component = new TaskComponent({ target: host, props: {
 		app: {} as App,
 		task: parseTask(line, { propertySchema: new TasksPluginSchema(), path: "notes/money.md" }),
-		taskActions: { viewFile, addSourceBlockRow } as unknown as TaskActions,
+		taskActions: { viewFile, addSourceBlockRow, applyPropertyEdits } as unknown as TaskActions,
 		columnTagTableStore: writable({}),
 		showFilepath: true,
 		consolidateTags: false,
@@ -49,7 +63,7 @@ function mount(dense: boolean, line = "- [ ] Call the bank") {
 		treatNestedTasksAsSubtasks: true,
 		dense,
 	} });
-	return { host, viewFile, addSourceBlockRow };
+	return { host, viewFile, addSourceBlockRow, applyPropertyEdits };
 }
 
 // SPEC 0055: dense list cards move the date, subtask, and file actions onto the task line.
@@ -74,20 +88,42 @@ it("puts date, subtask, and file actions on the task line and opens the date edi
 	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
 });
 
-// #225: Table cards put the same date and subtask actions on their own row,
-// and show the date row only when the task has dates or the editor is open.
-it("gives Table cards an action row and hides the empty date row", async () => {
-	const { host } = mount(false);
+// #225: Table cards put the subtask action on its own row.
+// #244: the date and priority buttons moved to the start of their own rows,
+// which stay visible when empty so the buttons have somewhere to live.
+it("puts Table cards' date and priority buttons in their rows", async () => {
+	const { host } = mount(false, "- [ ] Call the bank 🔼");
 	expect(host.querySelector(".task-footer .go-to-file-button")).not.toBeNull();
 	expect(host.querySelector(".task-line-row .card-action")).toBeNull();
-	const row = host.querySelector(".card-action-row")!;
-	expect(row.querySelector('[aria-label="Add subtask"]')).not.toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(true);
+	const actionRow = host.querySelector(".card-action-row")!;
+	expect(actionRow.querySelector('[aria-label="Add subtask"]')).not.toBeNull();
+	expect(actionRow.querySelector('[aria-label="Edit task dates"]')).toBeNull();
 
-	row.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
+	const priorityRow = host.querySelector(".task-priority-row")!;
+	expect(priorityRow.querySelector('[aria-label="Set priority"]')).not.toBeNull();
+	expect(priorityRow.querySelector(".task-property")).not.toBeNull();
+	expect(host.querySelectorAll(".task-property-icon[aria-label='Priority']")).toHaveLength(1);
+
+	const dateRow = host.querySelector(".task-date-properties")!;
+	expect(dateRow.classList.contains("is-empty")).toBe(false);
+	dateRow.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
 	await tick();
 	expect(host.querySelector(".task-date-fields")).not.toBeNull();
-	expect(host.querySelector(".task-date-properties")?.classList.contains("is-empty")).toBe(false);
+});
+
+// #244: the flag button's menu checks the current priority and writes the
+// picked one; the date editor leaves priority out.
+it("sets the priority from the flag button's menu", async () => {
+	const { host, applyPropertyEdits } = mount(false, "- [ ] Call the bank 🔼 📅 2026-12-10");
+	host.querySelector<HTMLButtonElement>('[aria-label="Edit task dates"]')!.click();
+	await tick();
+	expect(host.querySelector(".task-date-fields select")).toBeNull();
+
+	host.querySelector<HTMLButtonElement>('[aria-label="Set priority"]')!.click();
+	const items = menus.at(-1)!;
+	expect(items.find((item) => item.checked)?.title).toBe("🔼 Medium");
+	items.find((item) => item.title === "⏫ High")!.click();
+	expect(applyPropertyEdits).toHaveBeenCalledWith(expect.any(String), [{ key: "priority", value: "high" }]);
 });
 
 it("shows the date row on a Table card that has dates", () => {

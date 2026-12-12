@@ -3,10 +3,11 @@
 <script lang="ts">
 	import { onDestroy } from "svelte";
 	import { Modal, Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
-	import type { TaskActions } from "../tasks/actions";
+	import { newSubtaskRowText, type TaskActions } from "../tasks/actions";
 	import {
 		getSourceNodePreview,
 		getRawListItemText,
+		parseSourceTaskLine,
 		type SourceBlockNode,
 	} from "../tasks/source_block";
 	import type { Task } from "../tasks/task";
@@ -32,11 +33,18 @@
 	export let depth = 0;
 	/** Fades the row (and its nested rows) out before Hide completed drops it. */
 	export let fadingOut = false;
+	/** #253: when true, the freshly inserted row opens its editor immediately. */
+	export let autoEdit = false;
+	export let onAutoEditHandled: (() => void) | undefined = undefined;
 	let editTarget: {
 		id: string;
 		row: number;
 		source?: MarkdownSource;
 		initialContent: string;
+		/** Task-kind rows edit the checkbox body; its marker is re-attached on save (#253). */
+		bodyMode: boolean;
+		/** A fresh subtask pre-selects its default text so typing replaces it (#253). */
+		selectDefault: boolean;
 	} | null = null;
 	let draftContent = "";
 
@@ -66,6 +74,15 @@
 		isDraggedOver = false;
 		dropBefore = false;
 		dropAfter = false;
+	}
+
+	let autoEditHandled = false;
+	// #253: a freshly inserted subtask opens its editor immediately, so the
+	// title can be typed without clicking the placeholder preview first.
+	$: if (autoEdit && !autoEditHandled) {
+		autoEditHandled = true;
+		startEditing();
+		onAutoEditHandled?.();
 	}
 
 	const interactiveTagNames = new Set([
@@ -123,17 +140,21 @@
 	function startEditing() {
 		if (editTarget || readonly) return;
 		draftContent = task.getSourceNodeEditContent(node);
+		const bodyMode = node.kind === "task" && !!node.source;
 		editTarget = {
 			id: task.id,
 			row: node.rowIndex,
 			source: node.source ? editableMarkdownSource(node.source) : undefined,
 			initialContent: draftContent,
+			bodyMode,
+			selectDefault: bodyMode && draftContent === newSubtaskRowText
+				&& parseSourceTaskLine(node.rawLine)?.status === " ",
 		};
 	}
 
 	async function save(content: string) {
 		if (!editTarget || !taskActions) return;
-		await taskActions.updateSourceBlockRow(editTarget.id, editTarget.row, content, editTarget.source);
+		await taskActions.updateSourceBlockRow(editTarget.id, editTarget.row, content, editTarget.source, editTarget.bodyMode);
 	}
 
 	async function renderMarkdown() {
@@ -431,6 +452,7 @@
 		{#if editTarget && !Platform.isMobile}
 			<MarkdownBodyEditor
 				initialContent={editTarget.initialContent}
+				selectOnMount={editTarget.selectDefault}
 				onSave={save}
 				onClose={() => editTarget = null}
 			/>
@@ -471,6 +493,7 @@
 		title={node.kind === "task" ? "Edit subtask" : "Edit note"}
 		context={task.path}
 		bind:content={draftContent}
+		selectContentOnMount={editTarget.selectDefault}
 		onSave={() => save(draftContent)}
 		onClose={() => editTarget = null}
 	/>

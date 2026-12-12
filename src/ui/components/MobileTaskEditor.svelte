@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { validateMarkdownBody } from "../tasks/markdown_source";
 	import MobileEditorSheet from "./MobileEditorSheet.svelte";
-	import { EDITABLE_DATE_PROPERTY_KEYS, formatLocalDate, getPropertyByKey, getPropertyWriteAdapter, PropertySchemaOption, type EditableDatePropertyKey } from "../../parsing/properties";
+	import { getChangedPropertyEdits, getEditablePropertyValues, getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
 	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
-	import { type DateFieldValues } from "./DateInputFields.svelte";
+	import { type PropertyFieldValues } from "./PropertyInputFields.svelte";
 
 	export let task: Task;
 	export let taskActions: TaskActions;
@@ -12,23 +12,19 @@
 	export let onClose: () => void = () => {};
 
 	let draftContent = task.editableContent;
-	let draftDates: DateFieldValues = { due: getDateValue("due"), scheduled: getDateValue("scheduled"), start: getDateValue("start") };
+	const currentValues = getEditablePropertyValues(propertySchemaOption, task.properties);
+	let draftValues: PropertyFieldValues = { ...currentValues };
 	const taskId = task.id;
 	const sourceSnapshot = task.editableSource;
 	let saving = false;
-	$: canEditDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
-
-	function getDateValue(key: EditableDatePropertyKey): string {
-		const property = getPropertyByKey(task.properties, key);
-		return property?.value instanceof Date ? formatLocalDate(property.value) : "";
-	}
+	$: canEditProperties = getPropertyWriteAdapter(propertySchemaOption) !== null;
 
 	async function save() {
 		if (saving) return;
 		saving = true;
 		try {
 			validateMarkdownBody(draftContent);
-			const edits = canEditDates ? EDITABLE_DATE_PROPERTY_KEYS.map((key) => ({ key, value: draftDates[key] ?? "" })).filter(({ key, value }) => value !== getDateValue(key)) : [];
+			const edits = canEditProperties ? getChangedPropertyEdits(currentValues, draftValues) : [];
 			await taskActions.updateContent(taskId, draftContent, edits, sourceSnapshot);
 		} finally {
 			saving = false;
@@ -37,5 +33,6 @@
 
 </script>
 <MobileEditorSheet title="Edit task"
- context={task.path} bind:content={draftContent} bind:dates={draftDates} showDates={canEditDates}
+ context={task.path} bind:content={draftContent} bind:dates={draftValues} showDates={canEditProperties}
+ showPriorityIcons={propertySchemaOption === PropertySchemaOption.TasksPlugin}
  onSave={save} {onClose} />

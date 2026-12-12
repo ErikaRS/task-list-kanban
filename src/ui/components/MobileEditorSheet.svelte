@@ -2,13 +2,15 @@
 	import { onMount } from "svelte";
 	import { lockMobileBoardLayout } from "../mobile_editor_layout";
 	import { mobileVisibleBottom } from "../mobile_visible_area";
-	import DateInputFields, { type DateFieldValues } from "./DateInputFields.svelte";
+	import PropertyInputFields, { emptyPropertyFieldValues, type PropertyFieldValues } from "./PropertyInputFields.svelte";
 	export let title = "Edit task";
 	export let context = "";
 	export let submitLabel = "Save";
 	export let content = "";
-	export let dates: DateFieldValues = { due: "", scheduled: "", start: "" };
+	export let selectContentOnMount = false;
+	export let dates: PropertyFieldValues = { ...emptyPropertyFieldValues };
 	export let showDates = false;
+	export let showPriorityIcons = false;
 	export let canSubmit = true;
 	export let onSave: () => Promise<void>;
 	export let onClose: () => void;
@@ -123,6 +125,7 @@
 		}
 		positionNow();
 		textarea.focus({ preventScroll: true });
+		if (selectContentOnMount) textarea.select();
 		schedulePosition();
 		// Some Android WebViews report the keyboard layout a tick after focus.
 		focusTimer = ownerWindow.setTimeout(schedulePosition, 250);
@@ -150,7 +153,7 @@
 		<fieldset class="tlk-editor-fields" disabled={saving}>
 			<slot />
 			<textarea bind:this={textarea} bind:value={content} aria-label="Task content" placeholder="What needs doing?" disabled={saving}></textarea>
-			{#if showDates}<DateInputFields values={dates} onDateChange={(key, value) => { dates = { ...dates, [key]: value }; }} />{/if}
+			{#if showDates}<PropertyInputFields values={dates} {showPriorityIcons} onChange={(key, value) => { dates = { ...dates, [key]: value }; }} />{/if}
 			{#if error}<p role="alert">{error}</p>{/if}
 		</fieldset>
 		<div class="tlk-editor-actions"><button type="button" class="mod-cta" disabled={saving || !canSubmit} on:click={() => void save()}>{saving ? "Saving…" : submitLabel}</button></div>

@@ -16,6 +16,7 @@ This spec supersedes SPEC 0009's newline codec and SPEC 0025's row-per-node and 
 2. Render through Obsidian's Markdown renderer. A soft source newline need not produce a visible hard break.
 3. Keep each rendered item separately editable. Parent text edits exclude existing nested items and later blocks; descendants and siblings stay visible and interactive.
 4. Expose a nested item's own list/checkbox marker as plain text in its editor. Changing `- Note` to `- [ ] Note`, changing bullet style, or removing the marker must persist and be reclassified on reload.
+   - _EDIT(2026-12-11): Intentionally changed for [#253](https://github.com/ErikaRS/task-list-kanban/issues/253) (PR [#254](https://github.com/ErikaRS/task-list-kanban/pull/254)). Nested **task** rows now edit only their body, like the parent editor; their bullet and checkbox are re-attached on save. Status changes go through the checkbox and the right-click status picker (SPEC 0063), so a subtask can no longer be changed into a plain bullet, or have its bullet style changed, by editing text. Nested **note** rows still expose their marker, so `- Note` → `- [ ] Note` still works. A freshly added subtask opens its editor at once with "New subtask" selected._
 5. Keep nested tasks visible and interactive in either nested-task mode. When the setting is off, they also remain independently extracted board cards.
 6. Keep marker-to-text spacing compact without overriding Markdown's internal block formatting.
 7. Preserve complete Markdown ownership through duplicate, move, delete, reorder, archive, and restore, including paragraphs separated by blank lines.
@@ -38,6 +39,7 @@ Preview and editing share `editableMarkdownSource`. For a list item, this select
 
 - The parent editor uses `markdownBody` and `replaceMarkdownBody`: its outer task wrapper remains managed, while header text, tags, properties, block ID, and paragraph continuation lines are editable.
 - Nested editors use `markdownBlock` and `replaceMarkdownBlock`: remove only the parent container indentation and expose the item's own marker literally.
+  - _EDIT(2026-12-11): Intentionally changed for [#253](https://github.com/ErikaRS/task-list-kanban/issues/253) (PR [#254](https://github.com/ErikaRS/task-list-kanban/pull/254)). Nested task rows use `markdownBody` and `replaceMarkdownBody`, like the parent editor; only note rows use `markdownBlock`._
 - Later paragraphs, quotes, and code blocks have their own block editors. Multiline blocks are not split into physical-row editors.
 - Existing descendants and siblings stay visible during editing. No existing text appears in both a parent field and a child field.
 - `MarkdownBodyEditor` owns desktop draft/save/error behavior. `MobileEditorSheet` provides the shared mobile surface; the parent wrapper adds date controls.
@@ -94,6 +96,7 @@ Recognized tags, schema properties, and block IDs after an encoded break retain 
 ### Editing interactions
 
 - Activate parent text to edit its leading block. Activate a nested item to edit its own Markdown, including its marker. Existing descendants and later blocks remain separate.
+  - _EDIT(2026-12-11): Intentionally changed for [#253](https://github.com/ErikaRS/task-list-kanban/issues/253) (PR [#254](https://github.com/ErikaRS/task-list-kanban/pull/254)). A nested task's marker is no longer in its editor; see requirement 4._
 - Marker conversion/removal changes source classification after parsing. It must not delete or duplicate sibling/descendant source.
 - Subtask checkbox activation cycles status without opening a text editor, in every card-action mode including Select. Parent editing must not remove those controls.
 - A failed subtask status change or drag move shows a notice with the reason; it never fails silently.
@@ -107,7 +110,7 @@ Recognized tags, schema properties, and block IDs after an encoded break retain 
 | --- | --- |
 | Status, dates, column/tag/text/property changes, pin | Transform only the selected header; preserve body bytes. |
 | Parent text edit | Replace its captured leading block, restoring its managed task wrapper. |
-| Nested text edit | Replace its captured block, including the marker literally entered. |
+| Nested text edit | Replace its captured block, including the marker literally entered. _EDIT(2026-12-11): Intentionally changed for [#253](https://github.com/ErikaRS/task-list-kanban/issues/253) (PR [#254](https://github.com/ErikaRS/task-list-kanban/pull/254)). Nested tasks: replace the body and keep the existing marker._ |
 | Duplicate | Copy the full item, preserving existing root-only status/block-ID reset rules. |
 | Delete | Remove the full item without consuming a following sibling or unrelated separator. |
 | Move between files | Write the full destination item first; validate the source again before removing it. |
