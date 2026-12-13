@@ -156,19 +156,19 @@ export function quickActionValidationError(
 ): string | null {
 	if (!draft) return null;
 
-	if (draft.status !== undefined && draft.status !== "" && !isValidQuickActionStatus(draft.status)) {
+	if (draft.status !== undefined && !isValidQuickActionStatus(draft.status)) {
 		return "Status marker must be a single character and cannot be [ or ].";
 	}
 
-	if (draft.priority?.tasks !== undefined && draft.priority.tasks !== "") {
+	if (draft.priority?.tasks !== undefined) {
 		if (!getTasksPriorityOption(draft.priority.tasks.trim().toLowerCase())) {
 			return "Select a valid Tasks Plugin priority.";
 		}
 	}
 
-	if (draft.priority?.dataview !== undefined && draft.priority.dataview !== "") {
+	if (draft.priority?.dataview !== undefined) {
 		if (!isValidDataviewPriority(draft.priority.dataview)) {
-			return "Dataview priority cannot contain line breaks or ].";
+			return "Dataview priority cannot be empty or contain line breaks or ].";
 		}
 	}
 
@@ -262,6 +262,80 @@ export function calendarDayDiff(fromIso: string, toIso: string): number | null {
 	const to = parseDateOnly(toIso);
 	if (!from || !to) return null;
 	return Math.round((to.getTime() - from.getTime()) / MS_PER_DAY);
+}
+
+/**
+ * Adds `months` calendar months to a UTC-midnight date, clamping to the end of
+ * the target month (e.g. Jan 31 + 1 month -> Feb 28/29).
+ */
+export function addCalendarMonths(baseUtcMidnight: Date, months: number): string {
+	const year = baseUtcMidnight.getUTCFullYear();
+	const month = baseUtcMidnight.getUTCMonth() + months;
+	const day = baseUtcMidnight.getUTCDate();
+	const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+	const shifted = new Date(Date.UTC(year, month, Math.min(day, lastDay)));
+	return shifted.toISOString().slice(0, 10);
+}
+
+/** Short human-readable date label for menu rows, e.g. "Mon, Dec 14". */
+export function formatQuickActionDateHint(isoDate: string): string {
+	const date = parseDateOnly(isoDate);
+	if (!date) return isoDate;
+	return date.toLocaleDateString(undefined, {
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+		timeZone: "UTC",
+	});
+}
+
+export interface QuickActionDatePreset {
+	id: string;
+	label: string;
+	isoDate: string;
+	dateHint: string;
+}
+
+/** Built-in relative date presets shown in the Quick action menu, counting from today. */
+export function getQuickActionDatePresets(today: Date): QuickActionDatePreset[] {
+	const entries: Array<{ id: string; label: string; isoDate: string }> = [
+		{ id: "tomorrow", label: "Tomorrow", isoDate: addCalendarDays(today, 1) },
+		{ id: "3-days", label: "In 3 days", isoDate: addCalendarDays(today, 3) },
+		{ id: "1-week", label: "In 1 week", isoDate: addCalendarDays(today, 7) },
+		{ id: "1-month", label: "In 1 month", isoDate: addCalendarMonths(today, 1) },
+	];
+	return entries.map((entry) => ({
+		...entry,
+		dateHint: formatQuickActionDateHint(entry.isoDate),
+	}));
+}
+
+/** Concise one-line description of non-date metadata applied by a Quick action. */
+export function getQuickActionMetadataSummary(
+	quickAction: QuickActionSettings | undefined,
+	schema: PropertySchemaOption,
+): string[] {
+	if (!quickAction) return [];
+	const items: string[] = [];
+	if (isValidQuickActionStatus(quickAction.status)) {
+		items.push(quickAction.status === " " ? "Status [ ]" : `Status [${quickAction.status}]`);
+	}
+	const priority = getQuickActionPriority(quickAction, schema);
+	if (priority) {
+		if (schema === PropertySchemaOption.TasksPlugin) {
+			const opt = getTasksPriorityOption(priority);
+			items.push(opt ? `${opt.emoji} ${opt.label}` : priority);
+		} else {
+			items.push(`Priority ${priority}`);
+		}
+	}
+	if (quickAction.tags && quickAction.tags.length > 0) {
+		items.push(quickAction.tags.map((tag) => `#${tag}`).join(" "));
+	}
+	if (quickAction.textLiterals && quickAction.textLiterals.length > 0) {
+		items.push(quickAction.textLiterals.join(" "));
+	}
+	return items;
 }
 
 export interface QuickActionTransformOptions {

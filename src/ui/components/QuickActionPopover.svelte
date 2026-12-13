@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from "svelte";
 	import {
-		getTasksPriorityOption,
 		PropertySchemaOption,
 		type EditableDatePropertyKey,
 	} from "../../parsing/properties";
@@ -10,8 +9,9 @@
 		addCalendarDays,
 		calendarDayDiff,
 		getEnabledQuickActionDateKeys,
+		getQuickActionDatePresets,
 		getQuickActionLabel,
-		getQuickActionPriority,
+		getQuickActionMetadataSummary,
 		type QuickActionDates,
 		type QuickActionSettings,
 	} from "../tasks/quick_action";
@@ -35,10 +35,12 @@
 
 	const label = getQuickActionLabel(quickAction);
 	const enabledDateKeys = getEnabledQuickActionDateKeys(quickAction, propertySchemaOption);
-	const hasDates = enabledDateKeys.length > 0;
+	const presets = getQuickActionDatePresets(today);
+	const metadataSummary = getQuickActionMetadataSummary(quickAction, propertySchemaOption).join(" · ");
 	const todayIso = addCalendarDays(today, 0);
 	const initialDate = addCalendarDays(today, 1);
 
+	let mode: "presets" | "custom" = "presets";
 	let daysInput = "1";
 	let dateValues: Record<EditableDatePropertyKey, string> = {
 		due: initialDate,
@@ -48,38 +50,41 @@
 
 	let dialogEl: HTMLDivElement | undefined;
 	let daysInputEl: HTMLInputElement | undefined;
-	let applyButtonEl: HTMLButtonElement | undefined;
 	let style = "visibility: hidden";
 	const win = anchor.ownerDocument.defaultView ?? window;
 
 	$: parsedDays = /^\d+$/.test(daysInput.trim()) ? Number.parseInt(daysInput.trim(), 10) : null;
 	$: canDecrement = parsedDays === null || parsedDays > 0;
-	$: canApply = !hasDates || enabledDateKeys.every((key) => parseDateOnly(dateValues[key] ?? "") !== null);
+	$: canApplyCustom = enabledDateKeys.every((key) => parseDateOnly(dateValues[key] ?? "") !== null);
 
-	$: summaryItems = (() => {
-		const items: string[] = [];
-		if (quickAction.status !== undefined) {
-			items.push(
-				quickAction.status === " " ? "Status: Unchecked [ ]" : `Status: [${quickAction.status}]`,
-			);
+	function buildUniformDates(isoDate: string): QuickActionDates {
+		const dates: QuickActionDates = {};
+		for (const key of enabledDateKeys) {
+			dates[key] = isoDate;
 		}
-		const priority = getQuickActionPriority(quickAction, propertySchemaOption);
-		if (priority) {
-			if (propertySchemaOption === PropertySchemaOption.TasksPlugin) {
-				const opt = getTasksPriorityOption(priority);
-				items.push(`Priority: ${opt ? `${opt.emoji} ${opt.label}` : priority}`);
-			} else {
-				items.push(`Priority: ${priority}`);
-			}
+		return dates;
+	}
+
+	function applyPreset(isoDate: string) {
+		onApply(buildUniformDates(isoDate));
+	}
+
+	async function openCustomMode() {
+		mode = "custom";
+		await tick();
+		reposition();
+		if (daysInputEl) {
+			daysInputEl.focus({ preventScroll: true });
+			daysInputEl.select();
 		}
-		if (quickAction.tags && quickAction.tags.length > 0) {
-			items.push(`Add tags: ${quickAction.tags.map((tag) => `#${tag}`).join(", ")}`);
-		}
-		if (quickAction.textLiterals && quickAction.textLiterals.length > 0) {
-			items.push(`Add text: ${quickAction.textLiterals.join(", ")}`);
-		}
-		return items;
-	})();
+	}
+
+	async function backToPresets() {
+		mode = "presets";
+		await tick();
+		reposition();
+		menuButtons()[0]?.focus({ preventScroll: true });
+	}
 
 	function setAllDatesFromDays(days: number) {
 		const clamped = Math.max(0, Math.floor(days));
@@ -124,17 +129,19 @@
 		}
 	}
 
-	function submit() {
-		if (!canApply) return;
-		if (!hasDates) {
-			onApply(undefined);
-			return;
-		}
+	function submitCustom() {
+		if (!canApplyCustom) return;
 		const dates: QuickActionDates = {};
 		for (const key of enabledDateKeys) {
 			dates[key] = dateValues[key];
 		}
 		onApply(dates);
+	}
+
+	function menuButtons(): HTMLButtonElement[] {
+		return Array.from(
+			dialogEl?.querySelectorAll<HTMLButtonElement>(".tlk-quick-action-menu-item") ?? [],
+		);
 	}
 
 	function reposition() {
@@ -157,6 +164,31 @@
 			e.preventDefault();
 			e.stopPropagation();
 			onClose(true);
+			return;
+		}
+		if (mode !== "presets") return;
+		const items = menuButtons();
+		if (items.length === 0) return;
+		const active = anchor.ownerDocument.activeElement;
+		const index = items.indexOf(
+			(active instanceof HTMLButtonElement ? active : e.target) as HTMLButtonElement,
+		);
+		if (e.key === "ArrowDown") {
+			e.preventDefault();
+			e.stopPropagation();
+			items[(index + 1 + items.length) % items.length]?.focus();
+		} else if (e.key === "ArrowUp") {
+			e.preventDefault();
+			e.stopPropagation();
+			items[(index - 1 + items.length) % items.length]?.focus();
+		} else if (e.key === "Home") {
+			e.preventDefault();
+			e.stopPropagation();
+			items[0]?.focus();
+		} else if (e.key === "End") {
+			e.preventDefault();
+			e.stopPropagation();
+			items[items.length - 1]?.focus();
 		}
 	}
 
@@ -169,12 +201,7 @@
 		reposition();
 		void tick().then(() => {
 			reposition();
-			if (hasDates && daysInputEl) {
-				daysInputEl.focus({ preventScroll: true });
-				daysInputEl.select();
-			} else {
-				applyButtonEl?.focus({ preventScroll: true });
-			}
+			menuButtons()[0]?.focus({ preventScroll: true });
 		});
 		anchor.ownerDocument.addEventListener("scroll", handleScroll, true);
 		win.addEventListener("resize", reposition);
@@ -198,28 +225,71 @@
 ></div>
 <div
 	class="tlk-quick-action-popover"
-	role="dialog"
+	role={mode === "presets" ? "menu" : "dialog"}
 	tabindex="-1"
 	aria-label={targetCount > 1 ? `${label} (${targetCount} tasks)` : label}
 	bind:this={dialogEl}
 	{style}
 	on:keydown={handleKeydown}
 >
-	<div class="tlk-quick-action-header">
-		<span class="tlk-quick-action-title">
-			{targetCount > 1 ? `${label} · ${targetCount} tasks` : label}
-		</span>
-		<button
-			type="button"
-			class="tlk-quick-action-close clickable-icon"
-			aria-label="Close"
-			on:click={() => onClose(true)}
-		>
-			<Icon name="lucide-x" size={14} />
-		</button>
-	</div>
-	<form class="tlk-quick-action-body" on:submit|preventDefault={submit}>
-		{#if hasDates}
+	{#if mode === "presets"}
+		<div class="tlk-quick-action-menu-header">
+			<div class="tlk-quick-action-title">
+				{targetCount > 1 ? `${label} · ${targetCount} tasks` : label}
+			</div>
+			{#if metadataSummary}
+				<div class="tlk-quick-action-subtitle">{metadataSummary}</div>
+			{/if}
+		</div>
+		<div class="tlk-quick-action-menu-list">
+			{#each presets as preset (preset.id)}
+				<button
+					type="button"
+					role="menuitem"
+					class="tlk-quick-action-menu-item"
+					on:click={() => applyPreset(preset.isoDate)}
+				>
+					<span class="tlk-quick-action-menu-label">{preset.label}</span>
+					<span class="tlk-quick-action-menu-hint">{preset.dateHint}</span>
+				</button>
+			{/each}
+		</div>
+		<div class="tlk-quick-action-menu-footer">
+			<button
+				type="button"
+				role="menuitem"
+				class="tlk-quick-action-menu-item tlk-quick-action-pick-date"
+				on:click={() => void openCustomMode()}
+			>
+				<span class="tlk-quick-action-pick-icon" aria-hidden="true">
+					<Icon name="lucide-calendar" size={15} />
+				</span>
+				<span class="tlk-quick-action-menu-label">Pick date…</span>
+			</button>
+		</div>
+	{:else}
+		<div class="tlk-quick-action-header">
+			<button
+				type="button"
+				class="tlk-quick-action-back clickable-icon"
+				aria-label="Back to quick picks"
+				on:click={() => void backToPresets()}
+			>
+				<Icon name="lucide-arrow-left" size={14} />
+			</button>
+			<span class="tlk-quick-action-title">
+				{targetCount > 1 ? `${label} · ${targetCount} tasks` : label}
+			</span>
+			<button
+				type="button"
+				class="tlk-quick-action-close clickable-icon"
+				aria-label="Close"
+				on:click={() => onClose(true)}
+			>
+				<Icon name="lucide-x" size={14} />
+			</button>
+		</div>
+		<form class="tlk-quick-action-body" on:submit|preventDefault={submitCustom}>
 			<div class="tlk-quick-action-days-row">
 				<label class="tlk-quick-action-days-label" for="tlk-qa-days">In</label>
 				<div class="tlk-quick-action-stepper">
@@ -265,33 +335,23 @@
 					</label>
 				{/each}
 			</div>
-		{/if}
 
-		{#if summaryItems.length > 0}
-			<div class="tlk-quick-action-summary">
-				<div class="tlk-quick-action-summary-heading">
-					{hasDates ? "Also applies:" : "Will apply:"}
-				</div>
-				<ul class="tlk-quick-action-summary-list">
-					{#each summaryItems as item}
-						<li>{item}</li>
-					{/each}
-				</ul>
+			{#if metadataSummary}
+				<div class="tlk-quick-action-summary">{metadataSummary}</div>
+			{/if}
+
+			<div class="tlk-quick-action-footer">
+				<button
+					type="button"
+					class="tlk-quick-action-cancel"
+					on:click={() => onClose(true)}
+				>Cancel</button>
+				<button
+					type="submit"
+					class="tlk-quick-action-apply mod-cta"
+					disabled={!canApplyCustom}
+				>Apply</button>
 			</div>
-		{/if}
-
-		<div class="tlk-quick-action-footer">
-			<button
-				type="button"
-				class="tlk-quick-action-cancel"
-				on:click={() => onClose(true)}
-			>Cancel</button>
-			<button
-				type="submit"
-				class="tlk-quick-action-apply mod-cta"
-				bind:this={applyButtonEl}
-				disabled={!canApply}
-			>Apply</button>
-		</div>
-	</form>
+		</form>
+	{/if}
 </div>

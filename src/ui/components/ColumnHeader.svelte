@@ -2,7 +2,12 @@
 	import { Menu, Platform } from "obsidian";
 	import { onDestroy } from "svelte";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-	import { getQuickActionLabel, isQuickActionConfigured, type QuickActionSettings } from "../tasks/quick_action";
+	import {
+		getEnabledQuickActionDateKeys,
+		getQuickActionLabel,
+		isQuickActionConfigured,
+		type QuickActionSettings,
+	} from "../tasks/quick_action";
 	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
 	import { MOBILE_NAV_BAR_PX } from "./status_picker";
 	import { mobileVisibleBottom } from "../mobile_visible_area";
@@ -172,7 +177,15 @@
 				const ids = [...selectedIds];
 				const allIds = [...columnTaskIds];
 				const label = getQuickActionLabel(actionConfig);
+				const hasDates = getEnabledQuickActionDateKeys(actionConfig, schema).length > 0;
 				menu.addItem((i) => {
+					if (!hasDates) {
+						i.setTitle(`${label} (${ids.length} selected)`).onClick(async () => {
+							await actions.applyQuickAction(ids);
+							clearColumnSelections(allIds);
+						});
+						return;
+					}
 					i.setTitle(`${label} (${ids.length} selected)…`).onClick(() => {
 						// After the menu closes and restores focus, so the popover keeps it.
 						window.setTimeout(() => {

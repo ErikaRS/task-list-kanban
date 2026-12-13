@@ -82,21 +82,23 @@ This plugin follows a modular architecture with clear separation between parsing
   subfields and sheds empty configs to `undefined`; `isQuickActionConfigured`
   enables the UI only when at least one field applicable to the active
   `propertySchema` is set (a name alone does not activate it).
-- `settings/quick_action_editor.ts` renders the shared editor in board settings
-  and global defaults with single-unit inheritance, gating Due/Scheduled/Start
-  date toggles and Priority on the active schema while preserving saved values
-  across schema switches.
+- `settings/quick_action_editor.ts` renders the shared compact chip-based
+  editor at the end of board settings and global defaults with single-unit
+  inheritance, gating Due/Scheduled/Start date chips and Priority on the active
+  schema while preserving saved values across schema switches.
 - `boardDisplayProps` supplies `quickAction` to Table/List renderers,
   `BoardCell`, `ColumnHeader`, and `task.svelte`. Open cards show a
   `lucide-zap` button (`.card-action-row` in Table, `.dense-toolbar` in List),
   and non-Done columns in Select mode offer it in the bulk menu; Done cards and
   read-only embedded boards (`taskActions === undefined`) omit all controls.
-- `components/QuickActionPopover.svelte` (portal-mounted via
-  `quick_action_popover.ts`) always opens on trigger, syncing `In N days`
-  (counting from today) with separate per-field date pickers and previewing
-  non-date updates. `taskActions.applyQuickAction` applies
-  `applyQuickActionTransform` in one batched per-file surgical header edit,
-  skipping Done tasks and unchanged lines.
+- When no date fields are enabled, triggering Quick action applies immediately
+  in one click. When date fields are enabled, `components/QuickActionPopover.svelte`
+  (portal-mounted via `quick_action_popover.ts`) opens a one-click date preset
+  menu (**Tomorrow**, **In 3 days**, **In 1 week**, **In 1 month**) plus a
+  **Pick date…** custom view syncing `In N days` with separate per-field date
+  pickers. `taskActions.applyQuickAction` applies `applyQuickActionTransform`
+  in one batched per-file surgical header edit, skipping Done tasks and
+  unchanged lines.
 
 **Embedded Boards** (`src/ui/embed/`, SPEC 0057)
 

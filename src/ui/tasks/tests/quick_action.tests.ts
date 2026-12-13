@@ -6,10 +6,12 @@ import { parseSettingsOverrides } from "../../settings/settings_store";
 import { createTaskActions } from "../actions";
 import {
 	addCalendarDays,
+	addCalendarMonths,
 	applyQuickActionTransform,
 	calendarDayDiff,
 	DEFAULT_QUICK_ACTION_NAME,
 	getEnabledQuickActionDateKeys,
+	getQuickActionDatePresets,
 	getQuickActionLabel,
 	getQuickActionPriority,
 	isQuickActionConfigured,
@@ -138,11 +140,18 @@ describe("quick_action", () => {
 	});
 
 	describe("date helpers", () => {
-		it("adds calendar days and computes exact day deltas across month/year boundaries", () => {
+		it("adds calendar days, clamps month rollovers, builds presets, and computes day deltas", () => {
 			const dec31 = parseDateOnly("2026-12-31")!;
 			expect(addCalendarDays(dec31, 0)).toBe("2026-12-31");
 			expect(addCalendarDays(dec31, 1)).toBe("2027-01-01");
 			expect(addCalendarDays(dec31, 32)).toBe("2027-02-01");
+			expect(addCalendarMonths(parseDateOnly("2027-01-31")!, 1)).toBe("2027-02-28");
+			expect(getQuickActionDatePresets(parseDateOnly("2026-12-13")!).map((p) => [p.label, p.isoDate])).toEqual([
+				["Tomorrow", "2026-12-14"],
+				["In 3 days", "2026-12-16"],
+				["In 1 week", "2026-12-20"],
+				["In 1 month", "2027-01-13"],
+			]);
 			expect(calendarDayDiff("2026-12-31", "2027-01-01")).toBe(1);
 			expect(calendarDayDiff("2026-12-31", "2026-12-31")).toBe(0);
 			expect(calendarDayDiff("2026-12-31", "2026-12-29")).toBe(-2);

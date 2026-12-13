@@ -8,7 +8,6 @@ Active specs stay here until their required implementation is complete and accep
 
 - [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
-- [0071 — Configurable Quick Action](SPEC_0071__DRAFT__QUICK_ACTION.md) — Draft; per-board (inheritable) named write shortcut applying any combination of Due/Scheduled/Start dates, priority, status marker, tags, and text literals via a card `lucide-zap` button and bulk Select. Refs [#245](https://github.com/ErikaRS/task-list-kanban/issues/245).
 
 ## Completed and historical specs
 
@@ -84,6 +83,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0068 — Board Intent Banner](complete/SPEC_0068__COMPLETE__BOARD_INTENT.md) — Owner confirmed manual acceptance on 2026-12-08; implemented in [#251](https://github.com/ErikaRS/task-list-kanban/pull/251). Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 - [0069 — Task Tree Model](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md) — Every task line parses into one read-only tree; columns and cards are derived per board, with no behavior change. Owner confirmed manual acceptance on 2026-12-12; implemented in [#258](https://github.com/ErikaRS/task-list-kanban/pull/258) and [#260](https://github.com/ErikaRS/task-list-kanban/pull/260). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 - [0070 — Nested Subtask Cards](complete/SPEC_0070__COMPLETE__NESTED_SUBTASK_CARDS.md) — With nested mode on, a subtask placed in another column becomes its own card with its whole subtree, its parent keeps a faded `→ Column` row, and drags move subtasks across and back. Open, done, and cancelled never place a subtask. Owner confirmed manual acceptance on 2026-12-12; implemented in [#261](https://github.com/ErikaRS/task-list-kanban/pull/261). Built on SPEC 0069; replaces [#247](https://github.com/ErikaRS/task-list-kanban/pull/247). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246), [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).
+- [0071 — Configurable Quick Action](complete/SPEC_0071__COMPLETE__QUICK_ACTION.md) — Per-board (inheritable) named write shortcut applying any combination of Due/Scheduled/Start dates, priority, status marker, tags, and text literals via a card `lucide-zap` button (1-click when dateless; quick-pick date menu + Pick date… when dates are enabled) and Select-mode bulk menu. Owner confirmed manual acceptance on 2026-12-13. Refs [#245](https://github.com/ErikaRS/task-list-kanban/issues/245).
 
 ## Numbering and maintenance
 

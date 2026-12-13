@@ -203,10 +203,10 @@ tags, or text conventions.
 - **Action name**: optional label shown on the card button tooltip, popover
   header, and bulk Select menu (defaults to **Quick action**).
 - **Due date / Scheduled date / Start date**: enable any subset independently
-  (shown when a **Property schema** is selected). Each enabled date gets its
-  own picker in the popover, kept in sync with an **In N days** control
-  (default `1`, counting from today) so you can shift all enabled dates
-  together or adjust one individually.
+  (shown when a **Property schema** is selected). Clicking the quick action
+  button opens a quick-pick menu (**Tomorrow**, **In 3 days**, **In 1 week**,
+  **In 1 month**) that applies in one click to every enabled date, plus **Pick
+  date…** for a custom day offset or separate dates per field.
 - **Priority**: optionally set a priority level in the active schema's format
   (shown when a **Property schema** is selected).
 - **Status marker**: optionally replace the task's checkbox marker (for
@@ -484,10 +484,11 @@ Limitations:
 - **Quick action**: when configured in board settings, open cards show a
   lightning-bolt button (next to **Add subtask** on Table cards, or inline on
   the task line in List layout) and non-Done columns in **Select** mode offer
-  it in the bulk menu. Clicking it opens a popover showing the date pickers
-  (synced with **In N days** from today) and/or a preview of the metadata to be
-  applied in one edit to the card's top-level task line. Hidden on Done cards
-  and read-only embedded boards.
+  it in the bulk menu. When no date fields are configured, clicking it applies
+  immediately in one click; when date fields are configured, it opens a
+  quick-pick menu (**Tomorrow**, **In 3 days**, **In 1 week**, **In 1 month**,
+  and **Pick date…** for custom or per-field dates). Hidden on Done cards and
+  read-only embedded boards.
 - **Advance**: choose **Advance** from the card action mode selector beside the total task count above the board, then click a card's arrow to move it to the next configured column. The workflow runs from **Uncategorized** through custom columns to **Done**, then **Archived**, regardless of the board's visual direction or hidden columns.
 - **Cancel or restore**: use the task menu to switch between cancelled and active.
 - **Archive**: archive tasks from the task menu or bulk menu. By default this marks open tasks done and adds the `#archived` tag. Boards configured to replace the tag with an archive status write their first archive marker instead. Completing or archiving a task never removes its priority.

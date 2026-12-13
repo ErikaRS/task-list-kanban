@@ -30,7 +30,13 @@
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
 	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
 	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
-	import { getQuickActionLabel, isQuickActionConfigured, type QuickActionSettings } from "../tasks/quick_action";
+	import {
+		getEnabledQuickActionDateKeys,
+		getQuickActionLabel,
+		getQuickActionMetadataSummary,
+		isQuickActionConfigured,
+		type QuickActionSettings,
+	} from "../tasks/quick_action";
 	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
@@ -115,12 +121,22 @@
 	}
 	let quickActionButtonEl: HTMLButtonElement | undefined;
 	$: showQuickAction = !readonly && !task.done && isQuickActionConfigured(quickAction, propertySchemaOption);
+	$: quickActionHasDates = getEnabledQuickActionDateKeys(quickAction, propertySchemaOption).length > 0;
 	$: quickActionLabel = getQuickActionLabel(quickAction);
+	$: quickActionTooltip = (() => {
+		if (quickActionHasDates) return quickActionLabel;
+		const summary = getQuickActionMetadataSummary(quickAction, propertySchemaOption).join(", ");
+		return summary ? `${quickActionLabel} (${summary})` : quickActionLabel;
+	})();
 
 	function openCardQuickAction(e: MouseEvent) {
 		const actions = taskActions;
 		const anchor = e.currentTarget instanceof HTMLElement ? e.currentTarget : quickActionButtonEl;
 		if (!actions || !anchor || !quickAction || !showQuickAction) return;
+		if (!quickActionHasDates) {
+			void actions.applyQuickAction([task.id]);
+			return;
+		}
 		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
 		openQuickActionPopover({
 			anchor,
@@ -678,8 +694,8 @@
 			type="button"
 			class="card-action quick-action-button"
 			aria-label={quickActionLabel}
-			title={quickActionLabel}
-			aria-haspopup="dialog"
+			title={quickActionTooltip}
+			aria-haspopup={quickActionHasDates ? "menu" : undefined}
 			bind:this={quickActionButtonEl}
 			on:click|stopPropagation={openCardQuickAction}
 		>
@@ -917,8 +933,8 @@
 					type="button"
 					class="card-action quick-action-button"
 					aria-label={quickActionLabel}
-					title={quickActionLabel}
-					aria-haspopup="dialog"
+					title={quickActionTooltip}
+					aria-haspopup={quickActionHasDates ? "menu" : undefined}
 					bind:this={quickActionButtonEl}
 					on:click|stopPropagation={openCardQuickAction}
 				>

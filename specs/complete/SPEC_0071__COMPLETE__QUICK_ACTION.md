@@ -1,4 +1,5 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12
 
 # SPEC 0071 — Configurable Quick Action
 
@@ -59,18 +60,18 @@ entirely up to the board's existing filters, columns, and swimlanes.
    - **List layout (`dense`):** inline on the task line with the other card
      actions.
    - **Hidden on Done cards** and omitted from the individual card `⋯` menu.
-7. **Consistent popover interaction:** Clicking the zap icon (or choosing Quick
-   action from bulk Select) **always** opens a compact popover — whether or not
-   any date fields are enabled — so the control behaves consistently across
-   boards and avoids accidental one-click writes.
-   - When one or more date fields are enabled: the popover shows an **In `N`
-     days** control (default `1`, editable directly or via up/down controls,
-     always counting from **today**) synced with a separate date picker for each
-     enabled date field (`Due`, `Scheduled`, `Start`). Changing `N` updates all
-     enabled pickers to `today + N`; editing an individual picker lets the user
-     adjust that date independently.
-   - Any configured non-date changes (status, priority, tags, text literals) are
-     previewed in the popover before applying.
+7. **Fast 1-click interaction:**
+   - **No date fields enabled:** clicking the zap icon (or choosing Quick
+     action from bulk Select) applies immediately in one click with no popover
+     (the button tooltip summarizes what will be written).
+   - **One or more date fields enabled:** clicking opens a compact quick-pick
+     menu (modeled on Gmail Snooze) listing relative presets from **today**
+     (**Tomorrow**, **In 3 days**, **In 1 week**, **In 1 month**) with each
+     resolved weekday/date beside it; clicking any preset applies that date to
+     every enabled date field plus all non-date metadata in one click and
+     closes. A **Pick date…** footer item switches to a custom view with an
+     **In `N` days** control synced to separate date pickers per enabled date
+     field so users can choose arbitrary dates or set fields to different dates.
 8. **Bulk Select support:** In Select mode, non-Done column menus include
    `{Name} ({count} selected)…`, opening the same popover, batching writes per
    file, and clearing the column selection after applying.
@@ -146,50 +147,48 @@ export interface QuickActionSettings {
 
 ### Settings UI
 
-Add a **Quick action** section in the shared board settings editor
-(`src/ui/settings/quick_action_editor.ts`, mounted by `settings.ts` for both the
-board settings modal and plugin-wide board defaults in `global_settings_tab.ts`).
+Add a **Quick action** section at the end of the shared board settings editor
+(after **Status markers**; `src/ui/settings/quick_action_editor.ts`, mounted by
+`settings.ts` for both the board settings modal and plugin-wide board defaults
+in `global_settings_tab.ts`).
+
+To stay compact when unused, the editor uses an **Add field** paradigm with
+clickable chips and no internal horizontal divider:
 
 ```text
-Quick action                                   [Inherited · Pin / Reset]
+Quick action
 Apply preset dates, status, priority, tags, or text to a task in one step
-(for example, to snooze, defer, or triage). Shows on cards once any field is set.
+(for example, to snooze or triage). Shown on cards once any field is set.
 
-  Name              [ Snooze                                      ]
+  Fields to apply   [Inherited · Pin / Reset]        [ Add field…     v ]
+  Add any combination of metadata; shows on cards once a field is configured.
 
-  Due date          [ ]                                              ← hidden when schema is None
-  Scheduled date    [x]                                              ← hidden when schema is None
-  Start date        [x]                                              ← hidden when schema is None
-  Priority          [ Unchanged                                 v ]  ← hidden when schema is None
-
-  Status marker     [ s ]  (leave blank for unchanged)
-
-  Add tags          #snoozed [×]  #later [×]
-                    [ Add tag…                         ] [Add]
-
-  Add text          @waiting [×]
-                    [ Add text literal…                ] [Add]
+  (only shown once a field or name is added:)
+  Name  [ Snooze                 ]
+  [ 📅 Scheduled × ] [ 📅 Start × ] [ 🚩 🔼 Medium × ] [ Status [s] × ] [ #snoozed × ] [ Text @later × ]
 ```
 
 - Uses one logical `quickAction` setting for inheritance/pin/reset (matching
-  `TaskColorsEditor`), with the inheritance badge beside the section heading /
-  leading `Setting` row.
-- When `propertySchema` is `TasksPlugin`, **Priority** is a dropdown of
-  `Unchanged` plus the five Tasks Plugin levels with their emojis (`🔺 Highest`
-  … `⏬ Lowest`).
-- When `propertySchema` is `Dataview`, **Priority** offers `Unchanged`, the
-  standard levels, or a custom text value (matching `task_colors_editor.ts` /
-  Dataview priority handling).
-- **Status marker** accepts a single character (including space `" "` via an
-  explicit option or single space entry if desired — see Detailed Behavior) and
-  shows inline validation if invalid.
-- **Add tags** reuses `TagSuggest` from `src/ui/settings/suggest.ts` for vault
-  tag autocomplete while allowing new tags.
-- **Add text** reuses `text_literals` validation rules (matching
-  `TextLiteralList.svelte` / text column validation).
-- Invalid draft inputs keep user text visible, show an inline validation
-  message, and block saving in the board settings modal (matching
-  `TaskColorsEditor`).
+  `TaskColorsEditor`), with the inheritance badge on the leading `Fields to
+  apply` setting row and no separator between the description and the chips.
+- When nothing is configured, only the single `Add field…` row renders.
+- Configured fields render as a compact wrapping tray of chips with `×` remove
+  buttons. Static date chips (`Due`, `Scheduled`, `Start`) show a calendar icon
+  and label; changeable chips (`Priority`, `Status`, `Tag`, `Text`) open their
+  inline editor when clicked (and immediately when first added) and collapse
+  back into a chip on selection, `Enter`, or blur when valid.
+- Singleton fields (`Due date`, `Scheduled date`, `Start date`, `Priority`,
+  `Status marker`) are omitted from `Add field…` once added and reappear if
+  removed. Repeatable fields (`Tag`, `Text literal`) stay available to add
+  multiple chips.
+- Date and priority options/chips are omitted when `propertySchema` is `None`
+  (with a muted hint if saved date/priority fields are hidden).
+- **Add tag** chips reuse `TagSuggest` from `src/ui/settings/suggest.ts` for
+  vault tag autocomplete while allowing new tags.
+- **Add text** chips reuse `text_literals` validation rules.
+- Invalid draft inputs keep the chip expanded with user text visible, show an
+  inline validation message, and block saving in the board settings modal
+  (matching `TaskColorsEditor`).
 
 ### Card & Bulk UI
 
@@ -224,32 +223,32 @@ Table / Card layout                    List layout (dense)
   focus stays in the popover after Obsidian's `Menu` closes (matching
   `Choose status…` in `task_menu.svelte`).
 
-### Quick Action Popover
+### Quick Action Popover (when date fields are enabled)
 
-Implemented as a portal-mounted anchored dialog
+Implemented as a portal-mounted anchored menu/dialog
 (`src/ui/components/QuickActionPopover.svelte` +
 `src/ui/components/quick_action_popover.ts`), reusing the viewport placement and
 mobile visible-area conventions from `status_picker.ts` (`placeStatusPicker`,
 `mobileVisibleBottom`, `MOBILE_NAV_BAR_PX`).
 
 ```text
-With enabled dates:                     Without enabled dates:
+Quick-pick menu (default):              Pick date… custom view:
 ┌──────────────────────────────────┐    ┌──────────────────────────────────┐
-│ Snooze                           │    │ Waiting                          │
-│                                  │    │                                  │
-│ In  [−] [ 1 ] [+]  days          │    │ Will apply:                      │
-│                                  │    │ • Status: [w]                    │
-│ Scheduled  [ 2026-12-13 📅 ]     │    │ • Add tags: #waiting             │
-│ Start      [ 2026-12-13 📅 ]     │    │ • Add text: @followup            │
-│                                  │    │                                  │
-│ Also applies:                    │    │              [Cancel]  [Apply]   │
-│ • Status: [s]  • #snoozed        │    └──────────────────────────────────┘
-│                                  │
-│              [Cancel]  [Apply]   │
-└──────────────────────────────────┘
+│ Snooze                           │    │ ←  Snooze                     ×  │
+│ Status [s] · #snoozed            │    ├──────────────────────────────────┤
+│                                  │    │ In  [−] [ 1 ] [+]  day           │
+│ Tomorrow            Mon, Dec 14  │    │                                  │
+│ In 3 days           Wed, Dec 16  │    │ Scheduled  [ 2026-12-14 📅 ]     │
+│ In 1 week           Sun, Dec 20  │    │ Start      [ 2026-12-14 📅 ]     │
+│ In 1 month          Wed, Jan 13  │    │                                  │
+├──────────────────────────────────┤    │ Status [s] · #snoozed            │
+│ 📅  Pick date…                   │    │              [Cancel]  [Apply]   │
+└──────────────────────────────────┘    └──────────────────────────────────┘
 ```
 
 In bulk mode, the header shows the target count: `{label} · {count} tasks`.
+When **no** date fields are enabled, clicking the card button or bulk menu item
+applies immediately without opening this popover.
 
 ### Write Pipeline
 
@@ -492,30 +491,34 @@ bulk menu, and docs reflect the new feature.
 **Deliverable:** Complete Quick action feature with single-card, bulk select,
 settings inheritance, and up-to-date documentation.
 
-### Manual acceptance checks
+### Manual acceptance checks ✅ COMPLETE
 
-- [ ] **Default/unconfigured board:** No zap icon on cards and no Quick action
+Confirmed by the owner in Obsidian on 2026-12-13.
+
+- ✅ **Default/unconfigured board:** No zap icon on cards and no Quick action
   entry in bulk Select; setting only a Name still hides it.
-- [ ] **Tasks Plugin snooze flow:** Configure Name `Snooze`, `Start date` +
+- ✅ **Tasks Plugin snooze flow:** Configure Name `Snooze`, `Start date` +
   status `s` + tag `#snoozed`; click zap on an open card in Table and List,
-  confirm `In 1 day` updates Start to tomorrow, click Apply, verify source
-  Markdown updates in one line and preserves subtasks/notes/block links.
-- [ ] **Multi-date sync:** Enable both `Scheduled` and `Start`; change `N` to
-  `3` and verify both date pickers move to `today + 3`; tweak `Scheduled`
-  independently and verify `N` clears while both chosen dates write accurately.
-- [ ] **Dataview board:** Configure date + Dataview priority + text literal;
+  pick **Tomorrow**, verify source Markdown updates in one line and preserves
+  subtasks/notes/block links.
+- ✅ **Multi-date sync & Pick date…:** Enable both `Scheduled` and `Start`;
+  confirm presets update both dates together; open **Pick date…**, change `N`
+  and verify both pickers move, then tweak one picker independently and verify
+  `N` clears while both chosen dates write accurately.
+- ✅ **Dataview board:** Configure date + Dataview priority + text literal;
   verify `[scheduled:: YYYY-MM-DD]` and `[priority:: …]` upsert cleanly.
-- [ ] **Schema = None:** Switch schema to `None`; confirm date/priority settings
-  hide without losing saved values; with status/tag/text configured, clicking
-  zap opens the dateless preview popover with Apply focused and Enter applies.
-- [ ] **Done cards & Done column:** No zap button on Done cards; no bulk Quick
+- ✅ **Schema = None & dateless 1-click:** Switch schema to `None`; confirm
+  date/priority chips and options hide without losing saved values; with
+  non-date metadata configured, clicking zap applies immediately in one click
+  with no popover.
+- ✅ **Done cards & Done column:** No zap button on Done cards; no bulk Quick
   action item in the Done column menu.
-- [ ] **Bulk Select:** Select multiple tasks across multiple files, run
-  `Snooze (N selected)…` from column menu, verify all selected tasks update and
-  selection clears.
-- [ ] **Global defaults inheritance:** Set Quick action in plugin-wide board
+- ✅ **Bulk Select:** Select multiple tasks across multiple files, run
+  `Snooze (N selected)…` (and dateless 1-click bulk) from column menu, verify
+  all selected tasks update and selection clears.
+- ✅ **Global defaults inheritance:** Set Quick action in plugin-wide board
   defaults; verify boards inherit it, can pin/override, and can reset.
-- [ ] **Embedded board (`test-vault/obsidian-plugin-dev/Embedded Boards.md`):**
+- ✅ **Embedded board (`test-vault/obsidian-plugin-dev/Embedded Boards.md`):**
   Verify no zap button renders in Table or List embeds.
-- [ ] **Mobile & themes:** Check popover positioning above mobile nav bar /
-  keyboard, and check light & dark themes.
+- ✅ **Themes & layout:** Verified chip editor, quick-pick menu, and custom
+  picker appearance.

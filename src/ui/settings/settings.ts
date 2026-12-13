@@ -1503,12 +1503,6 @@ export class SettingsModal extends Modal {
 			"Choose which task detail sets each card's accent color.",
 			["taskColors"],
 		);
-		const quickActionSection = createSection(
-			"quick-action",
-			"Quick action",
-			"Apply preset dates, status, priority, tags, or text to a task in one step (for example, to snooze or triage). Shown on cards once any field is set.",
-			["quickAction"],
-		);
 		const newTasksSection = createSection(
 			"new-tasks", "New tasks",
 			"Choose where new tasks are inserted in every destination file.",
@@ -1539,6 +1533,12 @@ export class SettingsModal extends Modal {
 				"archiveStatusMarkers",
 			],
 		);
+		const quickActionSection = createSection(
+			"quick-action",
+			"Quick action",
+			"Apply preset dates, status, priority, tags, or text to a task in one step (for example, to snooze or triage). Shown on cards once any field is set.",
+			["quickAction"],
+		);
 
 		this.columnsEditorEl = columnsSection;
 		this.renderColumnsEditor();
@@ -1552,6 +1552,10 @@ export class SettingsModal extends Modal {
 			() => this.touchSettings(),
 			nameEl => this.createOverrideChip(nameEl, ["taskColors"]),
 		);
+		this.renderNewTasksSection(newTasksSection);
+		this.renderScopeSection(scopeSection);
+		this.renderDisplaySection(displaySection);
+		this.renderStatusMarkersSection(statusMarkersSection);
 		this.quickActionEditor?.destroy();
 		this.quickActionEditor = new QuickActionEditor(
 			this.app,
@@ -1560,10 +1564,6 @@ export class SettingsModal extends Modal {
 			() => this.touchSettings(),
 			(nameEl) => this.createOverrideChip(nameEl, ["quickAction"]),
 		);
-		this.renderNewTasksSection(newTasksSection);
-		this.renderScopeSection(scopeSection);
-		this.renderDisplaySection(displaySection);
-		this.renderStatusMarkersSection(statusMarkersSection);
 		this.validateSettings();
 
 		if (!this.isEmbedded()) {

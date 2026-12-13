@@ -2736,52 +2736,160 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 }
 
 /* Quick action settings editor (SPEC 0071) */
-.quick-action-editor .quick-action-custom-status {
-	width: 110px;
-}
-
-.quick-action-editor .quick-action-custom-priority {
-	width: 140px;
-}
-
-.quick-action-editor .quick-action-list-group > .setting-item {
+.quick-action-editor > .setting-item:first-child {
+	border-top: none;
 	border-bottom: none;
-	padding-bottom: var(--size-4-1);
+	padding-bottom: var(--size-4-2);
 }
 
-.quick-action-editor .quick-action-list {
+.quick-action-editor .quick-action-details {
 	display: flex;
 	flex-direction: column;
-	gap: var(--size-4-1);
-	margin-bottom: var(--size-4-2);
+	gap: var(--size-4-2);
+	padding: 0 0 var(--size-4-2);
 }
 
-.quick-action-editor .quick-action-list-row {
+.quick-action-editor .quick-action-name-row {
 	display: flex;
 	align-items: center;
 	gap: var(--size-4-2);
 }
 
-.quick-action-editor .quick-action-list-input {
-	flex: 1 1 auto;
-	min-width: 0;
+.quick-action-editor .quick-action-name-label {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	white-space: nowrap;
 }
 
-.quick-action-editor .quick-action-icon-button {
-	flex: 0 0 auto;
+.quick-action-editor .quick-action-name-input {
+	flex: 0 1 240px;
+	min-width: 140px;
+}
+
+.quick-action-editor .quick-action-chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.quick-action-editor .quick-action-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
+	min-height: 28px;
+	padding: 2px 6px 2px 10px;
+	background: var(--background-secondary);
+	border: var(--border-width) solid var(--background-modifier-border);
+	border-radius: 999px;
+	font-size: var(--font-ui-small);
+	color: var(--text-normal);
+}
+
+.quick-action-editor .quick-action-chip.is-editable:hover {
+	border-color: var(--background-modifier-border-hover);
+	background: var(--background-modifier-hover);
+}
+
+.quick-action-editor .quick-action-chip.is-editing {
+	padding: 3px 6px 3px 8px;
+	border-radius: var(--radius-m);
+	border-color: var(--interactive-accent);
+	background: var(--background-primary);
+}
+
+.quick-action-editor .quick-action-chip-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	padding: 0 2px 0 0;
+	margin: 0;
+	height: auto;
+	background: transparent;
+	border: none;
+	box-shadow: none;
+	color: inherit;
+	font-size: inherit;
+	cursor: var(--cursor);
+}
+
+.quick-action-editor .quick-action-chip-trigger:hover {
+	background: transparent;
+}
+
+.quick-action-editor .quick-action-chip-icon {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-muted);
+}
+
+.quick-action-editor .quick-action-chip-icon svg {
+	width: 13px;
+	height: 13px;
+}
+
+.quick-action-editor .quick-action-chip-prefix {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.quick-action-editor .quick-action-chip-code {
+	font-family: var(--font-monospace);
+	white-space: pre;
+}
+
+.quick-action-editor .quick-action-chip-select {
+	height: 24px;
+	padding: 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+
+.quick-action-editor .quick-action-chip-input {
+	width: 120px;
+	height: 24px;
+	padding: 0 var(--size-2-2);
+	font-size: var(--font-ui-small);
+}
+
+.quick-action-editor .quick-action-custom-status {
+	width: 56px;
+	text-align: center;
+}
+
+.quick-action-editor .quick-action-custom-priority {
+	width: 96px;
+}
+
+.quick-action-editor .quick-action-chip-remove {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
+	width: 18px;
+	height: 18px;
 	padding: 0;
+	margin: 0;
+	background: transparent;
+	border: none;
+	border-radius: 999px;
+	box-shadow: none;
+	color: var(--text-muted);
+	cursor: var(--cursor);
 }
 
-.quick-action-editor .quick-action-list-controls {
-	display: flex;
-	justify-content: flex-start;
-	padding-bottom: var(--size-4-3);
-	border-bottom: var(--border-width) solid var(--background-modifier-border);
+.quick-action-editor .quick-action-chip-remove svg {
+	width: 12px;
+	height: 12px;
+}
+
+.quick-action-editor .quick-action-chip-remove:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.quick-action-editor .quick-action-hint {
+	margin-top: var(--size-2-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 .quick-action-editor .quick-action-error {
@@ -2812,7 +2920,7 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	position: fixed;
 	display: flex;
 	flex-direction: column;
-	min-width: 240px;
+	min-width: 248px;
 	max-width: min(320px, calc(100vw - 16px));
 	overflow: auto;
 	background: var(--background-primary);
@@ -2821,6 +2929,94 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	box-shadow: var(--shadow-s);
 	color: var(--text-normal);
 	pointer-events: auto;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-title {
+	flex: 1 1 auto;
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	color: var(--text-normal);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-header {
+	padding: var(--size-4-2) var(--size-4-3) var(--size-2-2);
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-header .tlk-quick-action-title {
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-medium);
+	color: var(--text-muted);
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-subtitle {
+	margin-top: 2px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-list {
+	display: flex;
+	flex-direction: column;
+	padding: var(--size-2-1) 0;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-footer {
+	padding: var(--size-2-1) 0;
+	border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-4);
+	width: 100%;
+	height: auto;
+	min-height: 34px;
+	margin: 0;
+	padding: var(--size-2-2) var(--size-4-3);
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	text-align: left;
+	cursor: var(--cursor);
+	touch-action: manipulation;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-item:hover,
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-item:focus-visible {
+	background: var(--background-modifier-hover);
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-label {
+	color: var(--text-normal);
+	white-space: nowrap;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-menu-hint {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-pick-date {
+	justify-content: flex-start;
+	gap: var(--size-4-2);
+}
+
+.tlk-quick-action-popover-portal .tlk-quick-action-pick-icon {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-muted);
 }
 
 .tlk-quick-action-popover-portal .tlk-quick-action-header {
@@ -2832,15 +3028,7 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 
-.tlk-quick-action-popover-portal .tlk-quick-action-title {
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-semibold);
-	color: var(--text-normal);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
+.tlk-quick-action-popover-portal .tlk-quick-action-back,
 .tlk-quick-action-popover-portal .tlk-quick-action-close {
 	flex: 0 0 auto;
 	width: 24px;
@@ -2921,19 +3109,6 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	border-top: var(--border-width) solid var(--background-modifier-border);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
-}
-
-.tlk-quick-action-popover-portal .tlk-quick-action-summary-heading {
-	margin-bottom: var(--size-2-1);
-	font-weight: var(--font-medium);
-}
-
-.tlk-quick-action-popover-portal .tlk-quick-action-summary-list {
-	margin: 0;
-	padding-left: var(--size-4-4);
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
 }
 
 .tlk-quick-action-popover-portal .tlk-quick-action-footer {
