@@ -326,7 +326,7 @@ unchanged. An embed of that board does the same in a note.
 
 **Implemented by:**
 
-### Phase 2: Saved views, default, embeds, and docs
+### Phase 2: Saved views, default, and docs
 
 **Goal:** Fill travels with saved views, can be the plugin-wide default, and
 is documented. (Embeds already get Fill in Phase 1.)
