@@ -75,18 +75,31 @@ the math:
 ```ts
 resolveColumnTrackWidth({
   sizing,          // "fixed" | "fill"
-  cardWidth,       // the Card width setting, e.g. 300
-  viewportWidth,   // measured board width (columnsClientWidth); 0 if unknown
+  cardWidth,       // Card width after the narrow-window clamp
+                   // (responsiveColumnWidth in main.svelte), e.g. 300
+  viewportWidth,   // measured board width (see "Measuring the board"); 0 if unknown
   expandedCount,   // visual columns that are not folded
-  foldedCount,     // folded visual columns, each --axis-folded-width (28px)
+  foldedCount,     // folded visual columns, each AXIS_FOLDED_WIDTH
   borderWidth,     // the grid's outer border, counted on both sides
-}): number
+}): { trackWidth: number; cardsPerRow: number; fits: boolean }
 ```
 
 - `fixed`, or `viewportWidth` is 0 (not measured yet), or `expandedCount` is 0:
-  return `cardWidth`.
-- `fill`: `available = viewportWidth − 2 × borderWidth − foldedCount × 28`.
-  Return `max(cardWidth, floor(available / expandedCount))`.
+  `trackWidth = cardWidth`, `cardsPerRow = 1`, `fits = false`.
+- `fill`: `available = viewportWidth − 2 × borderWidth − foldedCount × AXIS_FOLDED_WIDTH`.
+  `trackWidth = max(cardWidth, floor(available / expandedCount))`.
+  `fits = expandedCount × cardWidth ≤ available`.
+- `cardsPerRow = max(1, floor((trackWidth − CELL_INSET + gap) / (cardWidth − CELL_INSET + gap)))`,
+  where `CELL_INSET` is 34 (the cell's side padding and border) and `gap` is
+  8 (`--size-4-2`). This is the same count CSS `auto-fill` produces for the
+  cell's card grid (below), so the script and the screen agree.
+
+**Shared constants.** `AXIS_FOLDED_WIDTH` (28) and `CELL_INSET` (34) move to
+one TS module in `board/`. `DesktopMatrixGrid` sets `--axis-folded-width` and
+the `--cell-card-width` offset from them, so the helper can't drift from the
+CSS. `borderWidth` is read once when the grid mounts, from
+`parseFloat(getComputedStyle(gridEl).borderLeftWidth)` (themes can change
+`--border-width`), falling back to 1.
 
 The `max` is requirement 4: when `expandedCount × cardWidth > available`, every
 track is `cardWidth`, the grid is wider than the board, and `.columns` scrolls
@@ -148,12 +161,12 @@ y position, and the indicator is a horizontal line above or below the slot.
 
 In a cell with more than one card per row, the decision uses x instead:
 `placeBefore = point.x < rect.left + rect.width / 2`, and the indicator is a
-vertical bar with its dot, in the gap to the left or right of the slot. The
-cell counts its cards per row from the computed grid
-(`getComputedStyle(tasksEl).gridTemplateColumns` track count) when a drag
-enters it, so the axis always matches what's on screen. Only Fill can show more
-than one card per row, and a Fill cell with one card per row keeps the vertical
-behavior.
+vertical bar with its dot, in the gap to the left or right of the slot.
+`BoardCell` gets a `cardsPerRow` prop from the helper's result, passed down by
+`board_matrix_desktop`. It does not read the computed grid: jsdom can't
+resolve `repeat(auto-fill, …)`, and a prop keeps the decision a plain input
+that tests can set. Only Fill can show more than one card per row, and a Fill
+cell with `cardsPerRow` 1 keeps the vertical behavior.
 
 `computeTargetIndex` doesn't change: manual order is still one list per cell,
 and reading order is list order.
@@ -178,7 +191,8 @@ unchanged.
 - **Global saved views (plugin settings):** the "Save global view" form gets a
   **Columns** row after **Card width**: a toggle to include it, and a Fixed /
   Fill dropdown. `buildSavedViewProperties` takes a `columnSizing` input.
-- **View editor:** a **Columns** row under **Card width** with a two-button
+- **View editor:** a **Columns** row directly under **Card width**, and so
+  above **Intent** (which SPEC 0068 placed after Card width), with a two-button
   segmented control, **Fixed** and **Fill**, shown under the same condition
   as Card width (`showCardWidth`: Table layout, not mobile). Helper text under
   the control: *"Fill: columns share the board's width and fit cards side by
@@ -198,11 +212,29 @@ unchanged.
   applies to them. `desktop_matrix_projection.ts` already swaps the axes
   before cells render.
 - **Folded columns** keep `--axis-folded-width` and don't take a share.
-- **Archive column:** with **Show archived** on, `.columns` is
-  `width: max-content` beside the archive column. In Fill it uses
-  `flex: 1 1 0` instead, as the list layout already does, so `viewportWidth`
-  is the space left of the archive column. The archive column stays at card
-  width.
+- **Archive column:** see "Measuring the board" below. The archive column
+  stays at card width.
+
+### Measuring the board
+
+Without the archive column, `viewportWidth` is `.columns`' `clientWidth`, as
+today. `.columns` is `flex: 1 1 0`, so that width doesn't depend on the grid.
+
+With **Show archived** on, `.columns` is `width: max-content`, so its
+`clientWidth` is the grid's own width and can't be used: Fill would measure
+its own output. In Fill, `viewportWidth` is instead `.board-panes`'
+`clientWidth` minus the archive column's `offsetWidth`, which doesn't depend
+on the grid. Then:
+
+- While the columns fit (`fits` is true), `.columns` uses `flex: 1 1 0`, as
+  the list layout already does, and the grid gets `fillViewport`, so the
+  board fills the space left of the archive column.
+- When they don't fit, `.columns` stays `width: max-content`, exactly as in
+  Fixed: `.board-panes` scrolls and the archive column scrolls with it. This
+  keeps requirement 4 true with the archive column shown.
+
+Because the measurement never depends on `.columns`' width, switching between
+the two doesn't feed back into the next measurement.
 
 **Embedded board impact:** shown through `boardDisplayProps`. The helper's
 `sizing` input comes from `settings.columnSizing`, and an embed measures its
@@ -240,21 +272,30 @@ cards, and drag-reorder works in wrapped cells.
 1. Add `columnSizing` to `SettingValues` and the board settings schema. Test
    that a missing or invalid value parses as Fixed.
 2. Add `resolveColumnTrackWidth` with unit tests: Fixed, Fill that fits, Fill
-   that doesn't fit (returns `cardWidth` for every column), folded columns,
-   zero viewport, zero expanded columns.
+   that doesn't fit (returns `cardWidth` for every column and `fits` false),
+   folded columns, zero viewport, zero expanded columns, and `cardsPerRow` for
+   the Detailed Behavior rows (2 and 3 per row at card width 300 and 220).
 3. Split `DesktopMatrixGrid`'s `columnWidth` into `cardWidth` (drives
-   `--cell-card-width`) and `trackWidth` (drives the tracks). Use the helper
-   for `trackWidth` and pass a `fill` flag to `BoardCell`. Add
-   `scrollbar-gutter: stable` to `.columns` in Fill. Switch `.columns` to `flex: 1 1 0`
-   beside the archive column in Fill.
-4. Add the `fill` grid CSS to `BoardCell.tasks`, and full-width card slots and
+   `--cell-card-width`) and `trackWidth` (drives the tracks), and move
+   `AXIS_FOLDED_WIDTH` and `CELL_INSET` to shared constants. Use the helper
+   for `trackWidth`, and pass a `fill` flag and `cardsPerRow` to `BoardCell`.
+   Add `scrollbar-gutter: stable` to `.columns` in Fill. With Show archived
+   on, measure as in "Measuring the board" and switch `.columns` to
+   `flex: 1 1 0` only while the columns fit.
+4. Add `columnSizing` to `boardDisplayProps`, not as a separate prop in
+   `main.svelte` (AGENTS.md). The embedded board gets it the same way, and
+   because the helper runs inside `board_matrix_desktop`, embeds get Fill in
+   this phase. Add `scrollbar-gutter: stable` to `.tlk-embed-scroll` in Fill.
+   `BoardList` also receives the prop through the spread and declares it
+   unused, so Svelte doesn't warn about an unknown prop.
+5. Add the `fill` grid CSS to `BoardCell.tasks`, and full-width card slots and
    add-task input.
-5. Add the x-axis drop decision and the vertical indicator. Component test: in
-   a cell whose computed grid has two tracks, hovering the right half of a
-   card marks drop-after and dropping calls `reorderTask` with the next index.
-   One-track cells keep the y-axis decision (existing tests).
-6. Add the **Columns** control and helper text to the view editor.
-7. Manually check, on desktop in the test vault:
+6. Add the x-axis drop decision and the vertical indicator. Component test: in
+   a cell rendered with `cardsPerRow` 2, hovering the right half of a card
+   marks drop-after and dropping calls `reorderTask` with the next index.
+   Cells with `cardsPerRow` 1 keep the y-axis decision (existing tests).
+7. Add the **Columns** control and helper text to the view editor.
+8. Manually check, on desktop in the test vault:
    - [ ] A 2×2 Eisenhower board in Fill fills the window, with several cards
      per row in each quadrant.
    - [ ] A 6-column board in Fill looks identical to Fixed and scrolls.
@@ -266,7 +307,12 @@ cards, and drag-reorder works in wrapped cells.
    - [ ] Dragging a card to another cell, and a multi-select drag, still work.
    - [ ] TTB flow in Fill widens the group columns.
    - [ ] With Show archived on, the Fill board fills the space left of the
-     archive column.
+     archive column; a 6-column Fill board with Show archived scrolls the
+     whole pane, archive column included, exactly like Fixed.
+   - [ ] With a narrow window (760px or less), Fill uses the clamped card
+     width and doesn't stretch past the window.
+   - [ ] An embedded Fill board fills the note's width, and an embedded
+     6-column Fill board scrolls like Fixed.
    - [ ] Inline add-task in a Fill cell spans the cell.
    - [ ] On Windows or Linux with classic scrollbars, resize a Fill board
      slowly across the point where the vertical scrollbar appears: no
@@ -276,14 +322,14 @@ cards, and drag-reorder works in wrapped cells.
 
 **Deliverable:** On a desktop board, choosing Fill turns a 2×2 matrix into four
 wide quadrants with cards side by side, while a many-column board is
-unchanged.
+unchanged. An embed of that board does the same in a note.
 
 **Implemented by:**
 
 ### Phase 2: Saved views, default, embeds, and docs
 
-**Goal:** Fill travels with saved views, can be the plugin-wide default, works
-in embedded boards, and is documented.
+**Goal:** Fill travels with saved views, can be the plugin-wide default, and
+is documented. (Embeds already get Fill in Phase 1.)
 
 1. Add `columnSizing` to the saved-view schema and as its own **Columns**
    entry in `SAVED_VIEW_PROPERTIES`, with capture and apply in
@@ -296,22 +342,18 @@ in embedded boards, and is documented.
 3. Add it to `GlobalDefaultViewProperties` and the **Default columns** dropdown
    in the plugin settings tab, hidden with **Default card width** for the List
    default. Test that Fixed isn't stored.
-4. Add `columnSizing` to `boardDisplayProps` and pass it through the embedded
-   board's `BoardMatrixDesktop`. Add `scrollbar-gutter: stable` to
-   `.tlk-embed-scroll` in Fill.
-5. Update the README: the view controls (Card width section), saved views,
+4. Update the README: the view controls (Card width section), saved views,
    and the Default view settings. Say that Fill on a board too wide for the
    screen looks like Fixed and scrolls. Add a short Eisenhower matrix recipe
    using tag columns and a property grouping.
-6. Add an Eisenhower board to the test vault.
-7. Manually check:
+5. Add an Eisenhower board to the test vault.
+6. Manually check:
    - [ ] A saved view with Columns: Fill restores Fill; a view saved with only
      Width leaves Columns as it was. The view's badges show "Columns".
    - [ ] A global saved view created in plugin settings with Columns: Fill
      applies Fill.
    - [ ] A new board picks up a Fill default from plugin settings.
-   - [ ] An embedded Fill board fills the note's width, and an embedded
-     6-column Fill board scrolls like Fixed.
+   - [ ] An embed of a board whose saved view sets Fill shows Fill.
    - [ ] On mobile, the Columns control is hidden and a Fill board shows the
      list as today.
 
