@@ -17,10 +17,15 @@ export function isValidTag(tag: string): boolean {
 	return /^[-_/\p{L}\p{N}]+$/u.test(tag);
 }
 
+export function isValidNonNumericTag(tag: string): boolean {
+	return isValidTag(tag) && tagNonNumericTest.test(tag);
+}
+
 // https://www.regular-expressions.info/unicode.html
 // `\p{L}` is any letter in any language
 // `\p{N}` is any numeric in any language
-const tagsRegex = /#([-_/\p{L}\p{N}]+)/gu;
+// A `#` immediately after `-` (e.g. `-#doing`, SPEC 0067) is not a tag, matching Obsidian.
+const tagsRegex = /(?<!-)#([-_/\p{L}\p{N}]+)/gu;
 const tagNonNumericTest = /\p{L}/u;
 
 // const tagRegex = /#([-_/\p{S}\p{N}]+)/gu;

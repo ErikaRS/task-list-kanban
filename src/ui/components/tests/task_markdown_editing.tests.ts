@@ -469,3 +469,76 @@ it("renders a pointer row's text again when it becomes an ordinary row", async (
 	expect(h.host.querySelector(".source-row-pointer")).toBeNull();
 	expect(h.host.querySelector(".source-row-preview")?.textContent).toBe("Preview");
 });
+
+// SPEC 0067: note tags display like ordinary tags (inline or consolidated footer,
+// respecting excludedTags) and never leak into the edited task line.
+it("displays note tags like line tags and never writes them back when editing", async () => {
+	let contents = "---\ntags: [hass, doing]\n---\n- [ ] Fix sensor -#doing";
+	const file = { path: "hass.md" };
+	const tasks = new Map<string, Task>();
+	const metadata = new Map<string, Metadata>();
+	const vault = { read: vi.fn(async () => contents), modify: vi.fn(async (_file, next: string) => { contents = next; }) };
+	const parse = async (consolidateTags: boolean) => {
+		tasks.clear(); metadata.clear();
+		await updateMapsFromFile({
+			fileHandle: file as never, vault: vault as never, tasksByTaskId: tasks, metadataByTaskId: metadata,
+			taskIdsByFileHandle: new Map(), columnDefinitionsStore: writable([{ id: "doing" as never, label: "Doing", matchMode: "name", matchTags: [] }]),
+			columnPlacementTagTableStore: writable({ doing: ["doing"] } as never),
+			consolidateTags, inheritNoteTags: true, doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "",
+			excludedTaskTags: new Set(), propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: false,
+		});
+		return [...tasks.values()][0]!;
+	};
+	const actions = createTaskActions({
+		tasksByTaskId: tasks, metadataByTaskId: metadata, vault: vault as never, workspace: {} as never,
+		getFilenameFilter: () => null, getExcludeFilter: () => null, getBoardFolderPath: () => null,
+		getPlacementTagsForColumn: () => [], getColumnDefinitions: () => [], getDefaultTaskFile: () => null,
+		getLastUsedTaskFile: () => null, setLastUsedTaskFile() {}, getPropertySchemaOption: () => PropertySchemaOption.TasksPlugin,
+		getStatusMarkerOrder: () => "", getInheritNoteTags: () => true, getManualOrder: () => ({}), setManualOrder() {},
+	});
+	const host = document.createElement("div"); document.body.append(host);
+
+	// Inline (consolidateTags: false): #hass renders inline, -#doing is hidden in preview.
+	const inlineTask = await parse(false);
+	component = new TaskComponent({
+		target: host, props: {
+			task: inlineTask, app: {} as never, taskActions: actions, columnTagTableStore: writable({}),
+			showFilepath: false, consolidateTags: false, excludedTags: [],
+			displayColumn: "uncategorised", displaySecondaryId: "", treatNestedTasksAsSubtasks: false,
+		},
+	});
+	await tick();
+	const lastInlineSource = vi.mocked(MarkdownRenderer.render).mock.calls.at(-1)?.[1];
+	expect(lastInlineSource).toBe("- [ ] Fix sensor #hass");
+	expect(host.querySelector(".task-tags")).toBeNull();
+
+	// Excluded display tags hide note tags inline too.
+	(component as unknown as { $set(props: object): void }).$set({ excludedTags: ["hass"] });
+	await tick();
+	expect(vi.mocked(MarkdownRenderer.render).mock.calls.at(-1)?.[1]).toBe("- [ ] Fix sensor");
+
+	// Consolidated footer (consolidateTags: true): #hass shows in .task-tags like any tag,
+	// and saving an edit keeps -#doing without writing #hass.
+	component.$destroy();
+	host.replaceChildren();
+	const consolidatedTask = await parse(true);
+	component = new TaskComponent({
+		target: host, props: {
+			task: consolidatedTask, app: {} as never, taskActions: actions, columnTagTableStore: writable({}),
+			showFilepath: false, consolidateTags: true, excludedTags: [],
+			displayColumn: "uncategorised", displaySecondaryId: "", treatNestedTasksAsSubtasks: false,
+		},
+	});
+	await tick();
+	expect(host.querySelector(".task-tags")?.textContent?.replace(/\s+/g, "")).toBe("#hass");
+	host.querySelector(".content-preview")!.dispatchEvent(new KeyboardEvent("keypress", { key: "Enter", bubbles: true }));
+	await tick();
+	const textarea = host.querySelector("textarea")!;
+	expect(textarea.value).toBe("Fix sensor -#doing");
+	enter(textarea, "Fix kitchen sensor -#doing");
+	let saved!: Promise<void>;
+	const actual = actions.updateContent;
+	vi.spyOn(actions, "updateContent").mockImplementation((...args) => saved = actual(...args));
+	textarea.blur(); await saved; await tick();
+	expect(contents).toBe("---\ntags: [hass, doing]\n---\n- [ ] Fix kitchen sensor -#doing");
+});

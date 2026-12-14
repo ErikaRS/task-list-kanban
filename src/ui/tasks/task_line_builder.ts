@@ -5,12 +5,23 @@ import {
 	type ColumnTag,
 	type DefaultColumns,
 } from "../columns/columns";
+import { getTagsFromContent } from "../../parsing/tags/tags";
+import {
+	computeEffectiveTags,
+	EMPTY_NOTE_TAGS,
+	findMatchingNoteTag,
+} from "../../parsing/tags/note_tags";
+import { getSchemaImpl } from "../../parsing/properties";
 import {
 	getColumnText,
 	getColumnPriority,
 	getColumnPrioritySchema,
 	getColumnStatus,
+	isPlacementTag,
 } from "../columns/definitions";
+import { replacePlacementTags } from "./column_change";
+import { parseSourceTaskLine } from "./source_block";
+import { placeTaskLine, readTaskLine } from "./task_reading";
 import {
 	getPropertyWriteAdapter,
 	type EditablePropertyValues,
@@ -38,6 +49,8 @@ export interface NewTaskLineOptions {
 	propertyValues?: Partial<EditablePropertyValues>;
 	groupProperty?: GroupProperty | null;
 	additionalText?: string[];
+	/** Note-level frontmatter tags of the destination note when inheritNoteTags is on (SPEC 0067). */
+	noteTags?: ReadonlySet<string>;
 }
 
 export function buildNewTaskLine({
@@ -50,6 +63,7 @@ export function buildNewTaskLine({
 	propertyValues = {},
 	groupProperty = null,
 	additionalText = [],
+	noteTags = EMPTY_NOTE_TAGS,
 }: NewTaskLineOptions): string {
 	validateMarkdownBody(content);
 	const [header, ...continuation] = sourceLines(content);
@@ -62,12 +76,24 @@ export function buildNewTaskLine({
 	const priorityAdapter = getPropertyWriteAdapter(
 		getColumnPrioritySchema(columnDefinition) ?? propertySchemaOption,
 	);
-	let taskLine = createTaskLine(
-		trailing ? header!.slice(0, -trailing.length) : header!,
+	const rawPlacementTags =
 		column === "uncategorised" || column === "done"
 			? []
-			: getPlacementTagsForColumn(column),
-		additionalTags,
+			: getPlacementTagsForColumn(column);
+	const placementTags = noteTags.size === 0
+		? rawPlacementTags
+		: columnDefinition?.matchMode === "name"
+		? Array.from(noteTags).some((noteTag) => isPlacementTag(columnDefinition, noteTag))
+			? []
+			: rawPlacementTags
+		: rawPlacementTags.filter((tag) => !noteTags.has(tag));
+	const filteredAdditionalTags = noteTags.size === 0
+		? additionalTags
+		: additionalTags.filter((tag) => !findMatchingNoteTag(noteTags, tag.trim().replace(/^#/, "")));
+	let taskLine = createTaskLine(
+		trailing ? header!.slice(0, -trailing.length) : header!,
+		placementTags,
+		filteredAdditionalTags,
 		column === "done" ? "x" : getColumnStatus(columnDefinition) ?? " ",
 	);
 
@@ -105,5 +131,47 @@ export function buildNewTaskLine({
 	if (columnText) {
 		taskLine = addTextLiteral(taskLine, columnText);
 	}
+	if (noteTags.size > 0 && column !== "done") {
+		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags);
+	}
 	return indentMarkdownBody([taskLine + trailing, ...continuation].join("\n"), "  ");
+}
+
+function cancelHijackingNoteTags(
+	taskLine: string,
+	targetColumn: NewTaskColumn,
+	columnDefinitions: ColumnDefinition[],
+	propertySchemaOption: PropertySchemaOption,
+	noteTags: ReadonlySet<string>,
+): string {
+	const schema = getSchemaImpl(propertySchemaOption);
+	const expectedColumn = targetColumn === "uncategorised" ? undefined : targetColumn;
+	let next = taskLine;
+	for (let step = 0; step < noteTags.size; step += 1) {
+		const parsed = parseSourceTaskLine(next);
+		if (!parsed) break;
+		const { effectiveTags } = computeEffectiveTags(parsed.content, getTagsFromContent(parsed.content), noteTags);
+		const reading = readTaskLine(next, parsed.status || " ", { doneStatusMarkers: "xX", propertySchema: schema });
+		const placement = placeTaskLine(
+			{ rawLine: next, status: parsed.status || " ", content: parsed.content, tags: effectiveTags },
+			reading,
+			columnDefinitions,
+			propertySchemaOption,
+		);
+		if (placement.column === expectedColumn) break;
+		if (placement.column === "done") {
+			const updated = replacePlacementTags(next, ["done"], [], noteTags);
+			if (updated === next) break;
+			next = updated;
+			continue;
+		}
+		const hijackingColumn = placement.matched;
+		if (!hijackingColumn) break;
+		const hijackingNoteTags = Array.from(noteTags).filter((noteTag) => isPlacementTag(hijackingColumn, noteTag));
+		if (hijackingNoteTags.length === 0) break;
+		const updated = replacePlacementTags(next, hijackingNoteTags, [], noteTags);
+		if (updated === next) break;
+		next = updated;
+	}
+	return next;
 }

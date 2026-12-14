@@ -527,3 +527,45 @@ describe("Columns with spaces and special characters", () => {
 		expect(task.serialise()).toBe("- [ ] Something #done");
 	});
 });
+
+describe("Note tags on Task (SPEC 0067)", () => {
+	const boardColumns = createNameModeColumns(["Backlog", "Doing"]);
+	const boardPlacementTags = createColumnData(boardColumns).columnPlacementTagTable;
+
+	it("merges line and note tags case-insensitively and never writes note tags in serialise", () => {
+		for (const consolidateTags of [false, true]) {
+			const task = parseTask("- [ ] Fix sensor #Home", {
+				columns: boardColumns,
+				placementTags: boardPlacementTags,
+				consolidateTags,
+				noteTags: new Set(["home", "hass"]),
+			});
+			expect(task.lineTags).toEqual(new Set(["Home"]));
+			expect(task.noteTags).toEqual(new Set(["home", "hass"]));
+			expect(task.tags).toEqual(new Set(["Home", "hass"]));
+			expect(task.serialise()).toBe("- [ ] Fix sensor #Home");
+		}
+	});
+
+	it("places via note tag, cancels with -#tag, keeps inactive markers as text, and round-trips block links", () => {
+		const placed = parseTask("- [ ] Fix sensor", {
+			columns: boardColumns,
+			placementTags: boardPlacementTags,
+			noteTags: new Set(["doing", "hass"]),
+		});
+		expect(placed.column).toBe("doing");
+		expect(placed.tags).toEqual(new Set(["hass"]));
+		expect(placed.effectiveTags).toEqual(new Set(["doing", "hass"]));
+		expect(placed.serialise()).toBe("- [ ] Fix sensor");
+
+		const cancelled = parseTask("- [ ] Fix sensor -#doing -#other ^blk1", {
+			columns: boardColumns,
+			placementTags: boardPlacementTags,
+			noteTags: new Set(["doing", "hass"]),
+		});
+		expect(cancelled.column).toBeUndefined();
+		expect(cancelled.cancelledNoteTags).toEqual(new Set(["doing"]));
+		expect(cancelled.content).toBe("Fix sensor -#other");
+		expect(cancelled.serialise()).toBe("- [ ] Fix sensor -#other -#doing ^blk1");
+	});
+});

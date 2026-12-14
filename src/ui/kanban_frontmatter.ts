@@ -1,4 +1,5 @@
-import { parse, stringify } from "yaml";
+import { stringify } from "yaml";
+import { FRONTMATTER_DELIMITER, parseFrontmatter } from "../parsing/frontmatter";
 import {
 	parseSettingsOverrides,
 	resolveSettings,
@@ -15,7 +16,6 @@ import {
 } from "./tasks/path_scope";
 
 const KANBAN_PLUGIN_KEY = "kanban_plugin";
-const FRONTMATTER_DELIMITER = "---";
 
 export function parseKanbanSettingsFromViewData(data: string): SettingValues {
 	return resolveSettings(parseKanbanSettingsOverridesFromViewData(data));
@@ -75,46 +75,6 @@ export function parseKanbanPathScopeFromViewData(data: string): PathScopeV2 | un
 	return pathScopeMatchesLegacy(pathScope, legacy.scope, legacy.scopeFolders)
 		? pathScope
 		: undefined;
-}
-
-interface ParsedFrontmatter {
-	data: Record<string, unknown>;
-	content: string;
-}
-
-function parseFrontmatter(data: string): ParsedFrontmatter {
-	if (!data.startsWith(FRONTMATTER_DELIMITER)) {
-		return { data: {}, content: data };
-	}
-
-	if (data.charAt(FRONTMATTER_DELIMITER.length) === "-") {
-		return { data: {}, content: data };
-	}
-
-	const startOfFrontmatter = data.indexOf("\n") + 1;
-	if (startOfFrontmatter === 0) {
-		return { data: {}, content: "" };
-	}
-
-	const endDelimiterStart = data.indexOf(`\n${FRONTMATTER_DELIMITER}`, startOfFrontmatter);
-	const frontmatterEnd = endDelimiterStart === -1 ? data.length : endDelimiterStart;
-	const rawFrontmatter = data.slice(startOfFrontmatter, frontmatterEnd);
-	const parsed: unknown = rawFrontmatter.trim() === "" ? {} : parse(rawFrontmatter);
-	const frontmatter = isRecord(parsed) ? parsed : {};
-
-	if (endDelimiterStart === -1) {
-		return { data: frontmatter, content: "" };
-	}
-
-	let content = data.slice(endDelimiterStart + FRONTMATTER_DELIMITER.length + 1);
-	if (content.startsWith("\r")) {
-		content = content.slice(1);
-	}
-	if (content.startsWith("\n")) {
-		content = content.slice(1);
-	}
-
-	return { data: frontmatter, content };
 }
 
 function stringifyFrontmatter(

@@ -17,6 +17,7 @@ import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { cancelTouchDrag, LONG_PRESS_MS } from "../../dnd/touch_drag";
+import { isDraggingStore } from "../../dnd/store";
 import { parseTaskColors } from "../task_colors";
 
 vi.mock("obsidian", () => {
@@ -224,4 +225,54 @@ it.each([false, true])("expands an automatically folded inner section (group dom
 	await tick();
 	expect(onToggleCellCollapse).toHaveBeenCalledWith(doing, home);
 	expect(host.querySelectorAll('[aria-label="Add new task to Doing"]')).toHaveLength(2);
+});
+
+it("drops onto a collapsed inner cell header in another column and targets that column", async () => {
+	const todo = "todo" as ColumnTag;
+	const columns = createNameModeColumns(["Doing", "Todo"]);
+	const doingTask = parseFixtureTask("- [ ] Write [[Project A]] #doing", { columns });
+	// A task in Todo / Project B keeps the Todo column open while Project A and Unassigned auto-collapse inside Todo.
+	const todoTask = parseFixtureTask("- [ ] Plan [[Project B]] #todo", { columns });
+	const settings = {
+		...defaultSettings,
+		columns,
+		collapseEmptySections: true,
+		groupSource: { kind: "text" as const, literals: ["[[Project A]]", "[[Project B]]"] },
+	};
+	const rendered = presentBoard({ tasks: [doingTask, todoTask], settings, filter: resolveBoardFilter("", []), today: new Date(2026, 11, 5) }).matrix;
+	const moveTasksToColumn = vi.fn(async () => {});
+	const updateSwimlaneText = vi.fn(async () => {});
+	const host = mount(false, {
+		matrix: rendered,
+		columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }),
+		taskActions: { getTargetDestination: () => null, moveTasksToColumn, updateSwimlaneText } as unknown as TaskActions,
+	});
+	await tick();
+
+	const projectABucket = rendered.secondaryAxis.find((b) => b.meta?.value === "[[Project A]]")!;
+	try {
+		isDraggingStore.set({
+			draggedTaskIds: [doingTask.id],
+			fromColumn: doing,
+			fromSecondaryId: projectABucket.id,
+			taskSecondaryIds: { [doingTask.id]: projectABucket.id },
+		});
+		await tick();
+
+		// Same-lane collapsed header in Todo moves the task to Todo.
+		const todoProjectAHeader = host.querySelector(`[aria-label="Expand ${projectABucket.label} in Todo"]`)!.closest("h3")!;
+		expect(todoProjectAHeader.classList.contains("drop-target")).toBe(true);
+		todoProjectAHeader.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
+		await tick();
+		expect(moveTasksToColumn).toHaveBeenCalledWith([doingTask.id], todo);
+
+		// Unassigned collapsed header in Todo clears the lane and moves to Todo in one call.
+		const todoUnassignedHeader = host.querySelector('[aria-label="Expand Unassigned in Todo"]')!.closest("h3")!;
+		expect(todoUnassignedHeader.classList.contains("drop-target")).toBe(true);
+		todoUnassignedHeader.dispatchEvent(new Event("drop", { bubbles: true, cancelable: true }));
+		await tick();
+		expect(updateSwimlaneText).toHaveBeenCalledWith([doingTask.id], null, ["[[Project A]]", "[[Project B]]"], todo);
+	} finally {
+		isDraggingStore.set(null);
+	}
 });

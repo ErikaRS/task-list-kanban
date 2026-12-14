@@ -254,6 +254,7 @@ const settingsObject = z.object({
 	scope: z.enum(ScopeOption).catch(ScopeOption.Folder),
 	showFilepath: z.boolean().optional(),
 	consolidateTags: z.boolean().optional(),
+	inheritNoteTags: z.boolean().optional(),
 	uncategorizedVisibility: z
 		.enum(VisibilityOption)
 		.catch(VisibilityOption.Auto)
@@ -336,6 +337,7 @@ export interface SettingValues {
 	scope: ScopeOption;
 	showFilepath?: boolean;
 	consolidateTags?: boolean;
+	inheritNoteTags?: boolean;
 	uncategorizedVisibility?: VisibilityOption;
 	doneVisibility?: VisibilityOption;
 	doneStatusMarkers?: string;
@@ -398,6 +400,7 @@ export const defaultSettings: SettingValues = {
 	scope: ScopeOption.Folder,
 	showFilepath: true,
 	consolidateTags: false,
+	inheritNoteTags: false,
 	uncategorizedVisibility: VisibilityOption.Auto,
 	doneVisibility: VisibilityOption.AlwaysShow,
 	doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,

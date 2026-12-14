@@ -201,6 +201,7 @@ export function createTasksStore(
 		},
 		getKnownStatusMarkers: knownStatusMarkers,
 		getKeepColumnTagOnCompletion: () => get(settingsStore).keepColumnTagOnCompletion ?? false,
+		getInheritNoteTags: () => get(settingsStore).inheritNoteTags ?? false,
 		getManualOrder: () => get(settingsStore).manualOrder ?? {},
 		setManualOrder: (next) => {
 			// Lightweight settings mutation: unlike the settings modal, this must not

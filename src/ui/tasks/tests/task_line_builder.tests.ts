@@ -105,4 +105,38 @@ describe("buildNewTaskLine", () => {
 			).toBe("- [ ] Fix bug");
 		}
 	});
+
+	it("omits tags supplied by the destination note and cancels hijacking note placement tags", () => {
+		const columns = [
+			{ id: "doing" as never, label: "Doing", matchMode: "name" as const, matchTags: [] },
+			{ id: "backlog" as never, label: "Backlog", matchMode: "name" as const, matchTags: [] },
+		];
+		expect(buildNewTaskLine({
+			content: "Fix sensor",
+			column: "doing" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: (col) => [col],
+			propertySchemaOption: PropertySchemaOption.None,
+			additionalTags: ["hass"],
+			noteTags: new Set(["doing", "hass"]),
+		})).toBe("- [ ] Fix sensor");
+
+		expect(buildNewTaskLine({
+			content: "Fix sensor",
+			column: "uncategorised",
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: () => [],
+			propertySchemaOption: PropertySchemaOption.None,
+			noteTags: new Set(["doing"]),
+		})).toBe("- [ ] Fix sensor -#doing");
+
+		expect(buildNewTaskLine({
+			content: "Fix sensor",
+			column: "backlog" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: (col) => [col],
+			propertySchemaOption: PropertySchemaOption.None,
+			noteTags: new Set(["doing"]),
+		})).toBe("- [ ] Fix sensor #backlog -#doing");
+	});
 });

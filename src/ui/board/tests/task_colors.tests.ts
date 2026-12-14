@@ -86,6 +86,12 @@ describe("task accents", () => {
 		const config = colors({ source, defaultColor: red, files: [{ kind: "folder", path: "Work", color: red }], tags: [{ tag: "urgent", color: red }], status: { tasks: [{ marker: "x", color: red }] }, priority: { tasks: [{ value: 4, color: red }] } });
 		expect(resolveTaskAccent({ ...task("- [x] Task #urgent ⏫"), column: "archived" }, config, Schema.TasksPlugin, red)).toBeUndefined();
 	});
+
+	it("matches tag colors against effective note tags and respects -#tag cancellation", () => {
+		const config = colors({ source: "tag", defaultColor: fallback, tags: [{ tag: "hass", color: green }] });
+		expect(resolveTaskAccent({ path: "a.md", originalLine: "- [ ] Sensor", effectiveTags: new Set(["hass"]) }, config, Schema.None)).toBe(green);
+		expect(resolveTaskAccent({ path: "a.md", originalLine: "- [ ] Sensor -#hass", effectiveTags: new Set() }, config, Schema.None)).toBe(fallback);
+	});
 });
 
 describe("color settings normalization and validation", () => {

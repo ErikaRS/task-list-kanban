@@ -364,7 +364,10 @@
 		isEditing = true;
 	}
 
-	function renderTaskMarkdown() {
+	function renderTaskMarkdown(
+		consolidate = consolidateTags,
+		hiddenTags: readonly string[] = excludedTags,
+	) {
 		let body = task.content;
 
 		if (task.properties) {
@@ -377,13 +380,22 @@
 			}
 		}
 
+		if (!consolidate && task.noteTags.size > 0) {
+			const lineTagKeys = new Set(Array.from(task.lineTags, (tag) => tag.toLowerCase()));
+			const inlineNoteTags = Array.from(task.tags).filter((tag) => !lineTagKeys.has(tag.toLowerCase()));
+			if (inlineNoteTags.length > 0) {
+				const formatted = inlineNoteTags.map((tag) => `#${tag}`).join(" ");
+				body = body ? `${body} ${formatted}` : formatted;
+			}
+		}
+
 		const trailingSpaces = task.originalLine.match(/ {2,}$/)?.[0];
 		if (trailingSpaces) body = body.replace(/[ \t]*$/, trailingSpaces);
 		return renderTaskMarkdownSource({
 			content: body + (task.previewContinuation ? "\n" + task.previewContinuation : ""),
 			displayStatus: task.displayStatus,
 			blockLink: task.blockLink,
-			excludedTags,
+			excludedTags: hiddenTags,
 			referenceDefinitions: task.source?.referenceDefinitions,
 		});
 	}
@@ -532,9 +544,9 @@
 	$: if (isEditing) {
 		lastRenderedMarkdownKey = "";
 	}
-	$: if (task && task.content && task.displayStatus && propertyDisplay && !isEditing && previewContainerEl) {
+	$: if (task && (task.content || (!consolidateTags && task.tags.size > 0)) && task.displayStatus && propertyDisplay && !isEditing && previewContainerEl) {
 		const markdownKey = JSON.stringify({
-			source: renderTaskMarkdown(),
+			source: renderTaskMarkdown(consolidateTags, excludedTags),
 			path: task.path,
 			cardActionMode,
 		});

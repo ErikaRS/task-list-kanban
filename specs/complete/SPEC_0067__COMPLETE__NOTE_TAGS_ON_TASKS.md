@@ -1,4 +1,5 @@
-Status: DRAFT
+Status: COMPLETE
+Implemented: 2026-12-13
 
 # SPEC 0067: Apply Note Tags to Tasks
 
@@ -110,17 +111,18 @@ uses the same syntax as filter negation in the filter bar.
   `-#doing`, and their right boundary keeps `-#doing` from matching
   `-#doing/sub`.
 - Users can type markers by hand.
-- On cards, active markers are hidden from the task text and the text editor,
-  as placement tags are, and are written back when the board rewrites the
-  line.
+- On cards, active markers are hidden from the card preview, as placement tags
+  are, while staying visible in the plain-Markdown editor (consistent with
+  placement tags after SPEC 0056) so users can also add or delete `-#tag`
+  directly.
 
 **Tag parsing change.** `tagsRegex` in `src/parsing/tags/tags.ts` matches `#`
 with nothing required on its left, so today `-#doing` is read as the tag
 `doing`. That would undo the marker. Add a `(?<!-)` lookbehind so a `#` right
 after `-` doesn't start a tag. The change applies whether or not the setting is
-on, because it matches how Obsidian itself reads tags (to be confirmed in
-Phase 2 before anything else). The compatibility cost is small: a task that
-today relies on `-#doing` counting as `#doing` would stop matching.
+on, matching Obsidian's own tag parsing (confirmed by the owner on #24). The
+compatibility cost is small: a task that today relies on `-#doing` counting as
+`#doing` stops matching.
 
 ### The write rule
 
@@ -137,14 +139,20 @@ The rule applies wherever the board removes or adds a tag today. That covers
 more than tag columns, because the board removes a placement tag whenever a
 card leaves a tag-placed column:
 
-- Column moves. Leaving a column removes the tags that placed the card there.
-  Entering a tag column adds its placement tag. The target can be a tag,
-  text, status, or priority column, or Uncategorized.
-- Swimlane moves (`replaceTag` for a `set-tag` drop plan).
-- Archiving and unarchiving with the `#archived` tag.
-- `#done` placement tags, and any other tag write a card action makes.
-- New tasks (SPEC 0049 lane inheritance, and column placement for a new task):
-  a tag the destination note supplies isn't written.
+- Column moves (`changeColumnTransform` / `replacePlacementTags`), including
+  subtask drops and column rename migrations (`column_rename_migration.ts`).
+  Leaving a column removes the tags that placed the card there. Entering a tag
+  column adds its placement tag. The target can be a tag, text, status, or
+  priority column, Done, or Uncategorized.
+- Swimlane moves (`updateSwimlaneTag` -> `replacePlacementTags`).
+- Archiving and unarchiving with the `#archived` tag (`archiveTransform`,
+  `ArchivePageReader.restore`).
+- `#done` placement tags, Quick Action tag writes (`applyQuickActionTransform`),
+  and any other tag write a card action makes.
+- New tasks (`buildNewTaskLine`, SPEC 0049 lane inheritance, and column
+  placement for a new task): a tag the destination note supplies isn't written,
+  and a note tag that would place the task in the wrong column is cancelled
+  with `-#tag`.
 
 Today's rules for which tags get removed or added don't change. In particular,
 the board still removes only the tags that placed the card in its column. A
@@ -178,9 +186,9 @@ The same rule in a swimlane board grouped by tag, in a note with
 ### Setting
 
 - Key: `inheritNoteTags?: boolean`, default `false`.
-- Placement: board settings modal, **Display** section, next to **Excluded
-  task tags** and **Consolidate tags**. The section description becomes "Card
-  metadata, filepath, and tag behavior."
+- Placement: board settings modal, **Task properties** section, right below
+  **Treat nested tasks as subtasks**. The section description becomes "Property
+  parsing, card property display, note tags, and nested task behavior."
 - Name: **Apply note tags to tasks**.
 - Description: "Treat tags in a note's tags property as if they were on every
   task in that note. Add -#tag to a task to cancel one note tag. Moving a card
@@ -217,23 +225,27 @@ The same rule in a swimlane board grouped by tag, in a note with
 | `lineTags` | Tags written on the task line (today's `_tags` source) |
 | `noteTags` | The note's tags, from the parse context |
 | `cancelledNoteTags` | Note tags with an active `-#tag` marker on the line |
+| `effectiveTags` | Effective tags (line + uncancelled note tags) before placement stripping |
 | `tags` | Effective tags, minus placing tags, as today |
 
-`serialise` and `replaceTag` write line tags and markers only, through the
-write rule, so a note tag never lands in a task line, even with
-**Consolidate tags** on.
+`serialise`, `replaceTag`, and all surgical write paths write line tags and
+markers only, through the write rule, so a note tag never lands in a task line,
+even with **Consolidate tags** on.
 
 ### Card display
 
-- Note tags that don't place the card appear in the tag footer after its line
-  tags, with a muted style and the tooltip "From note tags". A note tag that
-  placed the card isn't shown, matching how line placement tags are hidden.
-- When **Consolidate tags** is off, the footer still shows, holding only note
-  tags, because line tags are already shown inline.
-- **Excluded tags** (the display setting) hides note tags the same way as
-  line tags.
-- Note tags can't be edited from the card. To drop one, drag the card or add
-  `-#tag` to the task.
+Note tags display identically to ordinary task tags — no special styling,
+tooltip, or separate footer rules (owner decision on #24):
+
+- Non-placing note tags appear inline at the end of the card preview when
+  **Consolidate tags** is off, and in the `.task-tags` footer when
+  **Consolidate tags** is on.
+- A note tag that placed the card isn't shown, matching how line placement tags
+  are hidden.
+- **Excluded tags** (the display setting) hides note tags the same way as line
+  tags in both inline and consolidated modes.
+- Note tags are never injected into the raw Markdown editor or saved onto the
+  task line. To opt a task out, drag the card or add `-#tag` in the editor.
 
 ### Updates
 
@@ -245,143 +257,160 @@ write rule, so a note tag never lands in a task line, even with
 **Embedded board impact:** a new task-parser input passed by both the tasks
 store and `board_snapshot.ts` through `getMarkerSettings` and
 `PARSE_SETTING_KEYS`. The write rule only runs through `taskActions`, which
-embeds don't have. The muted footer tags render through `task.svelte`, so
-embeds show them read-only. No new controls.
+embeds don't have. Note tags render through `task.svelte`, so embeds show them
+read-only identically to line tags. No new controls.
 
 ## Implementation Plan
 
-### Phase 1: Note tags for filters, exclusion, and colors
+### Phase 1: Note tags for filters, exclusion, and colors ✅ COMPLETE
 
 **Goal:** Turning on the setting makes tasks in a `tags: [hass]` note match a
-`#hass` filter.
+`tag:hass` filter.
 
-1. Add `getNoteTagsFromContents(contents)` in `src/parsing/tags/`. It reuses
-   the frontmatter extraction rules from `kanban_frontmatter.ts` (move the
-   shared extraction into a small helper rather than duplicating it).
-2. Add the `inheritNoteTags` setting to the schema, defaults, global defaults
+1. ✅ Add `getNoteTagsFromContents(contents)` in `src/parsing/tags/note_tags.ts`,
+   sharing frontmatter extraction via `src/parsing/frontmatter.ts` with
+   `kanban_frontmatter.ts`.
+2. ✅ Add the `inheritNoteTags` setting to the schema, defaults, global defaults
    keys, `PARSE_SETTING_KEYS`, `getMarkerSettings`, `archiveResetKey`, and the
-   Display section UI.
-3. Pass `noteTags` through the parse context. Add `lineTags` and `noteTags` to
-   `Task`, with `tags` returning both. Keep `serialise` and `replaceTag` on
-   line tags.
-4. Apply note tags in `buildSourceTree`'s excluded-task-tags check.
-5. Until Phase 2, column placement, `#done`, and `#archived` ignore note tags.
-   Until Phase 3, tag lanes read line tags only, so lanes are unchanged.
-6. Unit tests:
+   Task properties section UI (plus settings column-tag suggestions).
+3. ✅ Pass `noteTags` through the parse context. Add `lineTags`, `noteTags`,
+   `cancelledNoteTags`, and `effectiveTags` to `Task`, with `tags` returning
+   non-placing effective tags and `task_colors.ts` reading `effectiveTags`.
+   Keep `serialise` and surgical writes from ever writing note tags to lines.
+4. ✅ Apply note tags in `taskVisibility` (used by `buildSourceTree` for
+   `excludedTaskTags` and archive detection).
+5. ✅ Unit tests (verified with Vitest):
    - Parser: list form, string form with commas and spaces, `#` prefixes, the
-     `tag` key, nested tags, invalid entries, no frontmatter, malformed YAML.
-   - `Task`: `tags` is line + note tags with case-insensitive dedupe.
+     `tag` key, nested tags, invalid entries, no frontmatter, unclosed/malformed YAML.
+   - `Task`: `tags` is line + note tags with case-insensitive dedupe;
      `serialise` writes no note tag with Consolidate tags on or off.
-   - `buildSourceTree`: a note tag on the excluded list hides the note's
-     tasks.
-   - One wiring test that a `#tag` filter matches a task through its note tag.
-   - Setting off: no note tags. Covered by the parser-input test, not by
-     repeating the matrix.
-7. Test vault: add `note-tags/` with a note tagged `hass` (untagged tasks), a
-   note with `tags: doing` (string form), and a board scoped to the folder
-   with Backlog and Doing tag columns and a Review status column.
-8. Manual checks:
-   - [ ] Setting off: `#hass` filter shows no tasks from the tagged note.
-   - [ ] Setting on: `#hass` filter shows them. `-#hass` hides them.
-   - [ ] `#hass` appears in filter tag suggestions.
-   - [ ] Editing the note's `tags` property updates the board without
+   - `updateMapsFromFile`: note tag on excluded list hides tasks; filter matches
+     through note tag; setting off ignores note tags.
+   - `task_colors.ts`: tag colors match note tags and respect `-#tag`.
+   - `embedded_board_controller.tests.ts`: embedded board snapshot applies `inheritNoteTags`.
+6. ✅ Test vault: added `test-vault/obsidian-plugin-dev/note-tags/` (`Hass.md`,
+   `Doing.md`, `Kanban-Note-Tags.md`, `Embedded-Note-Tags.md`).
+7. Manual checks (confirmed by owner on 2026-12-13):
+   - [x] Setting off: `tag:hass` filter shows no tasks from the tagged note.
+   - [x] Setting on: `tag:hass` filter shows them. `-tag:hass` hides them.
+   - [x] `hass` appears in filter tag suggestions.
+   - [x] Editing the note's `tags` property updates the board without
      reopening it.
-   - [ ] With Consolidate tags on, editing a card doesn't write `#hass` into
+   - [x] With Consolidate tags on, editing a card doesn't write `#hass` into
      the task line.
-   - [ ] An embedded board of this board with a `#hass` filter shows the same
+   - [x] An embedded board of this board with a `tag:hass` filter shows the same
      tasks.
 
 **Deliverable:** Tag filters, excluded task tags, tag colors, and dashboard
-counts see note tags. Columns, lanes, and cards are unchanged.
+counts see note tags.
 
-### Phase 2: Note tags in columns, with the write rule
+**Implemented by:** [62e4288](https://github.com/ErikaRS/task-list-kanban/commit/62e4288)
+
+### Phase 2: Note tags in columns, with the write rule ✅ COMPLETE
 
 **Goal:** A `tags: [doing]` note puts its tasks in Doing, and each card can
 still be dragged to any column.
 
-1. Manual check first: in the test vault, confirm Obsidian doesn't read
-   `-#doing` as a tag (tag pane, search `tag:#doing`, Reading view). If it
-   does, stop and pick another marker syntax before continuing.
-2. Add the `(?<!-)` lookbehind to `tagsRegex`.
-3. Parse active `-#tag` markers with the text-literal matcher, using only the
-   note's tags. Add `cancelledNoteTags` to `Task`. Hide active markers from
-   card content and write them back in `serialise`.
-4. Run `Task`'s tag loop over effective tags, so note tags drive column
-   placement, `#done`, and `#archived`. Use effective tags in archive
-   detection.
-5. Apply the write rule in `serialise` for placement tags (removing the old
-   column's, adding the new column's), in archiving and unarchiving, and in
-   new-task column placement.
-6. Unit tests:
-   - `tagsRegex`: `-#doing` isn't a tag. `#doing` and `x #doing` still are.
+1. ✅ Marker syntax `-#tag` confirmed by owner on #24 (Obsidian does not parse
+   `-#tag` as a tag).
+2. ✅ Add the `(?<!-)` lookbehind to `tagsRegex`.
+3. ✅ Parse active `-#tag` markers case-insensitively with text-literal
+   boundaries in `src/parsing/tags/note_tags.ts`. Add `cancelledNoteTags` to
+   `Task`. Hide active markers from card preview (`task.content`) and round-trip
+   them in `serialise`.
+4. ✅ Run `task_reading.ts` (`effectiveTaskLineFacts`, `taskVisibility`,
+   `isArchivedTaskString`), `tasks.ts` (`cardBoardFromSourceTree`), `Task`, and
+   `ArchivePageReader` over effective tags so note tags drive column placement,
+   `#done`, and `#archived`.
+5. ✅ Apply the write rule in `column_change.ts` (`replacePlacementTags`,
+   `changeColumnTransform`, `archiveTransform`), `ArchivePageReader.restore`,
+   `task_line_builder.ts`, `quick_action.ts`, and `column_rename_migration.ts`.
+6. ✅ Unit tests (verified with Vitest):
+   - `tagsRegex`: `-#doing` isn't a tag; `#doing` and `x #doing` still are.
    - Write rule: each cell of the write-rule table, including a tag that is
      both on the line and in the note.
    - Column moves: each row of the column example, including the status
-     column and Uncategorized.
+     column, Uncategorized, and name-matched camelCase note tags.
    - Note tags `done` and `archived` place tasks in Done and the archive, and
-     moving out writes `-#done` or `-#archived`.
+     moving out / restoring writes `-#done` or `-#archived`.
    - A marker cancels a note tag for placement, filters, and excluded task
      tags. A marker for a tag the note doesn't have stays plain text.
    - `serialise` round-trips a line with a marker and a block link unchanged.
-7. Manual checks:
-   - [ ] Setting on: tasks in the `tags: doing` note appear in Doing.
-   - [ ] Drag one to Backlog: the line gets `-#doing #backlog`.
-   - [ ] Drag it back to Doing: both are removed and nothing is added.
-   - [ ] Drag it to Review: the status changes and the line gets `-#doing`.
-   - [ ] Drag it to Uncategorized, then back to Doing: `-#doing` is written,
+   - Column rename migration writes `-#old #new` for note-tag-placed tasks.
+7. Manual checks (confirmed by owner on 2026-12-13):
+   - [x] Setting on: tasks in the `tags: doing` note appear in Doing.
+   - [x] Drag one to Backlog: the line gets `-#doing #backlog`.
+   - [x] Drag it back to Doing: both are removed and nothing is added.
+   - [x] Drag it to Review: the status changes and the line gets `-#doing`.
+   - [x] Drag it to Uncategorized, then back to Doing: `-#doing` is written,
      then removed.
-   - [ ] The card never shows `-#doing` in its text, and the text editor
+   - [x] The card preview never shows `-#doing`, and the raw Markdown editor
      keeps it on save.
-   - [ ] Remove `doing` from the note: a task with `-#doing` shows the marker
+   - [x] Remove `doing` from the note: a task with `-#doing` shows the marker
      as plain text.
-   - [ ] Setting off: tasks stay Uncategorized and `-#doing` is plain text.
+   - [x] Setting off: tasks stay Uncategorized and `-#doing` is plain text.
 
 **Deliverable:** Note tags place tasks in columns exactly like line tags, and
 every drag lands where it was dropped without touching the note's properties.
 
-### Phase 3: Note tags in tag swimlanes
+**Implemented by:** [62e4288](https://github.com/ErikaRS/task-list-kanban/commit/62e4288), [457b275](https://github.com/ErikaRS/task-list-kanban/commit/457b275)
+
+### Phase 3: Note tags in tag swimlanes ✅ COMPLETE
 
 **Goal:** Group by tag puts tasks into lanes by their note tags, and dragging
 between lanes writes markers instead of editing the note.
 
-1. Lane bucket discovery and `resolveTaskGroupTag` use effective tags.
-2. Apply the write rule in `replaceTag` and in new-task lane inheritance.
-3. Unit tests: each row of the swimlane example. A task with a line tag in a
-   note-tag lane, with an include list ranking the note tag first, dragged to
-   the line tag's lane (the note tag gets a marker and the card moves).
-4. Manual checks:
-   - [ ] Group by tag shows a `hass` lane holding the untagged tasks.
-   - [ ] Drag one to `home`: the line gets `-#hass #home`.
-   - [ ] Drag it back: both are removed.
-   - [ ] Drag it to Unassigned: the line gets `-#hass`.
-   - [ ] Add a task in the `hass` lane of a board whose default destination
+1. ✅ Lane bucket discovery and `resolveTaskGroupTag` use `task.tags`
+   (effective non-placing tags).
+2. ✅ Apply the write rule in `actions.ts` (`updateSwimlaneTag` ->
+   `replacePlacementTags`) and in new-task lane inheritance (`createTask` ->
+   `buildNewTaskLine`).
+3. ✅ Unit tests (verified with Vitest): each row of the swimlane example, the
+   include-list note-tag-over-line-tag drag case, and new-task creation in a
+   tagged note.
+4. Manual checks (confirmed by owner on 2026-12-13):
+   - [x] Group by tag shows a `hass` lane holding the untagged tasks.
+   - [x] Drag one to `home`: the line gets `-#hass #home`.
+   - [x] Drag it back: both are removed.
+   - [x] Drag it to Unassigned: the line gets `-#hass`.
+   - [x] Add a task in the `hass` lane of a board whose default destination
      is the `hass` note: no `#hass` is written.
 
 **Deliverable:** Tag lanes treat note tags like line tags, and every drag
 lands where it was dropped.
 
-### Phase 4: Show note tags on cards
+**Implemented by:** [62e4288](https://github.com/ErikaRS/task-list-kanban/commit/62e4288), [457b275](https://github.com/ErikaRS/task-list-kanban/commit/457b275)
 
-**Goal:** Users can see why a task matched a tag filter, column, or lane.
+### Phase 4: Show note tags on cards ✅ COMPLETE
 
-1. Render non-placing note tags in the tag footer with a muted class and the
-   "From note tags" tooltip. Show the footer for note tags even when
-   Consolidate tags is off. Apply **Excluded tags**.
-2. Manual checks:
-   - [ ] A card in a `hass` note shows a muted `#hass` in the footer, desktop
-     and mobile list.
-   - [ ] A card placed in Doing by its note doesn't show `#doing`.
-   - [ ] Adding `hass` to Excluded tags hides it.
-   - [ ] The embedded board shows the same footer, read-only.
+**Goal:** Users can see note tags on cards the exact same way line tags display
+today.
 
-**Deliverable:** Note tags are visible on cards and clearly different from
-line tags.
+1. ✅ Render non-placing note tags inline when **Consolidate tags** is off and
+   in `.task-tags` when **Consolidate tags** is on, with ordinary tag styling
+   and **Excluded tags** filtering (`task.svelte`).
+2. ✅ Component test (verified with Vitest): inline preview, excluded tags,
+   consolidated footer, and raw editor save without leaking note tags.
+3. Manual checks (confirmed by owner on 2026-12-13):
+   - [x] A card in a `hass` note shows `#hass` inline (Consolidate tags off)
+     or in the tag footer (Consolidate tags on), desktop and mobile list.
+   - [x] A card placed in Doing by its note doesn't show `#doing`.
+   - [x] Adding `hass` to Excluded tags hides it.
+   - [x] The embedded board shows the same card tags, read-only.
 
-## Open Questions
+**Deliverable:** Note tags display identically to ordinary task tags across
+boards and embeds.
 
-1. **Marker syntax.** `-#tag` depends on Obsidian not reading it as a tag
-   (checked at the start of Phase 2). If it does, what should the marker be?
-2. **Card display.** Show note tags muted in the footer (this spec), show
-   them like ordinary tags, or don't show them at all?
-3. **Setting name.** "Apply note tags to tasks" or another name, such as
-   "Tasks inherit note tags"?
+**Implemented by:** [62e4288](https://github.com/ErikaRS/task-list-kanban/commit/62e4288), [82f0b19](https://github.com/ErikaRS/task-list-kanban/commit/82f0b19)
+
+## Resolved Questions
+
+1. **Marker syntax.** Confirmed `-#tag` (owner comment on #24).
+2. **Card display.** Identical to ordinary line tags — no special muted style
+   or tooltip (owner feedback).
+3. **Setting name & location.** **Apply note tags to tasks** (`inheritNoteTags`),
+   placed under **Task properties**.
+4. **Leftover opt-out markers after direct frontmatter edits.** Removing a tag
+   directly from a note's `tags` property does not strip existing `-#tag`
+   markers from task lines (direct file edits do not run board write logic);
+   documented in `README.md`.
