@@ -160,13 +160,19 @@ export type TaskActions = {
 		destinationFile: TFile,
 		destinationColumn: ColumnTag | DefaultColumns,
 	) => Promise<void>;
-	updateSwimlaneText: (ids: string[], literal: string | null, literals: string[]) => Promise<void>;
+	updateSwimlaneText: (
+		ids: string[],
+		literal: string | null,
+		literals: string[],
+		targetColumn?: ColumnTag | DefaultColumns,
+	) => Promise<void>;
 	updateSwimlaneTag: (
 		ids: string[],
 		newTag: string | null,
 		prefix: string,
 		excludedTags: string[],
 		includeTags?: string[],
+		targetColumn?: ColumnTag | DefaultColumns,
 	) => Promise<void>;
 	/**
 	 * Rewrites only the grouped property on each task's source line when it is
@@ -177,6 +183,7 @@ export type TaskActions = {
 		ids: string[],
 		key: string,
 		value: string | number | Date | null,
+		targetColumn?: ColumnTag | DefaultColumns,
 	) => Promise<void>;
 	pickFileForNewTask: (
 		column: NewTaskColumn,
@@ -476,6 +483,12 @@ export function createTaskActions({
 		};
 	}
 
+	function applyColumnChangeToRow(task: Task, row: string, column: ColumnTag | DefaultColumns): string {
+		const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions());
+		if (drop === "refuse") return row;
+		return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column));
+	}
+
 	/**
 	 * Every column change, completion included, goes through this one
 	 * surgical transform. A moved subtask card (SPEC 0070) rejoins its parent
@@ -483,11 +496,7 @@ export function createTaskActions({
 	 * column it left, and is left alone on a column that can't place it.
 	 */
 	async function editTaskColumns(ids: string[], column: ColumnTag | DefaultColumns) {
-		await editTasks(ids, (task, row) => {
-			const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions());
-			if (drop === "refuse") return row;
-			return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column));
-		});
+		await editTasks(ids, (task, row) => applyColumnChangeToRow(task, row, column));
 	}
 
 	function changeTaskStatus(task: Task, row: string, status: string): string {
@@ -1013,33 +1022,39 @@ export function createTaskActions({
 			await writeFileRows(vault, entry.metadata.fileHandle, rows, prepareFileContentsForWrite);
 		},
 
-		async updateSwimlaneText(ids, literal, literals) {
-			await editTaskSourceRows(ids, (row) => {
+		async updateSwimlaneText(ids, literal, literals, targetColumn) {
+			await editTasks(ids, (task, row) => {
 				const content = row.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, "");
 				const old = literals.find((value) => findTextLiteralMatches(content, value).length > 0);
-				return old ? replaceTextLiteral(row, old, literal) : literal ? addTextLiteral(row, literal) : row;
+				let next = old ? replaceTextLiteral(row, old, literal) : literal ? addTextLiteral(row, literal) : row;
+				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
+				return next;
 			});
 		},
 
-		async updateSwimlaneTag(ids, newTag, prefix, excludedTags, includeTags) {
+		async updateSwimlaneTag(ids, newTag, prefix, excludedTags, includeTags, targetColumn) {
 			await editTasks(ids, (task, row) => {
 				const oldTag = getTaskTagGroupValue(
 					task,
 					{ kind: "tag-prefix", prefix, includeTags },
 					excludedTags,
 				);
-				return replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : [], task.noteTags);
+				let next = replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : [], task.noteTags);
+				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
+				return next;
 			});
 		},
 
-		async updateSwimlaneProperty(ids, key, value) {
+		async updateSwimlaneProperty(ids, key, value, targetColumn) {
 			const adapter = getPropertyWriteAdapter(getPropertySchemaOption());
-			if (!adapter) return;
+			const transform = adapter ? createSwimlanePropertyTransform(adapter, key, value) : null;
+			if (!transform && !targetColumn) return;
 
-			const transform = createSwimlanePropertyTransform(adapter, key, value);
-			if (!transform) return;
-
-			await editTaskSourceRows(ids, transform);
+			await editTasks(ids, (task, row) => {
+				let next = transform ? transform(row) : row;
+				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
+				return next;
+			});
 		},
 
 		async duplicateTask(id) {
