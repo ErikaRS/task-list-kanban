@@ -24,46 +24,54 @@ import {
 import { createSubtaskDeleteConfirmation } from "../subtask_delete_confirmation";
 
 describe("global settings parsing", () => {
-	it("confirms subtask deletion unless the saved preference is explicitly false", () => {
-		for (const value of [undefined, null, true, 0, "false"]) {
-			const store = createGlobalSettingsStore(parseGlobalSettings({ confirmBeforeDeletingSubtasks: value }));
-			expect(createSubtaskDeleteConfirmation(store, vi.fn()).isRequired()).toBe(true);
-			expect(serializeGlobalSettings(store.get())).not.toHaveProperty("confirmBeforeDeletingSubtasks");
-		}
-		const store = createGlobalSettingsStore(parseGlobalSettings({ confirmBeforeDeletingSubtasks: false }));
-		store.update(settings => ({ ...settings, boardRail: { dock: "top" } }));
+	it("remembers subtask delete dismissal only for the chosen board after reload", async () => {
+		const store = createGlobalSettingsStore();
+		const save = vi.fn().mockResolvedValue(undefined);
+		const forBoard = createSubtaskDeleteConfirmation(store, save);
+		expect(forBoard(null)).toBeUndefined();
+		expect(forBoard("Work.md")!.isRequired()).toBe(true);
+		await forBoard("Work.md")!.skip();
+		expect(forBoard("Work.md")!.isRequired()).toBe(false);
+		expect(forBoard("Home.md")!.isRequired()).toBe(true);
+		expect(save).toHaveBeenCalledWith({ version: 1, boardDefaults: {}, skipSubtaskDeleteConfirmationFor: ["Work.md"] });
 		const reloaded = createGlobalSettingsStore(parseGlobalSettings(serializeGlobalSettings(store.get())));
-		expect(createSubtaskDeleteConfirmation(reloaded, vi.fn()).isRequired()).toBe(false);
+		const reopened = createSubtaskDeleteConfirmation(reloaded, save);
+		expect(reopened("Work.md")!.isRequired()).toBe(false);
+		expect(reopened("Home.md")!.isRequired()).toBe(true);
 		expect(inheritedSettingsFromGlobalSettings(reloaded.get())).toEqual({});
 	});
 
-	it("publishes the confirmation preference only after saving and allows restoring prompts", async () => {
+	it("serializes concurrent board dismissals so both choices are saved", async () => {
 		const store = createGlobalSettingsStore();
 		let completeSave!: () => void;
-		const save = vi.fn(() => new Promise<void>(resolve => { completeSave = resolve; }));
-		const preference = createSubtaskDeleteConfirmation(store, save);
-		const pending = preference.setRequired(false);
-		expect(preference.isRequired()).toBe(true);
-		expect(save.mock.calls[0]).toEqual([{ version: 1, boardDefaults: {}, confirmBeforeDeletingSubtasks: false }]);
-		store.update(settings => ({ ...settings, boardRail: { dock: "top" } }));
+		const save = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { completeSave = resolve; })).mockResolvedValue(undefined);
+		const forBoard = createSubtaskDeleteConfirmation(store, save);
+		const work = forBoard("Work.md")!;
+		const pending = work.skip();
+		const next = forBoard("Home.md")!.skip();
+		expect(work.isRequired()).toBe(true);
+		expect(save).toHaveBeenCalledOnce();
 		completeSave();
-		await pending;
-		expect(preference.isRequired()).toBe(false);
-		expect(store.get().boardRail).toEqual({ dock: "top" });
-
-		save.mockResolvedValueOnce();
-		await preference.setRequired(true);
-		expect(preference.isRequired()).toBe(true);
-		expect(serializeGlobalSettings(store.get())).not.toHaveProperty("confirmBeforeDeletingSubtasks");
+		await Promise.all([pending, next]);
+		expect(save.mock.calls[1]![0].skipSubtaskDeleteConfirmationFor).toEqual(["Work.md", "Home.md"]);
+		expect(store.get().skipSubtaskDeleteConfirmationFor).toEqual(["Work.md", "Home.md"]);
 	});
 
-	it("keeps the current preference when saving fails", async () => {
+	it("keeps asking when saving a dismissal fails", async () => {
 		const store = createGlobalSettingsStore();
-		const preference = createSubtaskDeleteConfirmation(store, vi.fn().mockRejectedValue(new Error("Disk full")));
-		await expect(preference.setRequired(false)).rejects.toThrow("Disk full");
+		const preference = createSubtaskDeleteConfirmation(store, vi.fn().mockRejectedValue(new Error("Disk full")))("Work.md")!;
+		await expect(preference.skip()).rejects.toThrow("Disk full");
 		expect(preference.isRequired()).toBe(true);
 	});
 
+	it("normalizes board dismissals and ignores the retired vault-wide preference", () => {
+		const settings = parseGlobalSettings({ confirmBeforeDeletingSubtasks: false,
+			skipSubtaskDeleteConfirmationFor: [" Work.md ", "", 7, "Work.md"] });
+		expect(settings.skipSubtaskDeleteConfirmationFor).toEqual(["Work.md"]);
+		expect(settings).not.toHaveProperty("confirmBeforeDeletingSubtasks");
+		expect(parseGlobalSettings({ skipSubtaskDeleteConfirmationFor: "Work.md" }).skipSubtaskDeleteConfirmationFor).toBeUndefined();
+		expect(createSubtaskDeleteConfirmation(createGlobalSettingsStore(parseGlobalSettings({ confirmBeforeDeletingSubtasks: false })), vi.fn())("Work.md")!.isRequired()).toBe(true);
+	});
 	it("inherits color collections as one object, with pin/reset and explicit empty board overrides", () => {
 		const taskColors = parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] });
 		const globals = writable(parseGlobalSettings({ boardDefaults: { taskColors } }));
@@ -261,13 +269,14 @@ describe("global settings parsing", () => {
 		});
 	});
 
-	it("removes a deleted board from curation and last-opened state", () => {
+	it("removes a deleted board from curation, last-opened state, and dialog dismissals", () => {
 		const settings = parseGlobalSettings({
 			version: 1,
 			boardList: {
 				boardPaths: ["Home.md", "projects/Work.md"],
 				unpinnedPaths: ["archive/Old.md", "projects/Work.md"],
 			},
+			skipSubtaskDeleteConfirmationFor: ["Home.md", "projects/Work.md"],
 			lastOpenedByPath: {
 				"Home.md": 100,
 				"projects/Work.md": 200,
@@ -277,6 +286,7 @@ describe("global settings parsing", () => {
 		expect(removeBoardPathFromGlobalSettings(settings, "projects/Work.md")).toEqual({
 			version: 1,
 			boardDefaults: {},
+			skipSubtaskDeleteConfirmationFor: ["Home.md"],
 			boardList: {
 				boardPaths: ["Home.md"],
 				unpinnedPaths: ["archive/Old.md"],
@@ -290,6 +300,7 @@ describe("global settings parsing", () => {
 	it("drops empty board curation and last-opened state after deletion", () => {
 		const settings = parseGlobalSettings({
 			version: 1,
+			skipSubtaskDeleteConfirmationFor: ["Home.md"],
 			boardList: {
 				boardPaths: ["Home.md"],
 				unpinnedPaths: ["Home.md"],

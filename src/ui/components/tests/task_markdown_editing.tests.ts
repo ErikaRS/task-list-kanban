@@ -90,12 +90,12 @@ function enter(textarea: HTMLTextAreaElement, value: string) {
 	textarea.value = value; textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-async function mountDeleteRow(preference: SubtaskDeleteConfirmation) {
+async function mountDeleteRow(preference: SubtaskDeleteConfirmation | (() => SubtaskDeleteConfirmation | undefined)) {
 	const h = await fixture("- [ ] Parent\n  - [ ] Child");
 	let deleted!: () => void;
 	const completed = new Promise<void>(resolve => { deleted = resolve; });
 	const remove = vi.spyOn(h.actions, "deleteSourceBlockRow").mockImplementation(async () => { deleted(); });
-	component = new TaskSourceRow({ target: h.host, context: new Map([[SUBTASK_DELETE_CONFIRMATION, preference]]),
+	component = new TaskSourceRow({ target: h.host, context: new Map([[SUBTASK_DELETE_CONFIRMATION, typeof preference === "function" ? preference : () => preference]]),
 		props: { app: {} as never, task: h.task, taskActions: h.actions, node: h.task.sourceChildren[0]! } });
 	await tick();
 	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
@@ -105,7 +105,7 @@ async function mountDeleteRow(preference: SubtaskDeleteConfirmation) {
 it.each([false, true])("only remembers the subtask delete choice on confirmation (skip: %s)", async skip => {
 	const store = createGlobalSettingsStore();
 	const save = vi.fn().mockResolvedValue(undefined);
-	const preference = createSubtaskDeleteConfirmation(store, save);
+	const preference = createSubtaskDeleteConfirmation(store, save)("Board.md")!;
 	const h = await mountDeleteRow(preference);
 	const checkbox = dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
 	expect(checkbox.checked).toBe(false);
@@ -122,7 +122,7 @@ it.each([false, true])("only remembers the subtask delete choice on confirmation
 
 it.each(["cancel", "close"])("does not remember a checked opt-out when the delete dialog is dismissed by %s", async method => {
 	const save = vi.fn();
-	const h = await mountDeleteRow(createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save));
+	const h = await mountDeleteRow(createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save)("Board.md")!);
 	dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked = true;
 	if (method === "cancel") dialogs.current!.contentEl.querySelector<HTMLButtonElement>("button")!.click();
 	else dialogs.current!.close(); // Obsidian routes Escape and backdrop dismissal through close().
@@ -131,9 +131,10 @@ it.each(["cancel", "close"])("does not remember a checked opt-out when the delet
 });
 
 it("bypasses the dialog using the live preference, and reports failed deletion", async () => {
-	const store = createGlobalSettingsStore({ version: 1, boardDefaults: {}, confirmBeforeDeletingSubtasks: false });
-	const preference = createSubtaskDeleteConfirmation(store, vi.fn());
-	const h = await mountDeleteRow(preference);
+	const store = createGlobalSettingsStore({ version: 1, boardDefaults: {}, skipSubtaskDeleteConfirmationFor: ["Board.md"] });
+	const forBoard = createSubtaskDeleteConfirmation(store, vi.fn());
+	let boardPath = "Board.md";
+	const h = await mountDeleteRow(() => forBoard(boardPath));
 	await h.completed;
 	expect(dialogs.current).toBeNull();
 	expect(h.remove).toHaveBeenCalledExactlyOnceWith(h.task.id, 1);
@@ -141,7 +142,7 @@ it("bypasses the dialog using the live preference, and reports failed deletion",
 	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
 	await h.remove.mock.results[1]!.value.catch(() => {});
 	expect(dialogs.notices).toEqual(["Could not delete subtask: Source changed"]);
-	store.update(settings => ({ ...settings, confirmBeforeDeletingSubtasks: undefined }));
+	boardPath = "Other board.md"; // Switching boards leaves the new board's prompt enabled.
 	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
 	expect(dialogs.current).not.toBeNull();
 	expect(h.remove).toHaveBeenCalledTimes(2);
@@ -149,7 +150,7 @@ it("bypasses the dialog using the live preference, and reports failed deletion",
 
 it("keeps prompts and the row when saving the opt-out fails", async () => {
 	const save = vi.fn().mockRejectedValue(new Error("Disk full"));
-	const preference = createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save);
+	const preference = createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save)("Board.md")!;
 	const h = await mountDeleteRow(preference);
 	dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked = true;
 	const button = dialogs.current!.contentEl.querySelector<HTMLButtonElement>(".mod-warning")!;

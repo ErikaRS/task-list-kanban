@@ -115,7 +115,6 @@ export default class Base extends Plugin {
 				this,
 				this.globalSettingsStore,
 				() => this.saveGlobalSettings(),
-				this.subtaskDeleteConfirmation,
 			),
 		);
 
@@ -335,13 +334,17 @@ export default class Base extends Plugin {
 			oldPath,
 			newPath,
 		);
-		if (!rewrittenBoardList && !rewrittenLastOpened) {
+		const rewrittenDismissals = rewriteBoardListPaths(
+			{ boardPaths: current.skipSubtaskDeleteConfirmationFor }, oldPath, newPath,
+		);
+		if (!rewrittenBoardList && !rewrittenLastOpened && !rewrittenDismissals) {
 			return;
 		}
 		this.globalSettingsStore.update((settings) => ({
 			...settings,
 			...(rewrittenBoardList ? { boardList: rewrittenBoardList } : {}),
 			...(rewrittenLastOpened ? { lastOpenedByPath: rewrittenLastOpened } : {}),
+			...(rewrittenDismissals ? { skipSubtaskDeleteConfirmationFor: rewrittenDismissals.boardPaths } : {}),
 		}));
 		await this.saveGlobalSettings();
 	}

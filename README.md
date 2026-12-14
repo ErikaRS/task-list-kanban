@@ -113,9 +113,6 @@ tidy.
 
 Plugin settings include:
 - **Board rail**: choose whether the board rail docks left or top.
-- **Confirm before deleting subtasks**: enabled by default. Check **Don't ask
-  again** when confirming a nested row's deletion to skip future prompts across
-  this vault. Turn this setting back on to restore confirmations.
 - **Board defaults**: set default columns, status markers, scope, tag display,
   property behavior, new task placement and daily note path, and nested subtask behavior for boards that do not
   override those fields.
@@ -357,6 +354,11 @@ cycle status directly; nested items can be edited, added, deleted, and reordered
 from the card. When this setting is off, nested tasks get their own board
 cards instead, so a card shows its nested notes and bullets but not the nested
 tasks (or anything nested under them), and no task appears twice.
+
+Deleting a nested row asks for confirmation. Check **Don't ask again for this
+board** when confirming to skip future subtask delete prompts on that board.
+Other boards keep asking. The choice is remembered when the board is reopened.
+
 Add a subtask with the card's **Add subtask** button: in the action row below the
 task text on Table cards, or on the task line in the List layout. It works on a
 folded card too, and unfolds the card to show the new subtask. Move a subtask

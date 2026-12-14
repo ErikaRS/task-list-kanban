@@ -4,21 +4,31 @@ export const SUBTASK_DELETE_CONFIRMATION = Symbol("subtask-delete-confirmation")
 
 export interface SubtaskDeleteConfirmation {
 	isRequired(): boolean;
-	setRequired(required: boolean): Promise<void>;
+	skip(): Promise<void>;
 }
+
+export type SubtaskDeleteConfirmationForBoard = (path: string | null) => SubtaskDeleteConfirmation | undefined;
 
 export function createSubtaskDeleteConfirmation(
 	store: GlobalSettingsStore,
 	save: (settings: GlobalSettings) => Promise<void>,
-): SubtaskDeleteConfirmation {
-	return {
-		isRequired: () => store.get().confirmBeforeDeletingSubtasks !== false,
-		async setRequired(required) {
-			const value = required ? undefined : false;
-			// Publish only after saving: a failed save must keep prompts enabled
-			// in other open boards, too. Preserve unrelated in-memory updates.
-			await save({ ...store.get(), confirmBeforeDeletingSubtasks: value });
-			store.update(settings => ({ ...settings, confirmBeforeDeletingSubtasks: value }));
+): SubtaskDeleteConfirmationForBoard {
+	let pendingSave: Promise<void> | undefined;
+	return path => path ? {
+		isRequired: () => !(store.get().skipSubtaskDeleteConfirmationFor ?? []).includes(path),
+		skip() {
+			const addBoard = (settings: GlobalSettings): GlobalSettings => ({
+				...settings,
+				skipSubtaskDeleteConfirmationFor: [...new Set([...(settings.skipSubtaskDeleteConfirmationFor ?? []), path])],
+			});
+			const remember = async () => {
+				// Save before publishing; failed writes keep the prompt on this board.
+				await save(addBoard(store.get()));
+				store.update(addBoard);
+			};
+			// Two open boards can confirm at once; each write includes the last one.
+			pendingSave = pendingSave ? pendingSave.catch(() => {}).then(remember) : remember();
+			return pendingSave;
 		},
-	};
+	} : undefined;
 }

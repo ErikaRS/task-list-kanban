@@ -42,7 +42,7 @@ import {
 	type ColumnSubtitleTable,
 } from "./columns/columns";
 import { applyChangedColumnTagUpdates } from "./settings/column_rename_migration";
-import type { SubtaskDeleteConfirmation } from "./settings/subtask_delete_confirmation";
+import type { SubtaskDeleteConfirmationForBoard } from "./settings/subtask_delete_confirmation";
 
 export const KANBAN_VIEW_NAME = "kanban-view";
 
@@ -106,7 +106,7 @@ export class KanbanView extends TextFileView {
 		private readonly onSetRailWidth?: (width: number) => void,
 		private readonly onCreateBoardFromDashboard?: (view: KanbanView) => Promise<boolean>,
 		private readonly onDeleteBoardFromDashboard?: (path: string) => Promise<boolean>,
-		private readonly subtaskDeleteConfirmation?: SubtaskDeleteConfirmation,
+		private readonly subtaskDeleteConfirmation?: SubtaskDeleteConfirmationForBoard,
 	) {
 		super(leaf);
 

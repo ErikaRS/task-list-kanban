@@ -24,7 +24,7 @@
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
 	import { SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmation } from "../settings/subtask_delete_confirmation";
 
-	const deleteConfirmation = getContext<SubtaskDeleteConfirmation | undefined>(SUBTASK_DELETE_CONFIRMATION);
+	const getDeleteConfirmation = getContext<(() => SubtaskDeleteConfirmation | undefined) | undefined>(SUBTASK_DELETE_CONFIRMATION);
 
 	export let app: App;
 	export let task: Task;
@@ -302,6 +302,7 @@
 			app: App,
 			private readonly subtaskText: string,
 			private readonly onConfirm: () => Promise<void>,
+			private readonly deleteConfirmation: SubtaskDeleteConfirmation | undefined,
 		) {
 			super(app);
 		}
@@ -313,10 +314,10 @@
 				text: `Are you sure you want to delete "${this.subtaskText}" and all its nested items? This action cannot be undone.`,
 			});
 			let skipCheckbox: HTMLInputElement | undefined;
-			if (deleteConfirmation) {
+			if (this.deleteConfirmation) {
 				const label = this.contentEl.createEl("label", { cls: "subtask-delete-preference" });
 				skipCheckbox = label.createEl("input", { type: "checkbox", cls: "subtask-delete-checkbox" });
-				label.createSpan({ text: "Don't ask again" });
+				label.createSpan({ text: "Don't ask again for this board" });
 			}
 
 			const actions = this.contentEl.createDiv({ cls: "confirm-modal-actions" });
@@ -329,9 +330,9 @@
 					deleteButton.disabled = cancelButton.disabled = true;
 					if (skipCheckbox) skipCheckbox.disabled = true;
 					try {
-						if (skipCheckbox?.checked && deleteConfirmation) {
+						if (skipCheckbox?.checked && this.deleteConfirmation) {
 							try {
-								await deleteConfirmation.setRequired(false);
+								await this.deleteConfirmation.skip();
 							} catch {
 								new Notice("Could not save subtask delete confirmation preference. Nothing was deleted. Please try again.");
 								return;
@@ -360,13 +361,16 @@
 	function handleDeleteClick() {
 		const actions = taskActions;
 		if (!actions) return;
-		const deleteRow = () => actions.deleteSourceBlockRow(task.id, node.rowIndex);
+		const deleteConfirmation = getDeleteConfirmation?.();
+		const id = task.id;
+		const rowIndex = node.rowIndex;
+		const deleteRow = () => actions.deleteSourceBlockRow(id, rowIndex);
 		if (deleteConfirmation?.isRequired() === false) {
 			void deleteRow().catch(showDeleteError);
 			return;
 		}
 		const text = node.kind === "task" ? node.content : node.rawLine.trim();
-		new ConfirmDeleteSubtaskModal(app, text, deleteRow).open();
+		new ConfirmDeleteSubtaskModal(app, text, deleteRow, deleteConfirmation).open();
 	}
 
 	function showDeleteError(error: unknown) {
