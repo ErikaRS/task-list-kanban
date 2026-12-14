@@ -977,6 +977,7 @@
 		});
 		if (view.showArchivedColumn !== undefined) settingsStore.pinOverrides(["showArchivedColumn"]);
 		if (view.layout !== undefined) settingsStore.pinOverrides(["layout"]);
+		if (view.columnSizing !== undefined) settingsStore.pinOverrides(["columnSizing"]);
 		if (view.group?.source.kind === "tag-prefix") {
 			tagGroupInputMode = tagGroupInputModeForSource(view.group.source);
 		}

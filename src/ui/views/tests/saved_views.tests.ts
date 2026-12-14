@@ -30,6 +30,22 @@ describe("saved view helpers", () => {
 		}
 	});
 
+	it("captures and applies Columns independently of Width", () => {
+		const settings: SettingValues = { ...defaultSettings, columnSizing: "fill", columnWidth: 420 };
+		const view = captureSavedViewProperties(settings, { columnSizing: "fill" });
+
+		expect(view).toEqual({ columnSizing: "fill" });
+		expect(parseSavedViewProperties(view)).toEqual(view);
+		expect(savedViewPropertyLabels(view)).toEqual(["Columns"]);
+		expect(applySavedViewProperties(defaultSettings, view).columnSizing).toBe("fill");
+
+		// A view without Columns (Width only, or saved before Columns existed)
+		// leaves the board's Columns setting alone.
+		const widthOnly = applySavedViewProperties(settings, { columnWidth: 260 });
+		expect(widthOnly.columnSizing).toBe("fill");
+		expect(widthOnly.columnWidth).toBe(260);
+	});
+
 	it("captures nothing when no view settings are overrides", () => {
 		const captured = captureSavedViewProperties(defaultSettings, {});
 

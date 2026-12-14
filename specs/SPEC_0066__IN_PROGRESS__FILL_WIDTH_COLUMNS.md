@@ -326,27 +326,31 @@ unchanged. An embed of that board does the same in a note.
 
 **Implemented by:**
 
-### Phase 2: Saved views, default, and docs
+### Phase 2: Saved views, default, and docs 🚧 IN PROGRESS
 
 **Goal:** Fill travels with saved views, can be the plugin-wide default, and
 is documented. (Embeds already get Fill in Phase 1.)
 
-1. Add `columnSizing` to the saved-view schema and as its own **Columns**
+1. ✅ Add `columnSizing` to the saved-view schema and as its own **Columns**
    entry in `SAVED_VIEW_PROPERTIES`, with capture and apply in
    `saved_views.ts`. Tests: a board that overrides only `columnSizing`
    captures Columns and not Width; applying a view without `columnSizing`
    leaves the board's setting unchanged.
-2. Add the **Columns** row to the "Save global view" form and a `columnSizing`
+2. ✅ Add the **Columns** row to the "Save global view" form and a `columnSizing`
    input to `buildSavedViewProperties`. Test that the row's toggle controls
-   whether the property is saved.
-3. Add it to `GlobalDefaultViewProperties` and the **Default columns** dropdown
+   whether the property is saved. (`buildSavedViewProperties` moved to
+   `settings/global_view_draft.ts` so it can be tested without the
+   Obsidian settings UI.)
+3. ✅ Add it to `GlobalDefaultViewProperties` and the **Default columns** dropdown
    in the plugin settings tab, hidden with **Default card width** for the List
    default. Test that Fixed isn't stored.
-4. Update the README: the view controls (Card width section), saved views,
+4. ✅ Update the README: the view controls (Card width section), saved views,
    and the Default view settings. Say that Fill on a board too wide for the
    screen looks like Fixed and scrolls. Add a short Eisenhower matrix recipe
    using tag columns and a property grouping.
-5. Add an Eisenhower board to the test vault.
+5. ✅ Add an Eisenhower board to the test vault
+   (`eisenhower/Kanban-Eisenhower.md`, with Fill, Fixed, and Width-only saved
+   views, and `eisenhower/Embedded-Eisenhower.md`).
 6. Manually check:
    - [ ] A saved view with Columns: Fill restores Fill; a view saved with only
      Width leaves Columns as it was. The view's badges show "Columns".

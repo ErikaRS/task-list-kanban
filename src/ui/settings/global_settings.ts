@@ -59,7 +59,10 @@ export interface BoardListSettings {
 	unpinnedPaths?: string[];
 }
 
-export type GlobalDefaultViewProperties = Pick<SavedViewProperties, "flowDirection" | "layout" | "columnWidth">;
+export type GlobalDefaultViewProperties = Pick<
+	SavedViewProperties,
+	"flowDirection" | "layout" | "columnWidth" | "columnSizing"
+>;
 
 export interface GlobalSettingsStore extends Writable<GlobalSettings> {
 	get(): GlobalSettings;
@@ -159,6 +162,9 @@ export function parseGlobalSettings(data: unknown): GlobalSettings {
 	}
 	if (parsedDefaultView.columnWidth === defaultSettings.columnWidth) {
 		delete parsedDefaultView.columnWidth;
+	}
+	if (parsedDefaultView.columnSizing === defaultSettings.columnSizing) {
+		delete parsedDefaultView.columnSizing;
 	}
 	const parsedGlobalViews = rawGlobalViews
 		? (parseSettingsOverrides(JSON.stringify({ savedViews: rawGlobalViews })).savedViews ?? [])
@@ -330,6 +336,9 @@ export function pickGlobalDefaultViewProperties(
 	}
 	if (view.columnWidth !== undefined) {
 		picked.columnWidth = view.columnWidth;
+	}
+	if (view.columnSizing !== undefined) {
+		picked.columnSizing = view.columnSizing;
 	}
 	return picked;
 }

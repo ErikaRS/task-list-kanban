@@ -22,6 +22,7 @@ const SAVED_VIEW_PROPERTIES = [
 	{ key: "flowDirection", label: "Flow" },
 	{ key: "layout", label: "Layout" },
 	{ key: "columnWidth", label: "Width" },
+	{ key: "columnSizing", label: "Columns" },
 	{ key: "showArchivedColumn", label: "Archive" },
 ] as const satisfies ReadonlyArray<{ key: keyof SavedViewProperties; label: string }>;
 
@@ -73,6 +74,10 @@ export function captureSavedViewProperties(
 
 	if (hasOwn(overrides, "columnWidth")) {
 		properties.columnWidth = settings.columnWidth ?? 300;
+	}
+
+	if (hasOwn(overrides, "columnSizing")) {
+		properties.columnSizing = settings.columnSizing ?? "fixed";
 	}
 
 	if (hasOwn(overrides, "showArchivedColumn")) {
@@ -127,6 +132,9 @@ export function applySavedViewProperties(
 	}
 	if (view.columnWidth !== undefined) {
 		next.columnWidth = view.columnWidth;
+	}
+	if (view.columnSizing !== undefined) {
+		next.columnSizing = view.columnSizing;
 	}
 	if (view.showArchivedColumn !== undefined) {
 		next.showArchivedColumn = view.showArchivedColumn;

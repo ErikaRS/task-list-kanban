@@ -41,6 +41,7 @@ export interface SavedView {
 	flowDirection?: FlowDirection;
 	layout?: BoardLayout;
 	columnWidth?: number;
+	columnSizing?: ColumnSizing;
 	showArchivedColumn?: boolean;
 }
 
@@ -205,6 +206,7 @@ const savedViewSchema = z.object({
 	flowDirection: z.enum(FlowDirection).catch(FlowDirection.LeftToRight).optional(),
 	layout: z.enum(BOARD_LAYOUTS).catch("table").optional(),
 	columnWidth: z.number().min(200).max(600).catch(300).optional(),
+	columnSizing: z.enum(COLUMN_SIZINGS).catch("fixed").optional(),
 	showArchivedColumn: z.boolean().optional(),
 });
 
