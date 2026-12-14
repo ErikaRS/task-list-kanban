@@ -186,9 +186,9 @@ The same rule in a swimlane board grouped by tag, in a note with
 ### Setting
 
 - Key: `inheritNoteTags?: boolean`, default `false`.
-- Placement: board settings modal, **Display** section, next to **Excluded
-  task tags** and **Consolidate tags**. The section description becomes "Card
-  metadata, filepath, and tag behavior."
+- Placement: board settings modal, **Task properties** section, right below
+  **Treat nested tasks as subtasks**. The section description becomes "Property
+  parsing, card property display, note tags, and nested task behavior."
 - Name: **Apply note tags to tasks**.
 - Description: "Treat tags in a note's tags property as if they were on every
   task in that note. Add -#tag to a task to cancel one note tag. Moving a card
@@ -272,7 +272,7 @@ read-only identically to line tags. No new controls.
    `kanban_frontmatter.ts`.
 2. ✅ Add the `inheritNoteTags` setting to the schema, defaults, global defaults
    keys, `PARSE_SETTING_KEYS`, `getMarkerSettings`, `archiveResetKey`, and the
-   Display section UI (plus settings column-tag suggestions).
+   Task properties section UI (plus settings column-tag suggestions).
 3. ✅ Pass `noteTags` through the parse context. Add `lineTags`, `noteTags`,
    `cancelledNoteTags`, and `effectiveTags` to `Task`, with `tags` returning
    non-placing effective tags and `task_colors.ts` reading `effectiveTags`.

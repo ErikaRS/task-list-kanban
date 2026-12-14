@@ -1501,8 +1501,8 @@ export class SettingsModal extends Modal {
 		const taskPropertiesSection = createSection(
 			"task-properties",
 			"Task properties",
-			"Property parsing, card property display, and nested task behavior.",
-			["propertySchema", "propertyDisplay", "treatNestedTasksAsSubtasks"],
+			"Property parsing, card property display, note tags, and nested task behavior.",
+			["propertySchema", "propertyDisplay", "treatNestedTasksAsSubtasks", "inheritNoteTags"],
 		);
 		const taskColorsSection = createSection(
 			"task-colors", "Task colors",
@@ -1523,8 +1523,8 @@ export class SettingsModal extends Modal {
 		const displaySection = createSection(
 			"display",
 			"Display",
-			"Section collapse, card metadata, filepath, and tag behavior.",
-			["collapseEmptySections", "excludedTags", "excludedTaskTags", "showFilepath", "consolidateTags", "inheritNoteTags"],
+			"Section collapse, card metadata, filepath, and tag display behavior.",
+			["collapseEmptySections", "excludedTags", "excludedTaskTags", "showFilepath", "consolidateTags"],
 		);
 		const statusMarkersSection = createSection(
 			"status-markers",
@@ -1738,6 +1738,21 @@ export class SettingsModal extends Modal {
 			.then((setting) =>
 				this.createOverrideChip(setting.nameEl, ["treatNestedTasksAsSubtasks"]),
 			);
+
+		new Setting(container)
+			.setName("Apply note tags to tasks")
+			.setDesc(
+				"Treat tags in a note's tags property as if they were on every task in that note. Add -#tag to a task to cancel one note tag. Moving a card writes -#tag instead of editing the note."
+			)
+			.addToggle((toggle) => {
+				toggle.setValue(this.settings.inheritNoteTags ?? false);
+				toggle.onChange((value) => {
+					this.settings.inheritNoteTags = value;
+					this.updateDirtyBanner();
+					void this.refreshAvailableColumnTags();
+				});
+			})
+			.then((setting) => this.createOverrideChip(setting.nameEl, ["inheritNoteTags"]));
 	}
 
 	private renderNewTasksSection(container: HTMLDivElement) {
@@ -2187,21 +2202,6 @@ export class SettingsModal extends Modal {
 				});
 			})
 			.then((setting) => this.createOverrideChip(setting.nameEl, ["consolidateTags"]));
-
-		new Setting(displaySection)
-			.setName("Apply note tags to tasks")
-			.setDesc(
-				"Treat tags in a note's tags property as if they were on every task in that note. Add -#tag to a task to cancel one note tag. Moving a card writes -#tag instead of editing the note."
-			)
-			.addToggle((toggle) => {
-				toggle.setValue(this.settings.inheritNoteTags ?? false);
-				toggle.onChange((value) => {
-					this.settings.inheritNoteTags = value;
-					this.updateDirtyBanner();
-					void this.refreshAvailableColumnTags();
-				});
-			})
-			.then((setting) => this.createOverrideChip(setting.nameEl, ["inheritNoteTags"]));
 	}
 
 	private renderStatusMarkersSection(statusMarkersSection: HTMLDivElement) {
