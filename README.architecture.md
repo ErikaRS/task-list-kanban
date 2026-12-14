@@ -233,9 +233,10 @@ column, preview, progress, and filter matches for both policies; a change
 that moves them is a behavior change and needs a spec.
 
 **Parsing Layer** (`src/parsing/`)
+- `frontmatter.ts`: Shared YAML frontmatter extraction used by both board frontmatter (`kanban_frontmatter.ts`) and note-tag reading (`tags/note_tags.ts`).
 - `text_literals/`: Shared case-sensitive token matching, validation, and surgical text edits for column placement and swimlanes. Task parsing retains original content for lane matching; card rendering keeps matched text literals visible in task descriptions.
 - `kebab/`: String normalization utilities for consistent naming
-- `tags/`: Tag extraction and processing from task content
+- `tags/`: Tag extraction (`tags.ts`, with `(?<!-)` so `-#tag` is not parsed as a tag) and note-level frontmatter tag inheritance (`note_tags.ts`, SPEC 0067). When `inheritNoteTags` is enabled (an inheritable parse setting in `PARSE_SETTING_KEYS`, `getMarkerSettings`, and `archiveResetKey`), `updateMapsFromFile` and `ArchivePageReader` read the file's frontmatter `tags`/`tag` once per file and compute effective tags (line tags + uncancelled note tags) in `task_reading.ts` and `Task`. Surgical write paths (`column_change.ts`, `actions.ts`, `archive_reader.ts`, `task_line_builder.ts`, `quick_action.ts`, `column_rename_migration.ts`) apply the write rule so removing a note tag writes `-#tag` and adding one clears `-#tag` without editing note frontmatter. Non-placing note tags render on cards identically to ordinary tags (inline when Consolidate tags is off, in `.task-tags` when on).
 
 **Configuration** (`src/ui/settings/`)
 - Settings store with reactive updates
