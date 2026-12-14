@@ -68,6 +68,7 @@ export const PARSE_SETTING_KEYS = [
 	"scopeFolders",
 	"excludePaths",
 	"consolidateTags",
+	"inheritNoteTags",
 	"doneStatusMarkers",
 	"cancelledStatusMarkers",
 	"ignoredStatusMarkers",

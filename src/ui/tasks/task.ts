@@ -9,6 +9,12 @@ import type {
 } from "../columns/columns";
 import { getTagsFromContent, isValidTag } from "src/parsing/tags/tags";
 import {
+	computeEffectiveTags,
+	EMPTY_NOTE_TAGS,
+	findMatchingNoteTag,
+	stripActiveOptOutMarkersFromContent,
+} from "src/parsing/tags/note_tags";
+import {
 	isPlacementTag,
 	usesPriorityMatching,
 	usesStatusMatching,
@@ -222,6 +228,8 @@ export interface TaskParseContext {
 	columnDefinitions: ColumnDefinition[];
 	columnPlacementTagTable: ColumnPlacementTagTable;
 	consolidateTags: boolean;
+	inheritNoteTags?: boolean;
+	noteTags?: ReadonlySet<string>;
 	doneStatusMarkers: string;
 	cancelledStatusMarkers: string;
 	ignoredStatusMarkers: string;
@@ -282,10 +290,19 @@ export class Task {
 		this.blockLink = blockLink;
 
 		this.sourceChildren = sourceChildren;
-		const tags = getTagsFromContent(content);
+		const lineTags = getTagsFromContent(content);
+		const noteTags = context.noteTags && context.noteTags.size > 0
+			? new Set(context.noteTags)
+			: new Set<string>();
+		const { effectiveTags, cancelledNoteTags } = computeEffectiveTags(content, lineTags, noteTags);
+		const tags = new Set(effectiveTags);
 
 		this._id = createTaskNodeId(content, fileHandle.path, rowIndex);
-		this.content = content;
+		this._lineTags = lineTags;
+		this._noteTags = noteTags;
+		this._cancelledNoteTags = cancelledNoteTags;
+		this.effectiveTags = effectiveTags;
+		this.content = stripActiveOptOutMarkersFromContent(content, noteTags);
 		this.rawTextContent = content;
 		this._displayStatus = status || " ";
 		this._path = fileHandle.path;
@@ -293,7 +310,7 @@ export class Task {
 		this.propertySchemaOption = context.propertySchema.id;
 		// Done-ness, properties, and column are readings of the line under
 		// this board's settings (SPEC 0069).
-		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags };
+		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags };
 		const reading = readTaskLine(rawContent, this._displayStatus, context);
 		// A card that sits under another task is placed by its own signals,
 		// where an open status is none (SPEC 0070); the policy made it a card
@@ -437,6 +454,23 @@ export class Task {
 	readonly taggedColumn: ColumnTag | undefined;
 
 	readonly blockLink: string | undefined;
+	private _lineTags: Set<string>;
+	/** Tags written on the task line itself. */
+	get lineTags(): ReadonlySet<string> {
+		return this._lineTags;
+	}
+	private _noteTags: Set<string>;
+	/** Note-level frontmatter tags active for this task (empty when inheritNoteTags is off). */
+	get noteTags(): ReadonlySet<string> {
+		return this._noteTags;
+	}
+	private _cancelledNoteTags: Set<string>;
+	/** Note-level tags cancelled by an active `-#tag` marker on the task line. */
+	get cancelledNoteTags(): ReadonlySet<string> {
+		return this._cancelledNoteTags;
+	}
+	/** All effective tags (line tags + uncancelled note tags) before placement stripping. */
+	readonly effectiveTags: ReadonlySet<string>;
 	private _tags: Set<string>;
 	get tags(): ReadonlySet<string> {
 		return this._tags;
@@ -467,22 +501,57 @@ export class Task {
 			.trim();
 	}
 
+	private deleteTagCaseInsensitive(set: Set<string>, tag: string) {
+		const lower = tag.toLowerCase();
+		for (const candidate of Array.from(set)) {
+			if (candidate.toLowerCase() === lower) {
+				set.delete(candidate);
+			}
+		}
+	}
+
 	replaceTag(oldTag: string | null, newTag: string | null) {
 		if (oldTag) {
-			this._tags.delete(oldTag);
+			this.deleteTagCaseInsensitive(this._tags, oldTag);
+			this.deleteTagCaseInsensitive(this._lineTags, oldTag);
 			this.content = this.stripTagFromContent(this.content, oldTag);
+			const noteMatch = findMatchingNoteTag(this._noteTags, oldTag);
+			if (noteMatch) {
+				this._cancelledNoteTags.add(noteMatch);
+			}
 		}
 		if (newTag) {
-			this._tags.add(newTag);
-			const contentTags = Array.from(getTagsFromContent(this.content)).map((tag) => tag.toLowerCase());
-			if (!this.consolidateTags && !contentTags.includes(newTag.toLowerCase())) {
-				this.content = `${this.content.trim()} #${newTag}`.trim();
+			const noteMatch = findMatchingNoteTag(this._noteTags, newTag);
+			if (noteMatch) {
+				this.deleteTagCaseInsensitive(this._cancelledNoteTags, noteMatch);
+				const hasAlready = Array.from(this._tags).some((tag) => tag.toLowerCase() === noteMatch.toLowerCase());
+				if (!hasAlready) {
+					this._tags.add(noteMatch);
+				}
+			} else {
+				this._tags.add(newTag);
+				this._lineTags.add(newTag);
+				const contentTags = Array.from(getTagsFromContent(this.content)).map((tag) => tag.toLowerCase());
+				if (!this.consolidateTags && !contentTags.includes(newTag.toLowerCase())) {
+					this.content = `${this.content.trim()} #${newTag}`.trim();
+				}
 			}
 		}
 	}
 
 	private stripPlacementTags(value: string, placementTags: string[]): string {
 		return placementTags.reduce((nextValue, tag) => this.stripTagFromContent(nextValue, tag), value);
+	}
+
+	private isSuppliedByNote(tag: string, columnDefinition?: ColumnDefinition): boolean {
+		if (this._noteTags.size === 0) return false;
+		if (columnDefinition && columnDefinition.matchMode === "name") {
+			return Array.from(this._noteTags).some(
+				(noteTag) => isPlacementTag(columnDefinition, noteTag) && !this._cancelledNoteTags.has(noteTag),
+			);
+		}
+		const noteMatch = findMatchingNoteTag(this._noteTags, tag);
+		return !!noteMatch && !this._cancelledNoteTags.has(noteMatch);
 	}
 
 	serialise(): string {
@@ -503,8 +572,27 @@ export class Task {
 			? this.stripPlacementTags(this.content.trim(), placementTags)
 			: this.content.trim();
 		const serialisedTags = this.consolidateTags
-			? Array.from(this.tags).filter((tag) => !placementTags.includes(tag))
+			? Array.from(this._lineTags).filter((tag) => !placementTags.includes(tag))
 			: [];
+		const cancelledMarkers = Array.from(this._cancelledNoteTags);
+		const writtenPlacementTags = placementTags.filter(
+			(tag) => !this.isSuppliedByNote(tag, currentColumnDefinition),
+		);
+		const columnPart = this.column
+			? this.column === "archived"
+				? this.isSuppliedByNote("archived")
+					? ""
+					: ` #${this.column}`
+				: usesStatusPlacement || usesPriorityPlacement || usesTextPlacement
+					? ""
+					: placementTags.length > 0
+					? writtenPlacementTags.length > 0
+						? ` ${writtenPlacementTags.map((tag) => `#${tag}`).join(" ")}`
+						: ""
+					: this.isSuppliedByNote(this.column)
+					? ""
+					: ` #${this.column}`
+			: "";
 
 		return [
 			this.indentation,
@@ -515,15 +603,10 @@ export class Task {
 					.map((tag) => `#${tag}`)
 					.join(" ")}`
 				: "",
-			this.column
-				? this.column === "archived"
-					? ` #${this.column}`
-					: usesStatusPlacement || usesPriorityPlacement || usesTextPlacement
-						? ""
-						: placementTags.length > 0
-						? ` ${placementTags.map((tag) => `#${tag}`).join(" ")}`
-						: ` #${this.column}`
+			cancelledMarkers.length > 0
+				? ` ${cancelledMarkers.map((tag) => `-#${tag}`).join(" ")}`
 				: "",
+			columnPart,
 			this.blockLink ? ` ^${this.blockLink}` : "",
 		]
 			.join("")
@@ -630,6 +713,7 @@ export class Task {
 	private legacyHeaderTokens(header: string): string[] {
 		return [
 			...Array.from(getTagsFromContent(header), tag => `#${tag}`),
+			...Array.from(this._cancelledNoteTags, tag => `-#${tag}`),
 			...Array.from(getSchemaImpl(this.propertySchemaOption).parseProperties(header).values())
 				.filter(property => property.key !== "status").map(property => property.rawValue),
 			header.match(/\s(\^[a-zA-Z0-9-]+)$/)?.[1] ?? "",
@@ -703,7 +787,7 @@ export class Task {
 	isSourceTaskLineComplete(rawLine: string): boolean {
 		const parsed = parseSourceTaskLine(rawLine);
 		return !!parsed && (this.isSourceTaskStatusDone(parsed.status)
-			|| isArchivedTaskString(rawLine, this.replaceArchiveTagWithStatus, this.archiveStatusMarkers));
+			|| isArchivedTaskString(rawLine, this.replaceArchiveTagWithStatus, this.archiveStatusMarkers, this._noteTags));
 	}
 
 	private findSourceBlockNode(rowIndex: number): SourceBlockNode | null {
@@ -776,8 +860,9 @@ export function isTrackedTaskString(
 	ignoredStatusMarkers: string = DEFAULT_IGNORED_STATUS_MARKERS,
 	replaceArchiveTagWithStatus: boolean = false,
 	archiveStatusMarkers: string = "",
+	noteTags: ReadonlySet<string> = EMPTY_NOTE_TAGS,
 ): input is TaskString {
-	if (isArchivedTaskString(input, replaceArchiveTagWithStatus, archiveStatusMarkers)) {
+	if (isArchivedTaskString(input, replaceArchiveTagWithStatus, archiveStatusMarkers, noteTags)) {
 		return false;
 	}
 

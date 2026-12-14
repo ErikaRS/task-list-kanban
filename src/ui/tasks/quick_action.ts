@@ -342,6 +342,7 @@ export interface QuickActionTransformOptions {
 	quickAction: QuickActionSettings | undefined;
 	propertySchemaOption: PropertySchemaOption;
 	dates?: QuickActionDates;
+	noteTags?: ReadonlySet<string>;
 }
 
 /**
@@ -380,7 +381,7 @@ export function applyQuickActionTransform(
 	}
 
 	if (quickAction.tags && quickAction.tags.length > 0) {
-		next = replacePlacementTags(next, [], quickAction.tags);
+		next = replacePlacementTags(next, [], quickAction.tags, options.noteTags);
 	}
 
 	if (quickAction.textLiterals && quickAction.textLiterals.length > 0) {

@@ -1276,7 +1276,7 @@
 		requestSave();
 	}
 	$: archiveResetKey = JSON.stringify([$currentPathStore, $todayStore, appliedQueryText,
-		$settingsStore.columns, $settingsStore.consolidateTags, $settingsStore.doneStatusMarkers,
+		$settingsStore.columns, $settingsStore.consolidateTags, $settingsStore.inheritNoteTags, $settingsStore.doneStatusMarkers,
 		$settingsStore.cancelledStatusMarkers, $settingsStore.ignoredStatusMarkers,
 		$settingsStore.replaceArchiveTagWithStatus, $settingsStore.archiveStatusMarkers,
 		$settingsStore.excludedTaskTags, $settingsStore.treatNestedTasksAsSubtasks, $settingsStore.propertySchema]);

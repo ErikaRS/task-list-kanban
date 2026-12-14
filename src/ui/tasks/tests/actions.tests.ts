@@ -1883,6 +1883,7 @@ function setupActions(
 	options: {
 		statusMarkerOrder?: string;
 		keepColumnTagOnCompletion?: boolean;
+		inheritNoteTags?: boolean;
 		getTaskInsertionSettings?: Parameters<typeof createTaskActions>[0]["getTaskInsertionSettings"];
 		prepareFileContentsForWrite?: Parameters<typeof createTaskActions>[0]["prepareFileContentsForWrite"];
 		initialManualOrder?: ManualOrderStore;
@@ -1915,6 +1916,7 @@ function setupActions(
 		getPropertySchemaOption: () => propertySchemaOption,
 		getStatusMarkerOrder: () => options.statusMarkerOrder ?? "",
 		getKeepColumnTagOnCompletion: () => options.keepColumnTagOnCompletion ?? false,
+		getInheritNoteTags: () => options.inheritNoteTags ?? false,
 		getCurrentDate: () => new Date(2026, 5, 15, 12),
 		getManualOrder,
 		setManualOrder: (next) => { manualOrder = next; },
@@ -2028,5 +2030,62 @@ describe("surgical text swimlane actions", () => {
 		const { actions, contents } = setupActions(line, PropertySchemaOption.None, new Map([[task.id, task]]), new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]), file);
 		await actions.updateSwimlaneText([task.id], literal, ["[[Project A]]", "[[Project B]]"]);
 		expect(contents()).toBe(expected);
+	});
+});
+
+describe("note tags in tag swimlanes and new tasks (SPEC 0067)", () => {
+	it("moves a task between note-tag, line-tag, and Unassigned lanes using the write rule", async () => {
+		const noteTags = new Set(["hass"]);
+		const file = { path: "hass.md" };
+		const run = async (line: string, target: string | null, includeTags?: string[]) => {
+			const task = parseTask(line, { noteTags, path: file.path });
+			const { actions, contents } = setupActions(
+				line,
+				PropertySchemaOption.None,
+				new Map([[task.id, task]]),
+				new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]),
+				file,
+				[],
+				{ inheritNoteTags: true },
+			);
+			await actions.updateSwimlaneTag([task.id], target, "", [], includeTags);
+			return contents();
+		};
+
+		const toHome = await run("- [ ] Fix sensor", "home");
+		expect(toHome).toBe("- [ ] Fix sensor -#hass #home");
+		expect(await run(toHome, "hass")).toBe("- [ ] Fix sensor");
+		expect(await run("- [ ] Fix sensor", null)).toBe("- [ ] Fix sensor -#hass");
+
+		// Include list ranks note tag first; dragging to line tag's lane cancels note tag without duplicating #beta.
+		const alphaNote = new Set(["alpha"]);
+		const line = "- [ ] Fix sensor #beta";
+		const task = parseTask(line, { noteTags: alphaNote, path: file.path });
+		const { actions, contents } = setupActions(
+			line,
+			PropertySchemaOption.None,
+			new Map([[task.id, task]]),
+			new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]),
+			file,
+			[],
+			{ inheritNoteTags: true },
+		);
+		await actions.updateSwimlaneTag([task.id], "beta", "", [], ["alpha", "beta"]);
+		expect(contents()).toBe("- [ ] Fix sensor #beta -#alpha");
+	});
+
+	it("omits destination note tags when creating a new task in a tagged note", async () => {
+		const file = { path: "hass.md" };
+		const { actions, contents } = setupActions(
+			"---\ntags: [hass]\n---\n",
+			PropertySchemaOption.None,
+			new Map(),
+			new Map(),
+			file,
+			[],
+			{ inheritNoteTags: true },
+		);
+		await actions.createTask(file as never, "Check thermostat", "uncategorised", ["hass"]);
+		expect(contents()).toBe("---\ntags: [hass]\n---\n- [ ] Check thermostat\n");
 	});
 });

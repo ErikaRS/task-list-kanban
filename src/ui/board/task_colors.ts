@@ -126,6 +126,7 @@ interface ColorTask {
 	path: string;
 	originalLine: string;
 	column?: string;
+	effectiveTags?: ReadonlySet<string>;
 }
 
 /** Display only. Always read the original header, never the cleaned display tags. */
@@ -150,7 +151,7 @@ export function resolveTaskAccent(
 			}
 		}
 	} else if (colors.source === "tag") {
-		const tags = getTagsFromContent(task.originalLine);
+		const tags = task.effectiveTags ?? getTagsFromContent(task.originalLine);
 		color = colors.tags.find(rule => tags.has(rule.tag))?.color;
 	} else {
 		const active = taskColorSchema(schema);

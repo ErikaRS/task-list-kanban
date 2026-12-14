@@ -1,7 +1,8 @@
 import { buildTaskForest } from "./task_tree";
 import type { TFile, EventRef, Vault } from "obsidian";
 import { writable } from "svelte/store";
-import { getTagsFromContent } from "../../parsing/tags/tags";
+import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
+import { replacePlacementTags } from "./column_change";
 import { Task, isArchivedTaskString, isStatusMatch, validateDoneStatusMarkers, type TaskParseContext } from "./task";
 import { buildSourceTree, cardBoardFromSourceTree, sourceChildrenOf } from "./tasks";
 import { cardPolicy, deriveCards } from "./task_cards";
@@ -150,15 +151,17 @@ export class ArchivePageReader {
 			this.state.update(state => ({ ...state, progress: `Reading ${file.path}` }));
 			const contents = await this.vault.read(file);
 			const rows = contents.split("\n");
+			const noteTags = config.context.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
+			const fileContext = { ...config.context, noteTags };
 			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
-			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: config.context, excludedTaskTags: config.excludedTaskTags });
+			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: fileContext, excludedTaskTags: config.excludedTaskTags });
 			const forest = buildTaskForest(tree.roots, file.path);
-			const archivedCards = deriveCards(forest, cardBoardFromSourceTree(tree.nodesByRowIndex, config.context), cardPolicy(config.nested), "archived");
+			const archivedCards = deriveCards(forest, cardBoardFromSourceTree(tree.nodesByRowIndex, fileContext), cardPolicy(config.nested), "archived");
 			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
 				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
-					config.context, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node);
+					fileContext, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node);
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };
 				cards.push({ task, file, row: node.rowIndex, raw: node.rawLine });
@@ -177,7 +180,7 @@ export class ArchivePageReader {
 	}
 
 	restoreHelp(card: ArchiveCard): string {
-		return this.config().context.replaceArchiveTagWithStatus && getTagsFromContent(card.raw).has("archived")
+		return this.config().context.replaceArchiveTagWithStatus && card.task.effectiveTags.has("archived")
 			? "Preserves #archived: this task will still be archived on boards using the tag."
 			: "Restore to Done";
 	}
@@ -186,16 +189,18 @@ export class ArchivePageReader {
 		if (this.restoreDisabledReason) throw new Error(this.restoreDisabledReason);
 		const generation = this.generation;
 		const context = this.config().context;
+		const noteTags = card.task.noteTags;
 		const changed = await transformSourceRow(this.vault, card.file, card.row, raw => {
 			if (!this.active || generation !== this.generation || raw !== card.raw
-				|| !isArchivedTaskString(raw, context.replaceArchiveTagWithStatus, context.archiveStatusMarkers))
+				|| !isArchivedTaskString(raw, context.replaceArchiveTagWithStatus, context.archiveStatusMarkers, noteTags))
 				throw new Error("Task changed; try again");
 			const parsed = parseSourceTaskLine(raw)!;
 			const marker = !context.replaceArchiveTagWithStatus && isStatusMatch(parsed.status, context.doneStatusMarkers)
 				? parsed.status : Array.from(context.doneStatusMarkers)[0]!;
 			let next = raw.replace(/\[[^[\]]*\]/, `[${marker}]`);
-			if (!context.replaceArchiveTagWithStatus) next = next.replace(/#([-_/\p{L}\p{N}]+)/gu,
-				(token, tag: string) => tag === "archived" ? "" : token);
+			if (!context.replaceArchiveTagWithStatus) {
+				next = replacePlacementTags(next, ["archived"], [], noteTags);
+			}
 			return getPropertyWriteAdapter(context.propertySchema?.id ?? PropertySchemaOption.None)
 				?.addCompletionDateIfMissing(next, formatLocalDate()) ?? next;
 		}, this.prepareWrite).catch(error => { this.invalidate(); throw error; });

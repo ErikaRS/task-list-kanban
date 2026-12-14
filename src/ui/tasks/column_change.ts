@@ -1,9 +1,16 @@
 import { addTextLiteral, removeTextLiteral, replaceTextLiteral } from "../../parsing/text_literals/text_literals";
 import {
+	EMPTY_NOTE_TAGS,
+	findMatchingNoteTag,
+	hasOptOutMarker,
+	removeOptOutMarkers,
+} from "../../parsing/tags/note_tags";
+import {
 	getColumnText,
 	getColumnPriority,
 	getColumnPrioritySchema,
 	getColumnWriteTags,
+	isPlacementTag,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTextMatching,
@@ -28,6 +35,10 @@ export type ColumnChangeOptions = {
 	keepColumnTag?: boolean;
 	/** Definitions that encoded `fromColumn`, when they differ from the destination's (column rule edits). */
 	sourceColumnDefinitions?: ColumnDefinition[];
+	/** Note-level frontmatter tags active for this task (SPEC 0067). */
+	noteTags?: ReadonlySet<string>;
+	/** True when leaving Done via a `#done` tag (or `done` note tag) on an unchecked task. */
+	fromDoneTag?: boolean;
 };
 
 export type ArchiveOptions = {
@@ -40,6 +51,8 @@ export type ArchiveOptions = {
 	/** Archive-status mode writes this marker instead of adding `#archived`. */
 	archiveStatusMarker?: string;
 	keepColumnTag?: boolean;
+	/** Note-level frontmatter tags active for this task (SPEC 0067). */
+	noteTags?: ReadonlySet<string>;
 };
 
 /**
@@ -81,19 +94,21 @@ export function changeColumnTransform(rawLine: string, options: ColumnChangeOpti
 		next = addTextLiteral(next, getColumnText(destination) ?? "");
 	}
 
+	const noteTags = options.noteTags ?? EMPTY_NOTE_TAGS;
 	const sourceTags = options.toColumn === "uncategorised"
-		? getAllPlacementTags(options.columnDefinitions)
+		? [...getAllPlacementTags(options.columnDefinitions, noteTags), "done"]
 		: options.toColumn === "done" && options.keepColumnTag
 		? []
-		: source
-		? getColumnWriteTags(source)
-		: [];
+		: [
+			...(source ? getColumnSourceTags(source, noteTags) : []),
+			...(options.toColumn !== "done" && (options.wasDone || options.fromDoneTag) ? ["done"] : []),
+		];
 	const destinationTags = destination
-		? getColumnWriteTags(destination)
+		? getColumnDestinationTags(destination, noteTags)
 		: isCustomColumn(options.toColumn)
 		? [options.toColumn]
 		: [];
-	next = replacePlacementTags(next, sourceTags, destinationTags);
+	next = replacePlacementTags(next, sourceTags, destinationTags, noteTags);
 
 	if (destination && usesStatusMatching(destination)) {
 		next = replaceStatusMarker(next, destination.matchStatus ?? " ");
@@ -123,9 +138,10 @@ export function changeColumnTransform(rawLine: string, options: ColumnChangeOpti
  */
 export function archiveTransform(rawLine: string, options: ArchiveOptions): string {
 	const source = findColumn(options.columnDefinitions, options.fromColumn);
+	const noteTags = options.noteTags ?? EMPTY_NOTE_TAGS;
 	let next = rawLine;
 	if (source && !options.keepColumnTag && !options.wasDone) {
-		next = replacePlacementTags(next, getColumnWriteTags(source), []);
+		next = replacePlacementTags(next, getColumnSourceTags(source, noteTags), [], noteTags);
 		if (usesTextMatching(source)) next = removeTextLiteral(next, getColumnText(source) ?? "");
 	}
 
@@ -135,7 +151,7 @@ export function archiveTransform(rawLine: string, options: ArchiveOptions): stri
 		if (!options.wasDone) {
 			next = replaceStatusMarker(next, options.doneStatusMarker);
 		}
-		if (!hasTag(next, "archived")) next = appendBeforeBlockLink(next, ["archived"]);
+		next = replacePlacementTags(next, [], ["archived"], noteTags);
 	}
 	if (options.addCompletionDate && !options.wasDone) {
 		next = getPropertyWriteAdapter(options.propertySchemaOption)
@@ -157,25 +173,97 @@ function isCustomColumn(column: ColumnTag | DefaultColumns): column is ColumnTag
 	return column !== "done" && column !== "uncategorised";
 }
 
-function getAllPlacementTags(columns: ColumnDefinition[]): string[] {
-	return [...new Set(columns.flatMap(getColumnWriteTags))];
+function getColumnSourceTags(column: ColumnDefinition, noteTags: ReadonlySet<string>): string[] {
+	const tags = [...getColumnWriteTags(column)];
+	if (noteTags.size > 0) {
+		for (const noteTag of noteTags) {
+			if (isPlacementTag(column, noteTag) && !tags.includes(noteTag)) {
+				tags.push(noteTag);
+			}
+		}
+	}
+	return tags;
 }
 
-export function replacePlacementTags(rawLine: string, oldTags: string[], newTags: string[]): string {
-	const removableTags = oldTags.filter((tag) => !newTags.includes(tag));
-	const missingTags = newTags.filter((tag) => !hasTag(rawLine, tag));
-	if (removableTags.length === 0 && missingTags.length === 0) return rawLine;
+function getColumnDestinationTags(column: ColumnDefinition, noteTags: ReadonlySet<string>): string[] {
+	if (column.matchMode === "name" && noteTags.size > 0) {
+		const matchingNoteTags = Array.from(noteTags).filter((noteTag) => isPlacementTag(column, noteTag));
+		if (matchingNoteTags.length > 0) {
+			return matchingNoteTags;
+		}
+	}
+	return getColumnWriteTags(column);
+}
 
-	const matches = findTagMatches(rawLine, removableTags);
-	if (matches.length === 0) {
-		return missingTags.length > 0 ? appendBeforeBlockLink(rawLine, missingTags) : rawLine;
+function getAllPlacementTags(columns: ColumnDefinition[], noteTags: ReadonlySet<string>): string[] {
+	return [...new Set(columns.flatMap((column) => getColumnSourceTags(column, noteTags)))];
+}
+
+export function replacePlacementTags(
+	rawLine: string,
+	oldTags: string[],
+	newTags: string[],
+	noteTags: ReadonlySet<string> = EMPTY_NOTE_TAGS,
+): string {
+	const newTagsLower = new Set(newTags.map((tag) => tag.toLowerCase()));
+	const removableTags = oldTags.filter((tag) => !newTagsLower.has(tag.toLowerCase()));
+
+	const lineTagsToRemove: string[] = [];
+	const lineTagsToRemoveLower = new Set<string>();
+	const noteMatchesToRemove = new Set<string>();
+	const markersToAdd: string[] = [];
+	const markersToAddLower = new Set<string>();
+	const lineContent = rawLine.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, "");
+
+	for (const tag of removableTags) {
+		if (!lineTagsToRemoveLower.has(tag.toLowerCase())) {
+			lineTagsToRemoveLower.add(tag.toLowerCase());
+			lineTagsToRemove.push(tag);
+		}
+		const noteMatch = findMatchingNoteTag(noteTags, tag);
+		if (noteMatch) {
+			noteMatchesToRemove.add(noteMatch.toLowerCase());
+			if (!lineTagsToRemove.includes(noteMatch)) {
+				lineTagsToRemove.push(noteMatch);
+			}
+			const markerKey = noteMatch.toLowerCase();
+			if (!markersToAddLower.has(markerKey) && !hasOptOutMarker(lineContent, noteMatch)) {
+				markersToAddLower.add(markerKey);
+				markersToAdd.push(noteMatch);
+			}
+		}
 	}
 
-	let next = rawLine;
+	const markersToRemove: string[] = [];
+	const lineTagsToAdd: string[] = [];
+	for (const tag of newTags) {
+		const noteMatch = findMatchingNoteTag(noteTags, tag);
+		if (noteMatch) {
+			markersToRemove.push(noteMatch);
+			continue;
+		}
+		if (!hasTag(rawLine, tag)) {
+			lineTagsToAdd.push(tag);
+		}
+	}
+
+	let next = markersToRemove.length > 0 ? removeOptOutMarkers(rawLine, markersToRemove) : rawLine;
+	const tokensToInsert = [
+		...markersToAdd.map((tag) => `-#${tag}`),
+		...lineTagsToAdd.map((tag) => `#${tag}`),
+	];
+
+	if (lineTagsToRemove.length === 0 && tokensToInsert.length === 0) return next;
+
+	const matches = findTagMatches(next, lineTagsToRemove, noteMatchesToRemove);
+	if (matches.length === 0) {
+		return tokensToInsert.length > 0 ? appendBeforeBlockLink(next, tokensToInsert) : next;
+	}
+
 	for (let index = matches.length - 1; index >= 0; index -= 1) {
 		const match = matches[index]!;
-		if (index === 0 && missingTags.length > 0) {
-			next = `${next.slice(0, match.start)}${formatTags(missingTags)}${next.slice(match.end)}`;
+		if (index === 0 && tokensToInsert.length > 0) {
+			next = `${next.slice(0, match.start)}${tokensToInsert.join(" ")}${next.slice(match.end)}`;
 			continue;
 		}
 		next = removeTagAt(next, match.start, match.end);
@@ -183,14 +271,32 @@ export function replacePlacementTags(rawLine: string, oldTags: string[], newTags
 	return next;
 }
 
-function findTagMatches(rawLine: string, tags: string[]): Array<{ start: number; end: number }> {
+function findTagMatches(
+	rawLine: string,
+	tags: string[],
+	caseInsensitiveLower?: ReadonlySet<string>,
+): Array<{ start: number; end: number }> {
 	if (tags.length === 0) return [];
-	const alternatives = tags.map(escapeRegExp).join("|");
-	const expression = new RegExp(`(?<![\\p{L}\\p{N}_/-])#(?:${alternatives})(?![-_/\\p{L}\\p{N}])`, "gu");
-	return Array.from(rawLine.matchAll(expression), (match) => ({
-		start: match.index,
-		end: match.index + match[0].length,
-	}));
+	const exactTags = caseInsensitiveLower?.size
+		? tags.filter((tag) => !caseInsensitiveLower.has(tag.toLowerCase()))
+		: tags;
+	const ciTags = caseInsensitiveLower?.size
+		? tags.filter((tag) => caseInsensitiveLower.has(tag.toLowerCase()))
+		: [];
+	const results: Array<{ start: number; end: number }> = [];
+	const collect = (list: string[], flags: string) => {
+		if (list.length === 0) return;
+		const alternatives = list.map(escapeRegExp).join("|");
+		const expression = new RegExp(`(?<![\\p{L}\\p{N}_/-])#(?:${alternatives})(?![-_/\\p{L}\\p{N}])`, flags);
+		for (const match of rawLine.matchAll(expression)) {
+			results.push({ start: match.index, end: match.index + match[0].length });
+		}
+	};
+	collect(exactTags, "gu");
+	collect(ciTags, "giu");
+	results.sort((a, b) => a.start - b.start);
+	// Deduplicate overlapping matches in case both exact and ci matched the same span.
+	return results.filter((item, idx) => idx === 0 || item.start !== results[idx - 1]!.start);
 }
 
 function hasTag(rawLine: string, tag: string): boolean {
@@ -207,13 +313,9 @@ function removeTagAt(rawLine: string, start: number, end: number): string {
 	return `${rawLine.slice(0, start)}${rawLine.slice(end)}`;
 }
 
-function appendBeforeBlockLink(rawLine: string, tags: string[]): string {
+function appendBeforeBlockLink(rawLine: string, tokens: string[]): string {
 	const suffix = rawLine.match(/(?:\s+\^[a-zA-Z0-9-]+\s*|\s*)$/u)!;
-	return `${rawLine.slice(0, suffix.index)} ${formatTags(tags)}${suffix[0]}`;
-}
-
-function formatTags(tags: string[]): string {
-	return tags.map((tag) => `#${tag}`).join(" ");
+	return `${rawLine.slice(0, suffix.index)} ${tokens.join(" ")}${suffix[0]}`;
 }
 
 function escapeRegExp(value: string): string {

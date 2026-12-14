@@ -1,4 +1,5 @@
 import { addTextLiteral, findTextLiteralMatches, replaceTextLiteral } from "../../parsing/text_literals/text_literals";
+import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import { insertNewTask, type TaskInsertionSettings } from "./task_insertion";
 import { editableMarkdownSource, flattenMarkdownSource, markdownBlock, markdownBody, parseMarkdownSource, removeContainerPrefix, replaceMarkdownBlock, replaceMarkdownBody, sourceLines, type MarkdownSource } from "./markdown_source";
 import {
@@ -238,6 +239,7 @@ export function createTaskActions({
 	getStatusChoiceSettings,
 	getKnownStatusMarkers,
 	getKeepColumnTagOnCompletion = () => false,
+	getInheritNoteTags = () => false,
 	getCurrentDate,
 	getManualOrder,
 	setManualOrder,
@@ -266,6 +268,7 @@ export function createTaskActions({
 	/** SPEC 0063: statuses used on any task line in scope. */
 	getKnownStatusMarkers?: () => Iterable<string>;
 	getKeepColumnTagOnCompletion?: () => boolean;
+	getInheritNoteTags?: () => boolean;
 	getCurrentDate?: () => Date;
 	getManualOrder: () => ManualOrderStore;
 	setManualOrder: (next: ManualOrderStore) => void;
@@ -452,7 +455,11 @@ export function createTaskActions({
 			: undefined;
 	}
 
-	function getColumnChangeOptions(task: Task, column: ColumnTag | DefaultColumns): ColumnChangeOptions {
+	function getColumnChangeOptions(
+		task: Task,
+		column: ColumnTag | DefaultColumns,
+		noteTags: ReadonlySet<string> = task.noteTags,
+	): ColumnChangeOptions {
 		return {
 			fromColumn: getSourceColumn(task),
 			toColumn: column,
@@ -460,10 +467,12 @@ export function createTaskActions({
 			propertySchemaOption: getPropertySchemaOption(),
 			doneStatusMarker: task.doneStatusMarker,
 			wasDone: task.done,
+			fromDoneTag: !task.done && task.column === "done",
 			addCompletionDate: column === "done"
 				? formatLocalDate(getCurrentDate?.() ?? new Date())
 				: undefined,
 			keepColumnTag: getKeepColumnTagOnCompletion(),
+			noteTags,
 		};
 	}
 
@@ -583,6 +592,7 @@ export function createTaskActions({
 			addCompletionDate: formatLocalDate(getCurrentDate?.() ?? new Date()),
 			archiveStatusMarker: task.archiveStatusMarker,
 			keepColumnTag: getKeepColumnTagOnCompletion(),
+			noteTags: task.noteTags,
 		};
 	}
 
@@ -792,6 +802,7 @@ export function createTaskActions({
 					quickAction,
 					propertySchemaOption,
 					dates,
+					noteTags: task.noteTags,
 				});
 			});
 		},
@@ -1017,7 +1028,7 @@ export function createTaskActions({
 					{ kind: "tag-prefix", prefix, includeTags },
 					excludedTags,
 				);
-				return replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : []);
+				return replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : [], task.noteTags);
 			});
 		},
 
@@ -1066,13 +1077,14 @@ export function createTaskActions({
 			const roots = planned.filter(entry => !planned.some(other => other !== entry
 				&& other.metadata.fileHandle === entry.metadata.fileHandle && other.block.start < entry.block.start && other.block.end >= entry.block.end));
 			const destinationContents = await vault.read(destinationFile);
+			const destinationNoteTags = getInheritNoteTags() ? getNoteTagsFromContents(destinationContents) : EMPTY_NOTE_TAGS;
 			let nextDestination = destinationContents;
 			for (const root of roots) {
 				const blockRows = byFile.get(root.metadata.fileHandle)!.slice(root.block.start, root.block.end);
 				for (const entry of planned.filter(entry => entry.metadata.fileHandle === root.metadata.fileHandle
 					&& entry.block.start >= root.block.start && entry.block.end <= root.block.end)) {
 					const index = entry.block.start - root.block.start;
-					blockRows[index] = changeColumnTransform(blockRows[index]!, getColumnChangeOptions(entry.task, destinationColumn));
+					blockRows[index] = changeColumnTransform(blockRows[index]!, getColumnChangeOptions(entry.task, destinationColumn, destinationNoteTags));
 				}
 				nextDestination = insertNewTask(nextDestination, blockRows.map(row => removeContainerPrefix(row, root.block.indentation)).join("\n"));
 			}
@@ -1161,19 +1173,22 @@ export function createTaskActions({
 		},
 
 		async createTask(target, content, column, additionalTags = [], propertyValues = {}, groupProperty = null, additionalText = []) {
-			const taskLine = buildNewTaskLine({
-				content,
-				column,
-				columnDefinitions: getColumnDefinitions(),
-				getPlacementTagsForColumn,
-				propertySchemaOption: getPropertySchemaOption(),
-				additionalTags,
-				propertyValues,
-				groupProperty,
-				additionalText,
-			});
-			const insert = (contents: string) =>
-				insertNewTask(contents, taskLine, getTaskInsertionSettings());
+			const insert = (contents: string) => {
+				const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(contents) : undefined;
+				const taskLine = buildNewTaskLine({
+					content,
+					column,
+					columnDefinitions: getColumnDefinitions(),
+					getPlacementTagsForColumn,
+					propertySchemaOption: getPropertySchemaOption(),
+					additionalTags,
+					propertyValues,
+					groupProperty,
+					additionalText,
+					noteTags,
+				});
+				return insertNewTask(contents, taskLine, getTaskInsertionSettings());
+			};
 
 			// A new daily note is written once, with the task already in it.
 			const { file, written } = await prepareTarget(target, insert);

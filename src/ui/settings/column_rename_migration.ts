@@ -2,6 +2,7 @@ import type { TFile, Vault } from "obsidian";
 import type { ColumnDefinition, ColumnTag } from "../columns/columns";
 import type { SettingValues } from "./settings_store";
 import { getTagsFromContent } from "src/parsing/tags/tags";
+import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
 import {
 	getProtectedBoardFolderPath,
 	resolveScopeFilter,
@@ -104,6 +105,7 @@ async function updateFileForChangedColumns(
 ) {
 	const contents = await vault.read(file);
 	const rows = contents.split("\n");
+	const noteTags = settings.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
 	const oldPropertySchemaOption = settings.propertySchema ?? PropertySchemaOption.None;
 	const oldPropertySchema = getSchemaImpl(oldPropertySchemaOption);
 	const doneStatusMarkers = settings.doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS;
@@ -116,6 +118,7 @@ async function updateFileForChangedColumns(
 			settings.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,
 			settings.replaceArchiveTagWithStatus ?? false,
 			settings.archiveStatusMarkers ?? "",
+			noteTags,
 		)) {
 			continue;
 		}
@@ -125,10 +128,12 @@ async function updateFileForChangedColumns(
 		if (isStatusMatch(status, doneStatusMarkers)) {
 			continue;
 		}
+		const rowContent = row.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, "");
+		const { effectiveTags } = computeEffectiveTags(rowContent, getTagsFromContent(rowContent), noteTags);
 		const oldProperties = oldPropertySchema.parseProperties(row);
 		const matchedColumn = resolveMatchedColumnDefinition(oldColumnDefinitions, {
-			tags: getTagsFromContent(row),
-			content: row.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, ""),
+			tags: effectiveTags,
+			content: rowContent,
 			status,
 			priority: getPriorityMatchValue(oldPropertySchemaOption, oldProperties),
 			prioritySchema: getPriorityColumnContextSchema(oldPropertySchemaOption),
@@ -148,6 +153,7 @@ async function updateFileForChangedColumns(
 			sourceColumnDefinitions: oldColumnDefinitions,
 			propertySchemaOption: getMigrationSchema(changedColumn, oldPropertySchemaOption),
 			doneStatusMarker: Array.from(doneStatusMarkers)[0] ?? "x",
+			noteTags,
 		});
 		if (nextRow !== row) {
 			rows[i] = nextRow;

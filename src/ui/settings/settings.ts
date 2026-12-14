@@ -24,6 +24,8 @@ import {
 	shouldIncludeFilePath,
 } from "../tasks/scope";
 import { getTagsFromContent } from "src/parsing/tags/tags";
+import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
+import { parseSourceTaskLine } from "../tasks/source_block";
 import {
 	type ColumnDefinition,
 	getColumnWriteTags,
@@ -577,9 +579,13 @@ export class SettingsModal extends Modal {
 
 		for (const file of files) {
 			const contents = await this.app.vault.cachedRead(file);
+			const noteTags = this.settings.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
 			for (const row of contents.split("\n")) {
-				if (!row || !isTrackedTaskString(row, ignoredStatusMarkers, replaceArchiveTagWithStatus, archiveStatusMarkers)) continue;
-				for (const tag of getTagsFromContent(row)) {
+				if (!row || !isTrackedTaskString(row, ignoredStatusMarkers, replaceArchiveTagWithStatus, archiveStatusMarkers, noteTags)) continue;
+				const parsed = parseSourceTaskLine(row);
+				const rowContent = parsed ? parsed.content : row;
+				const { effectiveTags } = computeEffectiveTags(rowContent, getTagsFromContent(rowContent), noteTags);
+				for (const tag of effectiveTags) {
 					if (tag === "archived") continue;
 					tags.add(tag);
 				}
@@ -1517,8 +1523,8 @@ export class SettingsModal extends Modal {
 		const displaySection = createSection(
 			"display",
 			"Display",
-			"Section collapse, card metadata, filepath, and tag display behavior.",
-			["collapseEmptySections", "excludedTags", "excludedTaskTags", "showFilepath", "consolidateTags"],
+			"Section collapse, card metadata, filepath, and tag behavior.",
+			["collapseEmptySections", "excludedTags", "excludedTaskTags", "showFilepath", "consolidateTags", "inheritNoteTags"],
 		);
 		const statusMarkersSection = createSection(
 			"status-markers",
@@ -2181,6 +2187,21 @@ export class SettingsModal extends Modal {
 				});
 			})
 			.then((setting) => this.createOverrideChip(setting.nameEl, ["consolidateTags"]));
+
+		new Setting(displaySection)
+			.setName("Apply note tags to tasks")
+			.setDesc(
+				"Treat tags in a note's tags property as if they were on every task in that note. Add -#tag to a task to cancel one note tag. Moving a card writes -#tag instead of editing the note."
+			)
+			.addToggle((toggle) => {
+				toggle.setValue(this.settings.inheritNoteTags ?? false);
+				toggle.onChange((value) => {
+					this.settings.inheritNoteTags = value;
+					this.updateDirtyBanner();
+					void this.refreshAvailableColumnTags();
+				});
+			})
+			.then((setting) => this.createOverrideChip(setting.nameEl, ["inheritNoteTags"]));
 	}
 
 	private renderStatusMarkersSection(statusMarkersSection: HTMLDivElement) {
