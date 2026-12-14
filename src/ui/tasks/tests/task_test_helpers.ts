@@ -60,6 +60,7 @@ export interface TaskParseOptions {
 	columns?: ColumnDefinition[];
 	placementTags?: ColumnPlacementTagTable;
 	consolidateTags?: boolean;
+	noteTags?: ReadonlySet<string>;
 	doneStatusMarkers?: string;
 	cancelledStatusMarkers?: string;
 	ignoredStatusMarkers?: string;
@@ -82,6 +83,7 @@ export function parseTask(taskString: string, options: TaskParseOptions = {}): T
 		options.ignoredStatusMarkers,
 		options.replaceArchiveTagWithStatus,
 		options.archiveStatusMarkers,
+		options.noteTags,
 	)).toBe(true);
 
 	return new Task(
@@ -92,6 +94,8 @@ export function parseTask(taskString: string, options: TaskParseOptions = {}): T
 			columnDefinitions: columns,
 			columnPlacementTagTable: placementTags,
 			consolidateTags: options.consolidateTags ?? false,
+			inheritNoteTags: Boolean(options.noteTags && options.noteTags.size > 0),
+			noteTags: options.noteTags,
 			doneStatusMarkers: options.doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS,
 			cancelledStatusMarkers: options.cancelledStatusMarkers ?? DEFAULT_CANCELLED_STATUS_MARKERS,
 			ignoredStatusMarkers: options.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,

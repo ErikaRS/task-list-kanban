@@ -131,29 +131,40 @@ export function deriveDropPlan({
 }
 
 /**
- * Plans a drop onto a folded group header. Its semantic column is always the
- * source column. Overdue is an aggregate, not a writable property value, so
- * it deliberately remains unavailable as a collapsed-lane destination.
+ * Plans a drop onto a folded group header. When `column` is omitted (an outer
+ * group header spanning all columns), its semantic column is the source column
+ * and the drop only changes swimlane metadata. When `column` is provided (an
+ * inner group header for a specific column cell in column-dominant List
+ * layout), the drop also changes the column when `column !== dragging.fromColumn`.
+ * Overdue is an aggregate, not a writable property value, so it deliberately
+ * remains unavailable as a cross-lane collapsed destination.
  */
 export function deriveCollapsedGroupDropPlan({
 	dragging,
+	column,
 	secondaryId,
 	bucketMeta,
 	fileGroupTargetFilePath,
 	canWriteProperties,
-}: Omit<Parameters<typeof deriveDropPlan>[0], "column" | "changeColumnOverride">): DropPlan | null {
+}: Omit<Parameters<typeof deriveDropPlan>[0], "column" | "changeColumnOverride"> & {
+	column?: PrimaryBucketId;
+}): DropPlan | null {
 	const source = bucketMeta?.source;
-	if (source?.kind === "property" && secondaryId === `property:${source.key}:__overdue__`) {
+	if (
+		source?.kind === "property"
+		&& secondaryId === `property:${source.key}:__overdue__`
+		&& (column === undefined || dragging?.fromSecondaryId !== secondaryId)
+	) {
 		return null;
 	}
 	return deriveDropPlan({
 		dragging,
-		column: (dragging?.fromColumn ?? "uncategorised") as PrimaryBucketId,
+		column: column ?? ((dragging?.fromColumn ?? "uncategorised") as PrimaryBucketId),
 		secondaryId,
 		bucketMeta,
 		fileGroupTargetFilePath,
 		canWriteProperties,
-		changeColumnOverride: false,
+		changeColumnOverride: column === undefined ? false : undefined,
 	});
 }
 
@@ -192,18 +203,19 @@ export async function executeDropPlan({
 			return;
 		}
 		case "set-text":
-			await taskActions.updateSwimlaneText(taskIds, plan.literal, plan.literals);
-			if (plan.changeColumn) await taskActions.moveTasksToColumn(taskIds, column);
+			await taskActions.updateSwimlaneText(
+				taskIds, plan.literal, plan.literals, plan.changeColumn ? column : undefined,
+			);
 			return;
 		case "set-tag":
 			await taskActions.updateSwimlaneTag(
-				taskIds, plan.tag, plan.prefix, excludedTags, plan.includeTags,
+				taskIds, plan.tag, plan.prefix, excludedTags, plan.includeTags, plan.changeColumn ? column : undefined,
 			);
-			if (plan.changeColumn) await taskActions.moveTasksToColumn(taskIds, column);
 			return;
 		case "set-property":
-			await taskActions.updateSwimlaneProperty(taskIds, plan.key, plan.value);
-			if (plan.changeColumn) await taskActions.moveTasksToColumn(taskIds, column);
+			await taskActions.updateSwimlaneProperty(
+				taskIds, plan.key, plan.value, plan.changeColumn ? column : undefined,
+			);
 			return;
 		case "column-only":
 			await taskActions.moveTasksToColumn(taskIds, column);

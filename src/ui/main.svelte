@@ -32,7 +32,7 @@
 	} from "./tasks/task_grouping";
 	import IconButton from "./components/icon_button.svelte";
 	import Icon from "./components/icon.svelte";
-	import { readable, writable, type Writable, type Readable } from "svelte/store";
+	import { get, readable, writable, type Writable, type Readable } from "svelte/store";
 	import type { TaskActions } from "./tasks/actions";
 	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, type ColumnSizing, FlowDirection } from "./settings/settings_store";
 	import { getSchemaImpl } from "../parsing/properties/index";
@@ -112,10 +112,12 @@
 	} from "./selection/task_selection_store";
 	import type { CardActionMode } from "./selection/card_action_mode";
 	import { ConfirmModal } from "./settings/confirm_modal";
+	import { SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmationForBoard } from "./settings/subtask_delete_confirmation";
 
 	type TagGroupInputMode = "prefix" | "include";
 
 	export let app: App;
+	export let subtaskDeleteConfirmation: SubtaskDeleteConfirmationForBoard | undefined = undefined;
 	export let tasksStore: Writable<Task[]>;
 	export let tasksReadyStore: Readable<boolean> = readable(true);
 	export let archiveReader: ArchivePageReader | undefined = undefined;
@@ -149,6 +151,7 @@
 	export let requestSave: () => void;
 
 	const mobileCreation = writable<MobileCreationSession | null>(null);
+	setContext(SUBTASK_DELETE_CONFIRMATION, () => subtaskDeleteConfirmation?.(get(currentPathStore)));
 	setContext(MOBILE_CREATION, mobileCreation);
 	setContext<SelectedCards>(SELECTED_CARDS, {
 		getIds: () => getSelectedCommandTaskIds(),
@@ -1299,7 +1302,7 @@
 		requestSave();
 	}
 	$: archiveResetKey = JSON.stringify([$currentPathStore, $todayStore, appliedQueryText,
-		$settingsStore.columns, $settingsStore.consolidateTags, $settingsStore.doneStatusMarkers,
+		$settingsStore.columns, $settingsStore.consolidateTags, $settingsStore.inheritNoteTags, $settingsStore.doneStatusMarkers,
 		$settingsStore.cancelledStatusMarkers, $settingsStore.ignoredStatusMarkers,
 		$settingsStore.replaceArchiveTagWithStatus, $settingsStore.archiveStatusMarkers,
 		$settingsStore.excludedTaskTags, $settingsStore.treatNestedTasksAsSubtasks, $settingsStore.propertySchema]);

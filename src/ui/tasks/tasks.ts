@@ -1,4 +1,5 @@
 import { getTagsFromContent } from "../../parsing/tags/tags";
+import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import type { TFile, Vault } from "obsidian";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
@@ -14,7 +15,7 @@ import {
 	type SourceBlockNode,
 } from "./source_block";
 import { buildTaskForest, type TaskNode } from "./task_tree";
-import { isStatusMatch, readTaskLine, taskColumn, taskVisibility } from "./task_reading";
+import { effectiveTaskLineFacts, isStatusMatch, readTaskLine, taskColumn, taskVisibility } from "./task_reading";
 import { cardPolicy, deriveCards, type CardBoard, type VisibilityOf } from "./task_cards";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
@@ -35,6 +36,7 @@ export type Metadata = {
 export function getMarkerSettings(settings: SettingValues) {
 	return {
 		consolidateTags: settings.consolidateTags ?? false,
+		inheritNoteTags: settings.inheritNoteTags ?? false,
 		doneStatusMarkers: settings.doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: settings.cancelledStatusMarkers ?? DEFAULT_CANCELLED_STATUS_MARKERS,
 		ignoredStatusMarkers: settings.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,
@@ -61,6 +63,7 @@ export async function updateMapsFromFile({
 	columnDefinitionsStore,
 	columnPlacementTagTableStore,
 	consolidateTags,
+	inheritNoteTags = false,
 	doneStatusMarkers,
 	cancelledStatusMarkers,
 	ignoredStatusMarkers,
@@ -87,6 +90,7 @@ export async function updateMapsFromFile({
 	columnDefinitionsStore: Readable<ColumnDefinition[]>;
 	columnPlacementTagTableStore: Readable<ColumnPlacementTagTable>;
 	consolidateTags: boolean;
+	inheritNoteTags?: boolean;
 	doneStatusMarkers: string;
 	cancelledStatusMarkers: string;
 	ignoredStatusMarkers: string;
@@ -108,10 +112,13 @@ export async function updateMapsFromFile({
 		const rows = contents.split("\n");
 		const columnDefinitions = get(columnDefinitionsStore);
 		const columnPlacementTagTable = get(columnPlacementTagTableStore);
+		const noteTags = inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
 		const parseContext = {
 			columnDefinitions,
 			columnPlacementTagTable,
 			consolidateTags,
+			inheritNoteTags,
+			noteTags,
 			doneStatusMarkers,
 			cancelledStatusMarkers,
 			ignoredStatusMarkers,
@@ -228,8 +235,13 @@ export function cardBoardFromSourceTree(
 	return {
 		visibilityOf: visibilityFromSourceTree(nodesByRowIndex),
 		isCancelled: (node) => isStatusMatch(node.status, parseContext.cancelledStatusMarkers),
-		columnOf: (node, parentColumn) => taskColumn(node, readTaskLine(node.rawLine, node.status, parseContext),
-			parentColumn, parseContext.columnDefinitions, parseContext.propertySchema.id),
+		columnOf: (node, parentColumn) => taskColumn(
+			effectiveTaskLineFacts(node, parseContext.noteTags),
+			readTaskLine(node.rawLine, node.status, parseContext),
+			parentColumn,
+			parseContext.columnDefinitions,
+			parseContext.propertySchema.id,
+		),
 	};
 }
 

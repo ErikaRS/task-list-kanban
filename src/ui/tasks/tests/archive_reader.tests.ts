@@ -81,7 +81,7 @@ describe("archive pages", () => {
 		h.reader.next(); await settle();
 		expect(get(h.reader.state).cards.map(card => card.task.content)).toEqual(["Last #archived"]);
 		await h.reader.restore(card);
-		expect(h.contents.get("scope/a.md")).toBe(source.replace("Multiline #archived", "Multiline "));
+		expect(h.contents.get("scope/a.md")).toBe(source.replace("Multiline #archived", "Multiline"));
 		h.reader.close();
 	});
 
@@ -134,7 +134,7 @@ describe("archive pages", () => {
 		h.contents.set("scope/a.md", source);
 		await settle();
 		await h.reader.restore(get(h.reader.state).cards[0]!);
-		expect(h.contents.get("scope/a.md")).toBe("- [x] Same  #archived-old ✅ 2026-01-01\n  note\n- [ ] Same #archived");
+		expect(h.contents.get("scope/a.md")).toBe("- [x] Same #archived-old ✅ 2026-01-01\n  note\n- [ ] Same #archived");
 		expect(h.prepare).toHaveBeenCalledOnce();
 		expect(second?.row).toBe(2);
 		await settle();
@@ -167,6 +167,23 @@ describe("archive pages", () => {
 		h.config.nested = false;
 		h.reader.refresh(); await settle();
 		expect(get(h.reader.state).cards.map(c => c.row)).toEqual([0, 4, 6]);
+		h.reader.close();
+	});
+
+	it("shows tasks archived by a note tag and writes -#archived when restoring", async () => {
+		vi.setSystemTime(new Date(2026, 5, 15, 12));
+		const source = "---\ntags: [archived]\n---\n- [ ] Old item\n- [ ] Already restored -#archived";
+		const h = harness({ "scope/a.md": source }, {
+			inheritNoteTags: true,
+			propertySchema: PropertySchemaOption.TasksPlugin,
+		});
+		h.reader.open(() => true); await settle();
+		const cards = get(h.reader.state).cards;
+		expect(cards.map((card) => card.task.content)).toEqual(["Old item"]);
+		await h.reader.restore(cards[0]!);
+		expect(h.contents.get("scope/a.md")).toBe(
+			"---\ntags: [archived]\n---\n- [x] Old item -#archived ✅ 2026-06-15\n- [ ] Already restored -#archived",
+		);
 		h.reader.close();
 	});
 });

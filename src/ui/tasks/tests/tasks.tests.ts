@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseFilterQuery, taskMatchesFilterQuery } from "../../filters/filter_query";
 import { writable } from "svelte/store";
 import { NoneSchema } from "../../../parsing/properties/none_schema";
 import { updateMapsFromFile } from "../tasks";
@@ -297,10 +298,49 @@ describe("previewSourceChildren", () => {
 	});
 });
 
+describe("note tags parsing and filtering (SPEC 0067)", () => {
+	const hassNote = "---\ntags: [hass, todo]\n---\n- [ ] Fix sensor\n- [ ] Skip sensor -#hass -#todo";
+
+	it("ignores note tags and keeps -#tag as plain text when inheritNoteTags is off", async () => {
+		const { tasks } = await parseFileTasks(hassNote, { inheritNoteTags: false });
+		expect(tasks.map((t) => t.content)).toEqual(["Fix sensor", "Skip sensor -#hass -#todo"]);
+		expect(tasks[0]!.tags).toEqual(new Set());
+		expect(tasks[0]!.column).toBeUndefined();
+	});
+
+	it("applies note tags to filters, excludedTaskTags, done, and archived when inheritNoteTags is on", async () => {
+		const { tasks } = await parseFileTasks(hassNote, { inheritNoteTags: true });
+		expect(tasks[0]!.column).toBe("todo");
+		expect(tasks[1]!.column).toBeUndefined();
+		const hassQuery = parseFilterQuery("tag:hass", []);
+		expect(tasks.filter((task) => taskMatchesFilterQuery(task, hassQuery, new Date())).map((t) => t.content)).toEqual([
+			"Fix sensor",
+		]);
+		expect(tasks[1]!.content).toBe("Skip sensor");
+
+		const excluded = await parseFileTasks(hassNote, {
+			inheritNoteTags: true,
+			excludedTaskTags: new Set(["hass"]),
+		});
+		expect(excluded.tasks.map((t) => t.content)).toEqual(["Skip sensor"]);
+
+		const doneNote = await parseFileTasks("---\ntags: [done]\n---\n- [ ] Auto done\n- [ ] Still open -#done", {
+			inheritNoteTags: true,
+		});
+		expect(doneNote.tasks.map((t) => t.boardColumn)).toEqual(["done", "uncategorised"]);
+
+		const archivedNote = await parseFileTasks("---\ntags: [archived]\n---\n- [ ] Hidden\n- [ ] Kept -#archived", {
+			inheritNoteTags: true,
+		});
+		expect(archivedNote.tasks.map((t) => t.content)).toEqual(["Kept"]);
+	});
+});
+
 async function parseFileTasks(
 	contents: string,
 	options: {
 		treatNestedTasksAsSubtasks?: boolean;
+		inheritNoteTags?: boolean;
 		ignoredStatusMarkers?: string;
 		replaceArchiveTagWithStatus?: boolean;
 		archiveStatusMarkers?: string;
@@ -325,6 +365,7 @@ async function parseFileTasks(
 		columnDefinitionsStore: writable(columns),
 		columnPlacementTagTableStore: writable(placementTags),
 		consolidateTags: false,
+		inheritNoteTags: options.inheritNoteTags ?? false,
 		doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,
 		ignoredStatusMarkers: options.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PropertySchemaOption } from "../../../parsing/properties";
 import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
-import { archiveTransform, changeColumnTransform, replaceStatusMarker } from "../column_change";
+import { archiveTransform, changeColumnTransform, replacePlacementTags, replaceStatusMarker } from "../column_change";
 
 const columns: ColumnDefinition[] = [
 	{ id: "backlog" as ColumnTag, label: "Backlog", matchMode: "name", matchTags: [] },
@@ -357,5 +357,87 @@ describe("archiveTransform", () => {
 describe("replaceStatusMarker", () => {
 	it("replaces only the checkbox marker", () => {
 		expect(replaceStatusMarker("  * [ ] Ship [x] #note", "/")).toBe("  * [/] Ship [x] #note");
+	});
+});
+
+describe("note tags write rule (SPEC 0067)", () => {
+	const noteTags = new Set(["doing"]);
+	const specColumns: ColumnDefinition[] = [
+		{ id: "backlog" as ColumnTag, label: "Backlog", matchMode: "name", matchTags: [] },
+		{ id: "doing" as ColumnTag, label: "Doing", matchMode: "name", matchTags: [] },
+		{ id: "review" as ColumnTag, label: "Review", matchMode: "status", matchTags: [], matchStatus: "/" },
+	];
+
+	it("covers every cell of the write-rule table including a tag on both line and note", () => {
+		expect(replacePlacementTags("- [ ] Fix #home", ["home"], [], noteTags)).toBe("- [ ] Fix");
+		expect(replacePlacementTags("- [ ] Fix", [], ["home"], noteTags)).toBe("- [ ] Fix #home");
+		expect(replacePlacementTags("- [ ] Fix", ["doing"], [], noteTags)).toBe("- [ ] Fix -#doing");
+		expect(replacePlacementTags("- [ ] Fix #doing", ["doing"], [], noteTags)).toBe("- [ ] Fix -#doing");
+		expect(replacePlacementTags("- [ ] Fix -#doing", [], ["doing"], noteTags)).toBe("- [ ] Fix");
+		expect(replacePlacementTags("- [ ] Fix", [], ["doing"], noteTags)).toBe("- [ ] Fix");
+	});
+
+	it("matches every transition of the SPEC 0067 column example", () => {
+		const move = (line: string, fromColumn: ColumnTag | undefined, toColumn: ColumnTag | "uncategorised" | "done") =>
+			changeColumnTransform(line, {
+				fromColumn,
+				toColumn,
+				columnDefinitions: specColumns,
+				propertySchemaOption: PropertySchemaOption.None,
+				doneStatusMarker: "x",
+				noteTags,
+			});
+
+		const toBacklog = move("- [ ] Fix sensor", "doing" as ColumnTag, "backlog" as ColumnTag);
+		expect(toBacklog).toBe("- [ ] Fix sensor -#doing #backlog");
+		expect(move(toBacklog, "backlog" as ColumnTag, "doing" as ColumnTag)).toBe("- [ ] Fix sensor");
+		const toUncat = move("- [ ] Fix sensor", "doing" as ColumnTag, "uncategorised");
+		expect(toUncat).toBe("- [ ] Fix sensor -#doing");
+		expect(move(toUncat, undefined, "doing" as ColumnTag)).toBe("- [ ] Fix sensor");
+		expect(move("- [ ] Fix sensor", "doing" as ColumnTag, "review" as ColumnTag)).toBe("- [/] Fix sensor -#doing");
+	});
+
+	it("handles name-matched camelCase note tags, done note tag, and archived note tag", () => {
+		const inProgressColumns: ColumnDefinition[] = [
+			{ id: "in-progress" as ColumnTag, label: "In Progress", matchMode: "name", matchTags: [] },
+			{ id: "backlog" as ColumnTag, label: "Backlog", matchMode: "name", matchTags: [] },
+		];
+		const camelNote = new Set(["InProgress"]);
+		const movedOut = changeColumnTransform("- [ ] Build", {
+			fromColumn: "in-progress" as ColumnTag,
+			toColumn: "backlog" as ColumnTag,
+			columnDefinitions: inProgressColumns,
+			propertySchemaOption: PropertySchemaOption.None,
+			doneStatusMarker: "x",
+			noteTags: camelNote,
+		});
+		expect(movedOut).toBe("- [ ] Build -#InProgress #backlog");
+		expect(changeColumnTransform(movedOut, {
+			fromColumn: "backlog" as ColumnTag,
+			toColumn: "in-progress" as ColumnTag,
+			columnDefinitions: inProgressColumns,
+			propertySchemaOption: PropertySchemaOption.None,
+			doneStatusMarker: "x",
+			noteTags: camelNote,
+		})).toBe("- [ ] Build");
+
+		expect(changeColumnTransform("- [ ] Finished", {
+			fromColumn: undefined,
+			toColumn: "backlog" as ColumnTag,
+			columnDefinitions: specColumns,
+			propertySchemaOption: PropertySchemaOption.None,
+			doneStatusMarker: "x",
+			fromDoneTag: true,
+			noteTags: new Set(["done"]),
+		})).toBe("- [ ] Finished -#done #backlog");
+
+		expect(archiveTransform("- [ ] Reopened -#archived", {
+			fromColumn: undefined,
+			columnDefinitions: specColumns,
+			propertySchemaOption: PropertySchemaOption.None,
+			doneStatusMarker: "x",
+			wasDone: false,
+			noteTags: new Set(["archived"]),
+		})).toBe("- [x] Reopened");
 	});
 });

@@ -20,6 +20,8 @@ export const GLOBAL_SETTINGS_VERSION = 1;
 export interface GlobalSettings {
 	version: typeof GLOBAL_SETTINGS_VERSION;
 	boardDefaults: Partial<SettingValues>;
+	/** Remembered dialog dismissals by board path; no settings control or global default. */
+	skipSubtaskDeleteConfirmationFor?: string[];
 	defaultView?: GlobalDefaultViewProperties;
 	globalViews?: SavedView[];
 	boardList?: BoardListSettings;
@@ -87,6 +89,7 @@ export const BOARD_DEFAULT_SETTING_KEYS = [
 	"excludedTaskTags",
 	"showFilepath",
 	"consolidateTags",
+	"inheritNoteTags",
 	"collapseEmptySections",
 	"propertyDisplay",
 ] as const satisfies readonly (keyof SettingValues)[];
@@ -166,6 +169,9 @@ export function parseGlobalSettings(data: unknown): GlobalSettings {
 		version: GLOBAL_SETTINGS_VERSION,
 		boardDefaults: parsedBoardDefaults,
 	};
+	const skippedBoards = normalizeBoardPaths(Array.isArray(data.skipSubtaskDeleteConfirmationFor)
+		? data.skipSubtaskDeleteConfirmationFor : []);
+	if (skippedBoards.length > 0) settings.skipSubtaskDeleteConfirmationFor = skippedBoards;
 	if (savedViewHasProperties(parsedDefaultView)) {
 		settings.defaultView = parsedDefaultView;
 	}
@@ -288,6 +294,7 @@ export function removeBoardPathFromGlobalSettings(
 
 	return cloneGlobalSettings({
 		...settings,
+		skipSubtaskDeleteConfirmationFor: settings.skipSubtaskDeleteConfirmationFor?.filter(boardPath => boardPath !== path),
 		...(boardPaths.length > 0 || unpinnedPaths.length > 0
 			? {
 					boardList: {
@@ -363,6 +370,9 @@ function cloneGlobalSettings(settings: GlobalSettings): GlobalSettings {
 	return {
 		version: GLOBAL_SETTINGS_VERSION,
 		boardDefaults: pickBoardDefaultSettings(settings.boardDefaults ?? {}),
+		...(settings.skipSubtaskDeleteConfirmationFor?.length
+			? { skipSubtaskDeleteConfirmationFor: [...settings.skipSubtaskDeleteConfirmationFor] }
+			: {}),
 		...(settings.defaultView && savedViewHasProperties(settings.defaultView)
 			? { defaultView: cloneJson(settings.defaultView) }
 			: {}),

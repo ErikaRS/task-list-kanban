@@ -245,9 +245,43 @@ describe("deriveCollapsedGroupDropPlan", () => {
 			excludedTags: [],
 		});
 		expect(taskActions.updateSwimlaneTag).toHaveBeenCalledWith(
-			["task-1"], "project/alpha", "project/", [], undefined,
+			["task-1"], "project/alpha", "project/", [], undefined, undefined,
 		);
 		expect(taskActions.moveTasksToColumn).not.toHaveBeenCalled();
+	});
+
+	it("targets the enclosing column for a collapsed inner cell header", () => {
+		const source: GroupSource = { kind: "text", literals: ["[[Project A]]", "[[Project B]]"] };
+		// Same lane in another column changes only the column.
+		expect(deriveCollapsedGroupDropPlan({
+			dragging: dragging({ fromColumn: COLUMN, fromSecondaryId: "lane-a" }),
+			column: OTHER_COLUMN,
+			secondaryId: "lane-a",
+			bucketMeta: { source, value: "[[Project A]]" },
+			fileGroupTargetFilePath: null,
+			canWriteProperties: false,
+		})).toEqual({ kind: "column-only", changeColumn: true });
+
+		// Cross lane in another column changes both lane and column.
+		expect(deriveCollapsedGroupDropPlan({
+			dragging: dragging({ fromColumn: COLUMN, fromSecondaryId: "lane-a" }),
+			column: OTHER_COLUMN,
+			secondaryId: "unassigned",
+			bucketMeta: { source, value: null },
+			fileGroupTargetFilePath: null,
+			canWriteProperties: false,
+		})).toEqual({ kind: "set-text", literal: null, literals: source.literals, changeColumn: true });
+
+		// Cross-lane drop onto Overdue is still rejected.
+		const overdueSource = { kind: "property", key: "due", collapsePastDates: true } as const;
+		expect(deriveCollapsedGroupDropPlan({
+			dragging: dragging({ fromColumn: COLUMN, fromSecondaryId: "property:due:today" }),
+			column: OTHER_COLUMN,
+			secondaryId: "property:due:__overdue__",
+			bucketMeta: { source: overdueSource, value: null },
+			fileGroupTargetFilePath: null,
+			canWriteProperties: true,
+		})).toBeNull();
 	});
 });
 
@@ -259,16 +293,16 @@ describe("text lane drops", () => {
 		expect(derive({ column: OTHER_COLUMN, bucketMeta: { source, value: null } })).toEqual({ kind: "set-text", literal: null, literals: source.literals, changeColumn: true });
 		expect(deriveCollapsedGroupDropPlan({ dragging: dragging(), secondaryId: "lane-b", bucketMeta: meta, fileGroupTargetFilePath: null, canWriteProperties: false })?.kind).toBe("set-text");
 	});
-	it("edits the lane before moving the column, and skips column writes on lane-only moves", async () => {
-		const events: string[] = [];
-		const updateSwimlaneText = vi.fn(async () => { events.push("lane"); });
-		const moveTasksToColumn = vi.fn(async () => { events.push("column"); });
+	it("passes target column into the single swimlane write when changing columns, and omits it on lane-only moves", async () => {
+		const updateSwimlaneText = vi.fn(async () => {});
+		const moveTasksToColumn = vi.fn(async () => {});
 		const args = { taskActions: { updateSwimlaneText, moveTasksToColumn } as never, taskIds: ["task-1"], taskSecondaryIds: {}, targetFile: null, column: COLUMN, excludedTags: [] };
 		await executeDropPlan({ ...args, plan: { kind: "set-text", literal: "[[Project B]]", literals: source.literals, changeColumn: true } });
-		expect(updateSwimlaneText).toHaveBeenCalledWith(["task-1"], "[[Project B]]", source.literals);
-		expect(events).toEqual(["lane", "column"]);
-		events.length = 0;
+		expect(updateSwimlaneText).toHaveBeenCalledWith(["task-1"], "[[Project B]]", source.literals, COLUMN);
+		expect(moveTasksToColumn).not.toHaveBeenCalled();
+		updateSwimlaneText.mockClear();
 		await executeDropPlan({ ...args, plan: { kind: "set-text", literal: null, literals: source.literals, changeColumn: false } });
-		expect(events).toEqual(["lane"]);
+		expect(updateSwimlaneText).toHaveBeenCalledWith(["task-1"], null, source.literals, undefined);
+		expect(moveTasksToColumn).not.toHaveBeenCalled();
 	});
 });

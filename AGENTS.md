@@ -23,6 +23,9 @@ When writing code, you must not finish until all of these succeed:
 - Use deterministic promises, Svelte ticks, or fake timers instead of sleeps and polling when the completion signal is available. Use small fixtures that cross the relevant boundary.
 - Run focused tests while iterating, then run the full quality gates before handing off. Measure suite runtime when changing test infrastructure; keep file isolation enabled.
 
+## Manual Testing
+- The user always performs manual testing. Agents run automated checks and provide any relevant manual checks for the user; do not operate Obsidian or perform manual UI testing.
+
 ## 🧩 Embedded Boards
 Notes can embed a read-only board (`task-list-kanban` code block, SPEC 0057). It renders the board's own components with no `taskActions`, so board changes reach embeds. See "Embedded Boards" in `README.architecture.md`. When changing the board:
 - Hide any new button, menu, editor, or drop target when `taskActions` is undefined (in `board_matrix_desktop`, `board_list`, `DesktopAxisHeader`, `ListSectionHeader`, `ColumnHeader`, `BoardCell`, `task.svelte`, `TaskSourceRow`).

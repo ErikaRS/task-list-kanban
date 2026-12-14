@@ -153,4 +153,21 @@ describe("createEmbeddedBoardController", () => {
 			"height: 10": "This task-list-kanban block has errors.",
 		});
 	});
+
+	it("applies inheritNoteTags through board snapshots for filters and column placement", async () => {
+		const h = harness([
+			{
+				path: "boards/Hass.md",
+				board: { columns: ["Todo" as never], inheritNoteTags: true },
+			},
+			{
+				path: "boards/sensors.md",
+				content: "---\ntags: [hass, todo]\n---\n- [ ] Check sensor\n- [ ] Ignored -#hass",
+			},
+		]);
+		const controller = h.mount("board: Hass\nfilter: tag:hass");
+		await flush();
+		expect(cellTasks(h.last(), "column-todo")).toEqual(["Check sensor"]);
+		controller.stop();
+	});
 });

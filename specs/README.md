@@ -1,13 +1,12 @@
 # Specification index
 
-Reviewed: 2026-12-05
+Reviewed: 2026-12-13
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-- [0066 — Fill-Width Columns](SPEC_0066__IN_PROGRESS__FILL_WIDTH_COLUMNS.md) — Approved; implementation not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
-- [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
+- [0066 — Fill-Width Columns](SPEC_0066__IN_PROGRESS__FILL_WIDTH_COLUMNS.md) — Phase 1 (Fill on the full board and embeds) implemented; manual checks open. Phase 2 (saved views, default, docs) not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 
 ## Completed and historical specs
 
@@ -80,6 +79,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
 - [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
+- [0067 — Apply Note Tags to Tasks](complete/SPEC_0067__COMPLETE__NOTE_TAGS_ON_TASKS.md) — Per-board (inheritable) **Apply note tags to tasks** setting under Task properties applies YAML frontmatter `tags`/`tag` entries to every task identically to task-line tags, with `-#tag` opt-out markers written/cleared surgically on column, swimlane, and archive actions. Owner confirmed manual acceptance on 2026-12-13. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
 - [0068 — Board Intent Banner](complete/SPEC_0068__COMPLETE__BOARD_INTENT.md) — Owner confirmed manual acceptance on 2026-12-08; implemented in [#251](https://github.com/ErikaRS/task-list-kanban/pull/251). Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 - [0069 — Task Tree Model](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md) — Every task line parses into one read-only tree; columns and cards are derived per board, with no behavior change. Owner confirmed manual acceptance on 2026-12-12; implemented in [#258](https://github.com/ErikaRS/task-list-kanban/pull/258) and [#260](https://github.com/ErikaRS/task-list-kanban/pull/260). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
 - [0070 — Nested Subtask Cards](complete/SPEC_0070__COMPLETE__NESTED_SUBTASK_CARDS.md) — With nested mode on, a subtask placed in another column becomes its own card with its whole subtree, its parent keeps a faded `→ Column` row, and drags move subtasks across and back. Open, done, and cancelled never place a subtask. Owner confirmed manual acceptance on 2026-12-12; implemented in [#261](https://github.com/ErikaRS/task-list-kanban/pull/261). Built on SPEC 0069; replaces [#247](https://github.com/ErikaRS/task-list-kanban/pull/247). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246), [#222](https://github.com/ErikaRS/task-list-kanban/issues/222).

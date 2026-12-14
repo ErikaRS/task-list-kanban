@@ -226,6 +226,8 @@ Quick action, and embedded read-only boards do not show it.
 
 Enable **Consolidate tags** in settings to move non-column tags to the card footer.
 
+Enable **Apply note tags to tasks** under **Task properties** in board settings (or in plugin-wide board defaults) to treat tags in a note's YAML `tags` (or legacy `tag`) property as if they were written on every task in that note. Note tags work identically to task-line tags across filters, columns, tag swimlanes, excluded task tags, tag accent colors, card display, embedded boards, dashboard counts, and the archive column. Add `-#tag` to a task line to opt that task out of a single note tag; when a board action would remove a note tag (such as dragging a card to another column or swimlane, or restoring a task from an `archived`-tagged note), the board writes `-#tag` on the task line instead of editing the note's properties, and removes `-#tag` when moving the task back. Active `-#tag` markers are hidden from card previews while staying editable in the raw Markdown editor; inactive markers (for tags not on the note, or when the setting is off) stay plain text. Note that removing a tag directly from a note's `tags` property does not automatically strip existing `-#tag` markers from task lines in that note—direct file edits do not run board write logic—so any leftover markers remain in the Markdown and show as plain text until you remove them.
+
 The **Excluded tags** setting hides configured tags from cards, tag grouping, and consolidated tag footers. A settings button can automatically exclude all tags mapped to active columns.
 
 ### Layout
@@ -354,6 +356,11 @@ cycle status directly; nested items can be edited, added, deleted, and reordered
 from the card. When this setting is off, nested tasks get their own board
 cards instead, so a card shows its nested notes and bullets but not the nested
 tasks (or anything nested under them), and no task appears twice.
+
+Deleting a nested row asks for confirmation. Check **Don't ask again for this
+board** when confirming to skip future subtask delete prompts on that board.
+Other boards keep asking. The choice is remembered when the board is reopened.
+
 Add a subtask with the card's **Add subtask** button: in the action row below the
 task text on Table cards, or on the task line in the List layout. It works on a
 folded card too, and unfolds the card to show the new subtask. Move a subtask

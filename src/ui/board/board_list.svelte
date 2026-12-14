@@ -160,6 +160,7 @@
 								{taskActions}
 								{excludedTags}
 								{propertySchemaOption}
+								column={pBucket.id}
 							/>
 						{/if}
 						{#if !isCellFolded(pBucket, sBucket)}

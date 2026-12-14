@@ -24,6 +24,8 @@
 	export let taskActions: TaskActions | undefined = undefined;
 	export let excludedTags: string[] = [];
 	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
+	/** Set when this header belongs to a specific column's cell in column-dominant List layout. */
+	export let column: PrimaryBucketId | undefined = undefined;
 
 	$: fileGroupTargetFile = (() => {
 		if (!app || bucket.meta?.source?.kind !== "file" || typeof bucket.meta.value !== "string") return null;
@@ -35,6 +37,7 @@
 	$: groupDropPlan = collapsible && isCollapsed && draggingData
 		? deriveCollapsedGroupDropPlan({
 			dragging: draggingData,
+			column,
 			secondaryId: bucket.id,
 			bucketMeta: bucket.meta,
 			fileGroupTargetFilePath: fileGroupTargetFile?.path ?? null,
@@ -61,7 +64,7 @@
 			taskIds,
 			taskSecondaryIds: draggingData.taskSecondaryIds,
 			targetFile: fileGroupTargetFile,
-			column: (draggingData.fromColumn ?? "uncategorised") as PrimaryBucketId,
+			column: column ?? ((draggingData.fromColumn ?? "uncategorised") as PrimaryBucketId),
 			excludedTags,
 		});
 		clearColumnSelections(taskIds);

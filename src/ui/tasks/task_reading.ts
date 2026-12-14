@@ -3,6 +3,7 @@
 // setting to read (visibility, done, properties, column) is derived here,
 // as pure functions of a line's facts and the settings.
 import { getTagsFromContent } from "../../parsing/tags/tags";
+import { computeEffectiveTags, EMPTY_NOTE_TAGS } from "../../parsing/tags/note_tags";
 import { getSchemaImpl } from "../../parsing/properties";
 import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from "../../parsing/properties/property_schema";
 import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
@@ -54,11 +55,27 @@ export function isStatusMatch(statusContent: string | undefined, markers: string
 	return markersChars.includes(singleChar);
 }
 
-export function isArchivedTaskString(input: string, statusMode = false, markers = ""): boolean {
+/** Returns line facts with effective tags (line tags + uncancelled note tags, SPEC 0067). */
+export function effectiveTaskLineFacts(
+	facts: TaskLineFacts,
+	noteTags?: ReadonlySet<string>,
+): TaskLineFacts {
+	if (!noteTags || noteTags.size === 0) return facts;
+	const { effectiveTags } = computeEffectiveTags(facts.content, facts.tags, noteTags);
+	return { ...facts, tags: effectiveTags };
+}
+
+export function isArchivedTaskString(
+	input: string,
+	statusMode = false,
+	markers = "",
+	noteTags: ReadonlySet<string> = EMPTY_NOTE_TAGS,
+): boolean {
 	const parsed = parseSourceTaskLine(input);
-	return parsed !== null && (statusMode
-		? isStatusMatch(parsed.status, markers)
-		: getTagsFromContent(parsed.content).has("archived"));
+	if (!parsed) return false;
+	if (statusMode) return isStatusMatch(parsed.status, markers);
+	const { effectiveTags } = computeEffectiveTags(parsed.content, getTagsFromContent(parsed.content), noteTags);
+	return effectiveTags.has("archived");
 }
 
 export type TaskVisibility = "visible" | "ignored" | "archived";
@@ -73,14 +90,21 @@ export function taskVisibility(
 		ignoredStatusMarkers: string;
 		replaceArchiveTagWithStatus?: boolean;
 		archiveStatusMarkers?: string;
+		noteTags?: ReadonlySet<string>;
 	},
 	excludedTaskTags: ReadonlySet<string>,
 ): TaskVisibility {
-	if (isStatusMatch(facts.status, settings.ignoredStatusMarkers)
-		|| Array.from(facts.tags).some((tag) => excludedTaskTags.has(tag.toLowerCase()))) {
+	const effective = effectiveTaskLineFacts(facts, settings.noteTags);
+	if (isStatusMatch(effective.status, settings.ignoredStatusMarkers)
+		|| Array.from(effective.tags).some((tag) => excludedTaskTags.has(tag.toLowerCase()))) {
 		return "ignored";
 	}
-	return isArchivedTaskString(facts.rawLine, settings.replaceArchiveTagWithStatus ?? false, settings.archiveStatusMarkers ?? "")
+	return isArchivedTaskString(
+		effective.rawLine,
+		settings.replaceArchiveTagWithStatus ?? false,
+		settings.archiveStatusMarkers ?? "",
+		settings.noteTags,
+	)
 		? "archived"
 		: "visible";
 }

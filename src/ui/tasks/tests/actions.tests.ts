@@ -6,6 +6,7 @@ import { DataviewSchema } from "../../../parsing/properties/dataview_schema";
 import { NoneSchema } from "../../../parsing/properties/none_schema";
 import { TasksPluginSchema } from "../../../parsing/properties/tasks_schema";
 import { createColumnData, type ColumnDefinition, type ColumnTag } from "../../columns/columns";
+import { executeDropPlan, type DropPlan } from "../../board/drop_plan";
 import { createTaskActions, type TaskActions } from "../actions";
 import type { DailyNoteSource } from "../daily_note";
 import { collectPresentManualOrderKeys, manualOrderKey, type ManualOrderStore } from "../manual_order";
@@ -1883,6 +1884,7 @@ function setupActions(
 	options: {
 		statusMarkerOrder?: string;
 		keepColumnTagOnCompletion?: boolean;
+		inheritNoteTags?: boolean;
 		getTaskInsertionSettings?: Parameters<typeof createTaskActions>[0]["getTaskInsertionSettings"];
 		prepareFileContentsForWrite?: Parameters<typeof createTaskActions>[0]["prepareFileContentsForWrite"];
 		initialManualOrder?: ManualOrderStore;
@@ -1915,6 +1917,7 @@ function setupActions(
 		getPropertySchemaOption: () => propertySchemaOption,
 		getStatusMarkerOrder: () => options.statusMarkerOrder ?? "",
 		getKeepColumnTagOnCompletion: () => options.keepColumnTagOnCompletion ?? false,
+		getInheritNoteTags: () => options.inheritNoteTags ?? false,
 		getCurrentDate: () => new Date(2026, 5, 15, 12),
 		getManualOrder,
 		setManualOrder: (next) => { manualOrder = next; },
@@ -2028,5 +2031,125 @@ describe("surgical text swimlane actions", () => {
 		const { actions, contents } = setupActions(line, PropertySchemaOption.None, new Map([[task.id, task]]), new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]), file);
 		await actions.updateSwimlaneText([task.id], literal, ["[[Project A]]", "[[Project B]]"]);
 		expect(contents()).toBe(expected);
+	});
+});
+
+describe("note tags in tag swimlanes and new tasks (SPEC 0067)", () => {
+	it("moves a task between note-tag, line-tag, and Unassigned lanes using the write rule", async () => {
+		const noteTags = new Set(["hass"]);
+		const file = { path: "hass.md" };
+		const run = async (line: string, target: string | null, includeTags?: string[]) => {
+			const task = parseTask(line, { noteTags, path: file.path });
+			const { actions, contents } = setupActions(
+				line,
+				PropertySchemaOption.None,
+				new Map([[task.id, task]]),
+				new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]),
+				file,
+				[],
+				{ inheritNoteTags: true },
+			);
+			await actions.updateSwimlaneTag([task.id], target, "", [], includeTags);
+			return contents();
+		};
+
+		const toHome = await run("- [ ] Fix sensor", "home");
+		expect(toHome).toBe("- [ ] Fix sensor -#hass #home");
+		expect(await run(toHome, "hass")).toBe("- [ ] Fix sensor");
+		expect(await run("- [ ] Fix sensor", null)).toBe("- [ ] Fix sensor -#hass");
+
+		// Include list ranks note tag first; dragging to line tag's lane cancels note tag without duplicating #beta.
+		const alphaNote = new Set(["alpha"]);
+		const line = "- [ ] Fix sensor #beta";
+		const task = parseTask(line, { noteTags: alphaNote, path: file.path });
+		const { actions, contents } = setupActions(
+			line,
+			PropertySchemaOption.None,
+			new Map([[task.id, task]]),
+			new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]),
+			file,
+			[],
+			{ inheritNoteTags: true },
+		);
+		await actions.updateSwimlaneTag([task.id], "beta", "", [], ["alpha", "beta"]);
+		expect(contents()).toBe("- [ ] Fix sensor #beta -#alpha");
+	});
+
+	it("omits destination note tags when creating a new task in a tagged note", async () => {
+		const file = { path: "hass.md" };
+		const { actions, contents } = setupActions(
+			"---\ntags: [hass]\n---\n",
+			PropertySchemaOption.None,
+			new Map(),
+			new Map(),
+			file,
+			[],
+			{ inheritNoteTags: true },
+		);
+		await actions.createTask(file as never, "Check thermostat", "uncategorised", ["hass"]);
+		expect(contents()).toBe("---\ntags: [hass]\n---\n- [ ] Check thermostat\n");
+	});
+
+	it("commits cross-lane and cross-column drops atomically in a single write", async () => {
+		const columns: ColumnDefinition[] = [
+			...createNameModeColumns(["Doing"]),
+			{ id: "home" as ColumnTag, label: "@home", matchMode: "text", matchTags: [] },
+		];
+		const runDrop = async (
+			line: string,
+			plan: DropPlan,
+			options: { noteTags?: ReadonlySet<string>; schemaOption?: PropertySchemaOption } = {},
+		) => {
+			const file = { path: "daily.md" };
+			const schemaOption = options.schemaOption ?? PropertySchemaOption.None;
+			const propertySchema = schemaOption === PropertySchemaOption.TasksPlugin ? new TasksPluginSchema() : new NoneSchema();
+			const task = parseTask(line, { columns, noteTags: options.noteTags, propertySchema, path: file.path });
+			const { actions, contents } = setupActions(
+				line,
+				schemaOption,
+				new Map([[task.id, task]]),
+				new Map([[task.id, { fileHandle: file, rowIndex: 0 }]]),
+				file,
+				columns,
+				{ inheritNoteTags: true },
+			);
+			await executeDropPlan({
+				plan,
+				taskActions: actions,
+				taskIds: [task.id],
+				taskSecondaryIds: {},
+				targetFile: null,
+				column: "home" as ColumnTag,
+				excludedTags: [],
+			});
+			return contents();
+		};
+
+		// Text lane + note-tag column (to another lane and to Unassigned)
+		expect(await runDrop(
+			"- [ ] Check thermostat [[Project A]]",
+			{ kind: "set-text", literal: "[[Project B]]", literals: ["[[Project A]]", "[[Project B]]"], changeColumn: true },
+			{ noteTags: new Set(["doing"]) },
+		)).toBe("- [ ] Check thermostat [[Project B]] @home -#doing");
+
+		expect(await runDrop(
+			"- [ ] Check thermostat [[Project A]]",
+			{ kind: "set-text", literal: null, literals: ["[[Project A]]", "[[Project B]]"], changeColumn: true },
+			{ noteTags: new Set(["doing"]) },
+		)).toBe("- [ ] Check thermostat @home -#doing");
+
+		// Tag lane (note tag) + note-tag column
+		expect(await runDrop(
+			"- [ ] Check thermostat",
+			{ kind: "set-tag", tag: "project/b", prefix: "project/", changeColumn: true },
+			{ noteTags: new Set(["doing", "project/a"]) },
+		)).toBe("- [ ] Check thermostat -#project/a #project/b @home -#doing");
+
+		// Property lane + note-tag column
+		expect(await runDrop(
+			"- [ ] Check thermostat",
+			{ kind: "set-property", key: "priority", value: "high", changeColumn: true },
+			{ noteTags: new Set(["doing"]), schemaOption: PropertySchemaOption.TasksPlugin },
+		)).toBe("- [ ] Check thermostat ⏫ @home -#doing");
 	});
 });

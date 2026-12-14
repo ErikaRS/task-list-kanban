@@ -278,5 +278,13 @@ describe("quick_action", () => {
 			);
 			expect(contents.get(fileB)).toBe("- [s] Already snoozed #snoozed 🛫 2026-12-15");
 		});
+
+		it("removes -#tag instead of writing #tag when the tag is supplied by the note", () => {
+			expect(applyQuickActionTransform("- [ ] Fix sensor -#snoozed", {
+				quickAction: { tags: ["snoozed"] },
+				propertySchemaOption: PropertySchemaOption.None,
+				noteTags: new Set(["snoozed"]),
+			})).toBe("- [ ] Fix sensor");
+		});
 	});
 });

@@ -435,4 +435,22 @@ describe("text column rule migrations", () => {
 		});
 		expect(contents).toBe(update ? original.replace("Print @office", `Print ${label}`) : original);
 	});
+
+	it("writes -#old #new when renaming a column matched through a note tag", async () => {
+		const oldColumns = migrateColumnDefinitions(["Doing"]);
+		const newColumns = oldColumns.map((column) => ({ ...column, label: "Working" }));
+		let contents = "---\ntags: [doing]\n---\n- [ ] Fix sensor\n- [ ] Already opted out -#doing";
+		await applyChangedColumnTagUpdates({
+			vault: {
+				getMarkdownFiles: () => [{ path: "projects/tasks.md" }],
+				read: async () => contents,
+				modify: async (_file: unknown, next: string) => { contents = next; },
+			} as never,
+			oldSettings: { ...defaultSettings, inheritNoteTags: true, columns: oldColumns },
+			newSettings: { ...defaultSettings, inheritNoteTags: true, columns: newColumns },
+			boardFolderPath: "projects",
+			updateChoices: { [newColumns[0]!.id]: true },
+		});
+		expect(contents).toBe("---\ntags: [doing]\n---\n- [ ] Fix sensor -#doing #working\n- [ ] Already opted out -#doing");
+	});
 });
