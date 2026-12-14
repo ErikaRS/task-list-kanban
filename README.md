@@ -113,6 +113,9 @@ tidy.
 
 Plugin settings include:
 - **Board rail**: choose whether the board rail docks left or top.
+- **Confirm before deleting subtasks**: enabled by default. Check **Don't ask
+  again** when confirming a nested row's deletion to skip future prompts across
+  this vault. Turn this setting back on to restore confirmations.
 - **Board defaults**: set default columns, status markers, scope, tag display,
   property behavior, new task placement and daily note path, and nested subtask behavior for boards that do not
   override those fields.

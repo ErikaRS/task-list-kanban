@@ -12,19 +12,41 @@ import { createTaskActions } from "../../tasks/actions";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import { TasksPluginSchema, PropertySchemaOption } from "../../../parsing/properties";
+import { createGlobalSettingsStore } from "../../settings/global_settings";
+import { createSubtaskDeleteConfirmation, SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmation } from "../../settings/subtask_delete_confirmation";
 
 const platform = vi.hoisted(() => ({ isMobile: false }));
+const dialogs = vi.hoisted(() => ({ current: null as { contentEl: HTMLElement; close(): void } | null, notices: [] as string[] }));
 vi.mock("obsidian", () => ({
 	moment, Platform: platform, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
-	Component: class { unload() {} }, Modal: class {}, Menu: class {}, Notice: class {}, TFile: class {}, MarkdownView: class {},
+	Component: class { unload() {} },
+	Modal: class {
+		contentEl = document.createElement("div");
+		open() { dialogs.current = this; document.body.append(this.contentEl); this.onOpen(); }
+		close() { this.onClose(); this.contentEl.remove(); dialogs.current = null; }
+		onOpen() {}
+		onClose() {}
+	},
+	Menu: class {}, Notice: class { constructor(message: string) { dialogs.notices.push(message); } }, TFile: class {}, MarkdownView: class {},
 	MarkdownRenderer: { render: vi.fn(async (_app, _source, container: HTMLElement) => { container.textContent = "Preview"; }) },
 }));
 
 let component: { $destroy(): void } | undefined;
 beforeEach(() => {
 	Object.defineProperty(HTMLElement.prototype, "empty", { configurable: true, value() { this.replaceChildren(); } });
+	Object.defineProperty(HTMLElement.prototype, "addClass", { configurable: true, value(...classes: string[]) { this.classList.add(...classes); } });
+	Object.defineProperty(HTMLElement.prototype, "createEl", { configurable: true, value(tag: string, options: { text?: string; cls?: string; type?: string } = {}) {
+		const element = document.createElement(tag);
+		if (options.text) element.textContent = options.text;
+		if (options.cls) element.className = options.cls;
+		if (options.type) element.setAttribute("type", options.type);
+		this.append(element);
+		return element;
+	} });
+	Object.defineProperty(HTMLElement.prototype, "createDiv", { configurable: true, value(options: object) { return this.createEl("div", options); } });
+	Object.defineProperty(HTMLElement.prototype, "createSpan", { configurable: true, value(options: object) { return this.createEl("span", options); } });
 });
-afterEach(() => { component?.$destroy(); component = undefined; platform.isMobile = false; document.body.innerHTML = ""; vi.restoreAllMocks(); });
+afterEach(() => { component?.$destroy(); component = undefined; dialogs.current?.close(); dialogs.notices.length = 0; platform.isMobile = false; document.body.innerHTML = ""; vi.restoreAllMocks(); });
 
 async function fixture(initial: string, nested = true) {
 	let contents = initial;
@@ -67,6 +89,80 @@ async function openDesktop(h: Awaited<ReturnType<typeof fixture>>, task = h.task
 function enter(textarea: HTMLTextAreaElement, value: string) {
 	textarea.value = value; textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+async function mountDeleteRow(preference: SubtaskDeleteConfirmation) {
+	const h = await fixture("- [ ] Parent\n  - [ ] Child");
+	let deleted!: () => void;
+	const completed = new Promise<void>(resolve => { deleted = resolve; });
+	const remove = vi.spyOn(h.actions, "deleteSourceBlockRow").mockImplementation(async () => { deleted(); });
+	component = new TaskSourceRow({ target: h.host, context: new Map([[SUBTASK_DELETE_CONFIRMATION, preference]]),
+		props: { app: {} as never, task: h.task, taskActions: h.actions, node: h.task.sourceChildren[0]! } });
+	await tick();
+	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
+	return { ...h, remove, completed };
+}
+
+it.each([false, true])("only remembers the subtask delete choice on confirmation (skip: %s)", async skip => {
+	const store = createGlobalSettingsStore();
+	const save = vi.fn().mockResolvedValue(undefined);
+	const preference = createSubtaskDeleteConfirmation(store, save);
+	const h = await mountDeleteRow(preference);
+	const checkbox = dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+	expect(checkbox.checked).toBe(false);
+	expect(h.remove).not.toHaveBeenCalled();
+	checkbox.checked = skip;
+	dialogs.current!.contentEl.querySelector<HTMLButtonElement>(".mod-warning")!.click();
+	await h.completed;
+	await tick();
+	expect(h.remove).toHaveBeenCalledExactlyOnceWith(h.task.id, 1);
+	expect(preference.isRequired()).toBe(!skip);
+	expect(save).toHaveBeenCalledTimes(skip ? 1 : 0);
+	expect(dialogs.current).toBeNull();
+});
+
+it.each(["cancel", "close"])("does not remember a checked opt-out when the delete dialog is dismissed by %s", async method => {
+	const save = vi.fn();
+	const h = await mountDeleteRow(createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save));
+	dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked = true;
+	if (method === "cancel") dialogs.current!.contentEl.querySelector<HTMLButtonElement>("button")!.click();
+	else dialogs.current!.close(); // Obsidian routes Escape and backdrop dismissal through close().
+	expect(save).not.toHaveBeenCalled();
+	expect(h.remove).not.toHaveBeenCalled();
+});
+
+it("bypasses the dialog using the live preference, and reports failed deletion", async () => {
+	const store = createGlobalSettingsStore({ version: 1, boardDefaults: {}, confirmBeforeDeletingSubtasks: false });
+	const preference = createSubtaskDeleteConfirmation(store, vi.fn());
+	const h = await mountDeleteRow(preference);
+	await h.completed;
+	expect(dialogs.current).toBeNull();
+	expect(h.remove).toHaveBeenCalledExactlyOnceWith(h.task.id, 1);
+	h.remove.mockRejectedValueOnce(new Error("Source changed"));
+	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
+	await h.remove.mock.results[1]!.value.catch(() => {});
+	expect(dialogs.notices).toEqual(["Could not delete subtask: Source changed"]);
+	store.update(settings => ({ ...settings, confirmBeforeDeletingSubtasks: undefined }));
+	h.host.querySelector<HTMLButtonElement>('[aria-label="Delete subtask"]')!.click();
+	expect(dialogs.current).not.toBeNull();
+	expect(h.remove).toHaveBeenCalledTimes(2);
+});
+
+it("keeps prompts and the row when saving the opt-out fails", async () => {
+	const save = vi.fn().mockRejectedValue(new Error("Disk full"));
+	const preference = createSubtaskDeleteConfirmation(createGlobalSettingsStore(), save);
+	const h = await mountDeleteRow(preference);
+	dialogs.current!.contentEl.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked = true;
+	const button = dialogs.current!.contentEl.querySelector<HTMLButtonElement>(".mod-warning")!;
+	button.click();
+	button.click(); // A pending confirmation cannot submit a second save/delete.
+	await save.mock.results[0]!.value.catch(() => {});
+	await tick();
+	expect(save).toHaveBeenCalledOnce();
+	expect(preference.isRequired()).toBe(true);
+	expect(h.remove).not.toHaveBeenCalled();
+	expect(button.disabled).toBe(false);
+	expect(dialogs.notices).toEqual(["Could not save subtask delete confirmation preference. Nothing was deleted. Please try again."]);
+});
 
 it.each([false, true])("keeps nested rows through parent edits with nested mode %s", async (nested) => {
 	const h = await fixture("- [ ] Parent\n  - Note\n  - [ ] Child", nested);

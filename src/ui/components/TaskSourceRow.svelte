@@ -1,7 +1,7 @@
 <!-- Without `taskActions` the row is read-only (embedded boards, SPEC 0057):
      a static marker, and no editor, drag, or delete. -->
 <script lang="ts">
-	import { onDestroy } from "svelte";
+	import { getContext, onDestroy } from "svelte";
 	import { Modal, Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
 	import { newSubtaskRowText, type TaskActions } from "../tasks/actions";
 	import {
@@ -22,6 +22,9 @@
 	import { dropZone, type DropPoint, type DropZoneAdapter } from "../dnd/drop_zone";
 	import { hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
+	import { SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmation } from "../settings/subtask_delete_confirmation";
+
+	const deleteConfirmation = getContext<SubtaskDeleteConfirmation | undefined>(SUBTASK_DELETE_CONFIRMATION);
 
 	export let app: App;
 	export let task: Task;
@@ -293,10 +296,12 @@
 	}
 
 	class ConfirmDeleteSubtaskModal extends Modal {
+		private dismissed = false;
+
 		constructor(
 			app: App,
 			private readonly subtaskText: string,
-			private readonly onConfirm: () => void,
+			private readonly onConfirm: () => Promise<void>,
 		) {
 			super(app);
 		}
@@ -307,6 +312,12 @@
 			this.contentEl.createEl("p", {
 				text: `Are you sure you want to delete "${this.subtaskText}" and all its nested items? This action cannot be undone.`,
 			});
+			let skipCheckbox: HTMLInputElement | undefined;
+			if (deleteConfirmation) {
+				const label = this.contentEl.createEl("label", { cls: "subtask-delete-preference" });
+				skipCheckbox = label.createEl("input", { type: "checkbox", cls: "subtask-delete-checkbox" });
+				label.createSpan({ text: "Don't ask again" });
+			}
 
 			const actions = this.contentEl.createDiv({ cls: "confirm-modal-actions" });
 			const cancelButton = actions.createEl("button", { text: "Cancel" });
@@ -314,22 +325,52 @@
 
 			const deleteButton = actions.createEl("button", { text: "Delete", cls: "mod-warning" });
 			deleteButton.addEventListener("click", () => {
-				this.onConfirm();
-				this.close();
+				void (async () => {
+					deleteButton.disabled = cancelButton.disabled = true;
+					if (skipCheckbox) skipCheckbox.disabled = true;
+					try {
+						if (skipCheckbox?.checked && deleteConfirmation) {
+							try {
+								await deleteConfirmation.setRequired(false);
+							} catch {
+								new Notice("Could not save subtask delete confirmation preference. Nothing was deleted. Please try again.");
+								return;
+							}
+						}
+						if (this.dismissed) return;
+						await this.onConfirm();
+						this.close();
+					} catch (error) {
+						showDeleteError(error);
+					} finally {
+						deleteButton.disabled = cancelButton.disabled = false;
+						if (skipCheckbox) skipCheckbox.disabled = false;
+					}
+				})();
 			});
 			window.requestAnimationFrame(() => cancelButton.focus());
 		}
 
 		onClose() {
+			this.dismissed = true;
 			this.contentEl.empty();
 		}
 	}
 
 	function handleDeleteClick() {
+		const actions = taskActions;
+		if (!actions) return;
+		const deleteRow = () => actions.deleteSourceBlockRow(task.id, node.rowIndex);
+		if (deleteConfirmation?.isRequired() === false) {
+			void deleteRow().catch(showDeleteError);
+			return;
+		}
 		const text = node.kind === "task" ? node.content : node.rawLine.trim();
-		new ConfirmDeleteSubtaskModal(app, text, () => {
-			void taskActions?.deleteSourceBlockRow(task.id, node.rowIndex);
-		}).open();
+		new ConfirmDeleteSubtaskModal(app, text, deleteRow).open();
+	}
+
+	function showDeleteError(error: unknown) {
+		new Notice(`Could not delete subtask: ${error instanceof Error ? error.message : String(error)}`);
 	}
 
 	function beginDrag() {

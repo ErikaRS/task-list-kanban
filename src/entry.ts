@@ -10,6 +10,7 @@ import {
 	serializeGlobalSettings,
 } from "./ui/settings/global_settings";
 import { GlobalSettingsTab } from "./ui/settings/global_settings_tab";
+import { createSubtaskDeleteConfirmation } from "./ui/settings/subtask_delete_confirmation";
 import {
 	createBoardIndex,
 	rewriteBoardListPaths,
@@ -36,6 +37,10 @@ import { openCreateCardModal } from "./ui/tasks/create_card_modal";
 
 export default class Base extends Plugin {
 	private readonly globalSettingsStore = createGlobalSettingsStore();
+	private readonly subtaskDeleteConfirmation = createSubtaskDeleteConfirmation(
+		this.globalSettingsStore,
+		settings => this.saveData(serializeGlobalSettings(settings)),
+	);
 	private readonly inheritedSettingsStore = createInheritedSettingsStore(this.globalSettingsStore);
 	private readonly globalViewsStore = derived(
 		this.globalSettingsStore,
@@ -101,6 +106,7 @@ export default class Base extends Plugin {
 					(width) => void this.setBoardRailWidth(width),
 					(view) => this.createBoardFromDashboard(view),
 					(path) => this.deleteBoardFromDashboard(path),
+					this.subtaskDeleteConfirmation,
 				),
 		);
 		this.addSettingTab(
@@ -109,6 +115,7 @@ export default class Base extends Plugin {
 				this,
 				this.globalSettingsStore,
 				() => this.saveGlobalSettings(),
+				this.subtaskDeleteConfirmation,
 			),
 		);
 

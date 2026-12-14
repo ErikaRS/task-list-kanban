@@ -20,6 +20,8 @@ export const GLOBAL_SETTINGS_VERSION = 1;
 export interface GlobalSettings {
 	version: typeof GLOBAL_SETTINGS_VERSION;
 	boardDefaults: Partial<SettingValues>;
+	/** Plugin-wide preference; absent means confirm. */
+	confirmBeforeDeletingSubtasks?: boolean;
 	defaultView?: GlobalDefaultViewProperties;
 	globalViews?: SavedView[];
 	boardList?: BoardListSettings;
@@ -166,6 +168,9 @@ export function parseGlobalSettings(data: unknown): GlobalSettings {
 		version: GLOBAL_SETTINGS_VERSION,
 		boardDefaults: parsedBoardDefaults,
 	};
+	if (data.confirmBeforeDeletingSubtasks === false) {
+		settings.confirmBeforeDeletingSubtasks = false;
+	}
 	if (savedViewHasProperties(parsedDefaultView)) {
 		settings.defaultView = parsedDefaultView;
 	}
@@ -363,6 +368,9 @@ function cloneGlobalSettings(settings: GlobalSettings): GlobalSettings {
 	return {
 		version: GLOBAL_SETTINGS_VERSION,
 		boardDefaults: pickBoardDefaultSettings(settings.boardDefaults ?? {}),
+		...(settings.confirmBeforeDeletingSubtasks === false
+			? { confirmBeforeDeletingSubtasks: false }
+			: {}),
 		...(settings.defaultView && savedViewHasProperties(settings.defaultView)
 			? { defaultView: cloneJson(settings.defaultView) }
 			: {}),

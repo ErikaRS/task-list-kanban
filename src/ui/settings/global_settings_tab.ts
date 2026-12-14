@@ -31,6 +31,7 @@ import {
 	savedViewPropertyLabels,
 } from "../views/saved_views";
 import type { GroupSource } from "../tasks/task_grouping";
+import type { SubtaskDeleteConfirmation } from "./subtask_delete_confirmation";
 
 export class GlobalSettingsTab extends PluginSettingTab {
 	private destroyBoardDefaultsEditor: (() => void) | null = null;
@@ -41,6 +42,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 		plugin: Plugin,
 		private readonly globalSettingsStore: GlobalSettingsStore,
 		private readonly onChange: () => Promise<void>,
+		private readonly subtaskDeleteConfirmation: SubtaskDeleteConfirmation,
 	) {
 		super(app, plugin);
 	}
@@ -85,6 +87,18 @@ export class GlobalSettingsTab extends PluginSettingTab {
 							},
 						}));
 					});
+			});
+
+		new Setting(containerEl)
+			.setName("Confirm before deleting subtasks")
+			.setDesc("Ask before deleting a nested row and its nested items. Applies to all boards in this vault.")
+			.addToggle(toggle => {
+				toggle.setValue(this.subtaskDeleteConfirmation.isRequired()).onChange(value => {
+					void this.subtaskDeleteConfirmation.setRequired(value).catch(() => {
+						toggle.setValue(this.subtaskDeleteConfirmation.isRequired());
+						new Notice("Could not save subtask delete confirmation preference. Please try again.");
+					});
+				});
 			});
 
 		new Setting(containerEl).setName("Board defaults").setHeading();

@@ -906,6 +906,18 @@ If your plugin does not need CSS, delete this file.
 	margin-top: 0;
 }
 
+.task-list-kanban-confirm-modal .subtask-delete-preference {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	margin: var(--size-4-4) 0;
+}
+
+.task-list-kanban-confirm-modal .subtask-delete-checkbox {
+	flex-shrink: 0;
+	margin: 0;
+}
+
 .confirm-modal-actions {
 	display: flex;
 	justify-content: flex-end;

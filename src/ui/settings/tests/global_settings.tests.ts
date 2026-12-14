@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { get, writable } from "svelte/store";
 import { ColumnOrderMode } from "../../../parsing/properties/comparators";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
@@ -12,15 +12,58 @@ import {
 } from "../settings_store";
 import {
 	createInheritedSettingsStore,
+	createGlobalSettingsStore,
 	type GlobalSettings,
 	inheritedSettingsFromGlobalSettings,
 	parseGlobalSettings,
 	pickBoardDefaultSettings,
 	removeBoardPathFromGlobalSettings,
 	setBoardDefault,
+	serializeGlobalSettings,
 } from "../global_settings";
+import { createSubtaskDeleteConfirmation } from "../subtask_delete_confirmation";
 
 describe("global settings parsing", () => {
+	it("confirms subtask deletion unless the saved preference is explicitly false", () => {
+		for (const value of [undefined, null, true, 0, "false"]) {
+			const store = createGlobalSettingsStore(parseGlobalSettings({ confirmBeforeDeletingSubtasks: value }));
+			expect(createSubtaskDeleteConfirmation(store, vi.fn()).isRequired()).toBe(true);
+			expect(serializeGlobalSettings(store.get())).not.toHaveProperty("confirmBeforeDeletingSubtasks");
+		}
+		const store = createGlobalSettingsStore(parseGlobalSettings({ confirmBeforeDeletingSubtasks: false }));
+		store.update(settings => ({ ...settings, boardRail: { dock: "top" } }));
+		const reloaded = createGlobalSettingsStore(parseGlobalSettings(serializeGlobalSettings(store.get())));
+		expect(createSubtaskDeleteConfirmation(reloaded, vi.fn()).isRequired()).toBe(false);
+		expect(inheritedSettingsFromGlobalSettings(reloaded.get())).toEqual({});
+	});
+
+	it("publishes the confirmation preference only after saving and allows restoring prompts", async () => {
+		const store = createGlobalSettingsStore();
+		let completeSave!: () => void;
+		const save = vi.fn(() => new Promise<void>(resolve => { completeSave = resolve; }));
+		const preference = createSubtaskDeleteConfirmation(store, save);
+		const pending = preference.setRequired(false);
+		expect(preference.isRequired()).toBe(true);
+		expect(save.mock.calls[0]).toEqual([{ version: 1, boardDefaults: {}, confirmBeforeDeletingSubtasks: false }]);
+		store.update(settings => ({ ...settings, boardRail: { dock: "top" } }));
+		completeSave();
+		await pending;
+		expect(preference.isRequired()).toBe(false);
+		expect(store.get().boardRail).toEqual({ dock: "top" });
+
+		save.mockResolvedValueOnce();
+		await preference.setRequired(true);
+		expect(preference.isRequired()).toBe(true);
+		expect(serializeGlobalSettings(store.get())).not.toHaveProperty("confirmBeforeDeletingSubtasks");
+	});
+
+	it("keeps the current preference when saving fails", async () => {
+		const store = createGlobalSettingsStore();
+		const preference = createSubtaskDeleteConfirmation(store, vi.fn().mockRejectedValue(new Error("Disk full")));
+		await expect(preference.setRequired(false)).rejects.toThrow("Disk full");
+		expect(preference.isRequired()).toBe(true);
+	});
+
 	it("inherits color collections as one object, with pin/reset and explicit empty board overrides", () => {
 		const taskColors = parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] });
 		const globals = writable(parseGlobalSettings({ boardDefaults: { taskColors } }));

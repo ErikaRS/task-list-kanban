@@ -112,10 +112,12 @@
 	} from "./selection/task_selection_store";
 	import type { CardActionMode } from "./selection/card_action_mode";
 	import { ConfirmModal } from "./settings/confirm_modal";
+	import { SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmation } from "./settings/subtask_delete_confirmation";
 
 	type TagGroupInputMode = "prefix" | "include";
 
 	export let app: App;
+	export let subtaskDeleteConfirmation: SubtaskDeleteConfirmation | undefined = undefined;
 	export let tasksStore: Writable<Task[]>;
 	export let tasksReadyStore: Readable<boolean> = readable(true);
 	export let archiveReader: ArchivePageReader | undefined = undefined;
@@ -149,6 +151,7 @@
 	export let requestSave: () => void;
 
 	const mobileCreation = writable<MobileCreationSession | null>(null);
+	setContext(SUBTASK_DELETE_CONFIRMATION, subtaskDeleteConfirmation);
 	setContext(MOBILE_CREATION, mobileCreation);
 	setContext<SelectedCards>(SELECTED_CARDS, {
 		getIds: () => getSelectedCommandTaskIds(),
