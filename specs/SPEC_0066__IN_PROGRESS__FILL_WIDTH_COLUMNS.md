@@ -364,7 +364,7 @@ is documented. (Embeds already get Fill in Phase 1.)
 **Deliverable:** A saved "Eisenhower" view with Fill works on the board, as the
 plugin default, and embedded in a note. The README explains it.
 
-**Implemented by:**
+**Implemented by:** [ae9b389](https://github.com/ErikaRS/task-list-kanban/commit/ae9b389) ([#262](https://github.com/ErikaRS/task-list-kanban/pull/262))
 
 ## Design Notes and Open Questions
 
