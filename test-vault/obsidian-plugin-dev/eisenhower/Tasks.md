@@ -1,0 +1,21 @@
+# Eisenhower tasks (SPEC 0066)
+
+- [ ] File quarterly taxes #urgent #important
+- [ ] Fix production login bug #urgent #important
+- [ ] Renew passport before trip #urgent #important
+- [ ] Prepare board meeting slides #urgent #important
+- [ ] Call insurance about claim #urgent #important
+- [ ] Reply to landlord about lease #urgent #important
+- [ ] Plan next quarter roadmap #important
+- [ ] Book annual physical #important
+- [ ] Write design doc for search #important
+- [ ] Start strength training routine #important
+- [ ] Mentor session prep #important
+- [ ] Answer recruiter email #urgent
+- [ ] Approve expense reports #urgent
+- [ ] Reschedule dentist #urgent
+- [ ] RSVP to team lunch #urgent
+- [ ] Reorganize bookmarks
+- [ ] Sort photo library
+- [ ] Try new note-taking theme
+- [ ] Clean out downloads folder

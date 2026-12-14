@@ -34,7 +34,7 @@
 	import Icon from "./components/icon.svelte";
 	import { get, readable, writable, type Writable, type Readable } from "svelte/store";
 	import type { TaskActions } from "./tasks/actions";
-	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, FlowDirection } from "./settings/settings_store";
+	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, type ColumnSizing, FlowDirection } from "./settings/settings_store";
 	import { getSchemaImpl } from "../parsing/properties/index";
 	import { PropertySchemaOption } from "../parsing/properties/property_schema";
 	import { ColumnOrderMode } from "../parsing/properties/comparators";
@@ -192,6 +192,10 @@
 	// the list renderer only decides how the matrix is drawn (SPEC 0055).
 	$: listRenderer = shouldUseListRenderer(Platform.isMobile, $settingsStore.layout);
 	let columnsClientWidth = 0;
+	let columnsOffsetWidth = 0;
+	let boardPanesWidth = 0;
+	let archivePaneWidth = 0;
+	let matrixFits = false;
 	let boardSummaryHeight = 0;
 	// Dock side is a plugin setting (default left); top turns the content
 	// row into a column with the rail strip on top, and the dashboard
@@ -973,6 +977,7 @@
 		});
 		if (view.showArchivedColumn !== undefined) settingsStore.pinOverrides(["showArchivedColumn"]);
 		if (view.layout !== undefined) settingsStore.pinOverrides(["layout"]);
+		if (view.columnSizing !== undefined) settingsStore.pinOverrides(["columnSizing"]);
 		if (view.group?.source.kind === "tag-prefix") {
 			tagGroupInputMode = tagGroupInputModeForSource(view.group.source);
 		}
@@ -1086,9 +1091,20 @@
 	// Display settings for the Table and List renderers, shared with embedded
 	// boards. Add new ones in boardDisplayProps, not as props here.
 	$: displayProps = boardDisplayProps($settingsStore);
-	$: responsiveColumnWidth = isMobileViewport && columnsClientWidth > 0
-		? `${Math.max(200, Math.min(columnWidth, columnsClientWidth - 2))}px`
-		: `${columnWidth}px`;
+	$: responsiveCardWidth = isMobileViewport && columnsClientWidth > 0
+		? Math.max(200, Math.min(columnWidth, columnsClientWidth - 2))
+		: columnWidth;
+	// Fill (SPEC 0066). Beside the archive column, `.columns` is max-content,
+	// so its own width is the grid's: measure the pane minus the archive
+	// column and `.columns`' scrollbar gutter instead, which don't depend on
+	// the grid. `.columns` stretches only while the columns fit; otherwise it
+	// stays max-content and the whole pane scrolls, as in Fixed.
+	$: isTableFill = !listRenderer && displayProps.columnSizing === "fill";
+	$: fillBesideArchive = isTableFill && !!$settingsStore.showArchivedColumn;
+	$: matrixViewportWidth = fillBesideArchive && boardPanesWidth > 0
+		? Math.max(0, boardPanesWidth - archivePaneWidth - (columnsOffsetWidth - columnsClientWidth))
+		: columnsClientWidth;
+	$: fillStretch = fillBesideArchive && matrixFits;
 
 	// Re-evaluate the target when settings change and at midnight (dated targets roll over)
 	$: void $settingsStore, void $todayStore, targetDestination = taskActions.getTargetDestination();
@@ -1257,6 +1273,14 @@
 		requestSave();
 	}
 
+	// Pinned like Layout: a plugin-wide default for Columns arrives in
+	// SPEC 0066 Phase 2, and the board keeps its own choice.
+	function setColumnSizing(value: ColumnSizing) {
+		$settingsStore.columnSizing = value;
+		settingsStore.pinOverrides(["columnSizing"]);
+		requestSave();
+	}
+
 	// Pinned so the board keeps its choice even when it matches the
 	// plugin-wide default and that default later changes.
 	function setLayout(value: BoardLayout) {
@@ -1387,6 +1411,8 @@
 								layout={$settingsStore.layout ?? "table"}
 								isMobile={isMobileBoardLayout}
 								onSetLayout={setLayout}
+								columnSizing={$settingsStore.columnSizing ?? "fixed"}
+								onSetColumnSizing={setColumnSizing}
 								showArchivedColumn={$settingsStore.showArchivedColumn ?? false}
 								intent={$settingsStore.intent ?? ""}
 								onSetIntent={setIntent}
@@ -1599,14 +1625,17 @@
 		{/if}
 			<div class="board-main">
 				<MobileCreationHost session={mobileCreation} />
-				<div class="board-panes" class:with-archive={$settingsStore.showArchivedColumn}>
+				<div class="board-panes" class:with-archive={$settingsStore.showArchivedColumn} bind:clientWidth={boardPanesWidth}>
 				<div
 					class="columns"
 					class:vertical-flow={isVerticalFlow && !listRenderer}
 					class:list-layout={listRenderer}
 					class:desktop-list-layout={listRenderer && !isMobileBoardLayout}
+					class:fill-sizing={isTableFill}
+					class:fill-stretch={fillStretch}
 					style="--column-width: {columnWidth}px;"
 					bind:clientWidth={columnsClientWidth}
+					bind:offsetWidth={columnsOffsetWidth}
 				>
 					{#if listRenderer}
 						<BoardList
@@ -1654,9 +1683,10 @@
 							onToggleGroupCollapse={toggleGroupCollapse}
 							{cardActionMode}
 							workflowColumns={columns}
-							columnWidth={responsiveColumnWidth}
-							viewportWidth={columnsClientWidth}
-							fillViewport={!$settingsStore.showArchivedColumn}
+							cardWidth={responsiveCardWidth}
+							viewportWidth={matrixViewportWidth}
+							fillViewport={!$settingsStore.showArchivedColumn || fillStretch}
+							bind:fits={matrixFits}
 							bind:summaryHeight={boardSummaryHeight}
 							{isManualOrder}
 							{manualOrder}
@@ -1672,9 +1702,11 @@
 					{/if}
 				</div>
 				{#if $settingsStore.showArchivedColumn && archiveReader}
-					<ArchiveColumn {app} reader={archiveReader} width={columnWidth} headerSpacing={listRenderer ? 0 : boardSummaryHeight}
-						title={$settingsStore.columns.some(column => column.label === "Archived") ? "Archived tasks" : "Archived"}
-						resetKey={archiveResetKey} matches={archiveMatches} boardPath={$currentPathStore} />
+					<div class="archive-pane" bind:offsetWidth={archivePaneWidth}>
+						<ArchiveColumn {app} reader={archiveReader} width={columnWidth} headerSpacing={listRenderer ? 0 : boardSummaryHeight}
+							title={$settingsStore.columns.some(column => column.label === "Archived") ? "Archived tasks" : "Archived"}
+							resetKey={archiveResetKey} matches={archiveMatches} boardPath={$currentPathStore} />
+					</div>
 				{/if}
 				</div>
 			</div>
@@ -1977,6 +2009,18 @@
 			width: max-content;
 			min-width: 200px;
 		}
+		// Fill beside the archive column, while the columns fit (SPEC 0066).
+		.board-panes.with-archive > .columns.fill-stretch {
+			flex: 1 1 0;
+			width: auto;
+		}
+		// The archive column's wrapper, measured for Fill. It stretches to
+		// the pane's height like the archive column did as a direct child.
+		.archive-pane {
+			display: flex;
+			flex: 0 0 auto;
+			min-height: 0;
+		}
 
 		.columns {
 			flex: 1 1 0;
@@ -1992,6 +2036,13 @@
 			&.vertical-flow {
 				overflow-x: auto;
 				overflow-y: scroll;
+			}
+
+			// Fill measures this element's width; reserving the vertical
+			// scrollbar keeps that width from changing when rows rewrap
+			// and the scrollbar comes or goes (SPEC 0066).
+			&.fill-sizing {
+				scrollbar-gutter: stable;
 			}
 
 			// The stacked list fills the pane and scrolls only vertically; it

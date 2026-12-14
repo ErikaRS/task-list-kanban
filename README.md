@@ -116,7 +116,8 @@ Plugin settings include:
 - **Board defaults**: set default columns, status markers, scope, tag display,
   property behavior, new task placement and daily note path, and nested subtask behavior for boards that do not
   override those fields.
-- **Default view**: set plugin-wide defaults for flow direction and card width.
+- **Default view**: set plugin-wide defaults for flow direction, layout, card
+  width, and columns (Fixed or Fill).
 - **Global saved views**: create reusable views available from every board.
 
 ### Scope
@@ -241,6 +242,27 @@ Board flow controls the desktop arrangement and the leading hierarchy on mobile:
 For an ungrouped mobile board, the group-dominant options naturally render as a simple column list. Group order remains controlled by the grouping direction setting.
 
 Card width can be adjusted from the view controls between 200px and 600px.
+
+**Columns**, under Card width in the view controls, sets how wide Table
+columns are on desktop:
+- **Fixed** (the default): every column is one card wide.
+- **Fill**: columns share the board's width, and each cell places its cards
+  side by side, as many per row as fit. Card width becomes the minimum card
+  width, so raising it puts fewer cards in each row. Cards keep their order,
+  reading left to right and then down, and dragging within a row drops before
+  or after a card by horizontal position. Folded columns stay narrow and the
+  others widen to use the space.
+
+Fill never makes a column narrower than Fixed. When the board has more columns
+than fit side by side at card width, Fill looks exactly like Fixed and the
+board scrolls horizontally, archive column included. Columns doesn't apply
+to the List layout or to mobile.
+
+For example, an Eisenhower matrix: add an **Urgent** column (matching
+`#urgent`), show **Uncategorized** always and rename it **Not urgent**, then
+group by **Tag** with only `important` in the include list. Tasks without
+`#important` go to **Unassigned**. The result is a 2×2 board; with **Columns**
+set to **Fill**, the four quadrants fill the window with cards side by side.
 
 On mobile, boards use full-width task rows with column-colored left edges.
 View and Search sit together on the left of the toolbar; source-file options
@@ -554,7 +576,9 @@ Details:
 Filtering applies when you press Enter. Invalid boolean syntax shows an error only then and keeps the last applied filter; the draft stays available to correct. As you type, suggestions appear for the token under the caret — tag names, file paths, date keys and operators, property keys and their values, and query-only saved view names. The sliders icon expands a structured editor under the bar; it and the bar are two views of the same query, so edits in either stay in sync. Filters persist per board.
 
 **Saved views** live in the expanded view controls. A saved view can capture the
-current filter, sort, grouping, flow direction, and card width. Save one with
+current filter, sort, grouping, flow direction, layout, card width, columns
+(Fixed or Fill), and archive column visibility. A view only changes what it
+captured: a view saved with Width but not Columns leaves Columns as it is. Save one with
 an optional name, click it to apply its stored view properties, or delete a
 board-local saved view with the × control. Query-only saved views also appear
 as search bar suggestions, so the older saved-filter workflow is still there in
@@ -664,7 +688,7 @@ board: Projects/Work Board.md
 ````
 
 The embed renders the board with its own settings: columns, swimlanes, sort,
-flow direction, Table or List layout, card width, property display, file
+flow direction, Table or List layout, card width, Fixed or Fill columns, property display, file
 paths, saved collapse of columns, swimlanes, and List cells, and its saved
 filter. It works in Reading view and Live Preview, on desktop and mobile.
 
@@ -673,7 +697,7 @@ Parameters, one `key: value` per line:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `board` | yes | The board file, as a vault path or as link text resolved from this note like a `[[link]]`. `[[Work Board]]` and quoted values also work. |
-| `view` | no | A saved view's name (the board's own or a global one, ignoring case). Applies the view's filter, sort, grouping, flow, layout, and width to this embed only. |
+| `view` | no | A saved view's name (the board's own or a global one, ignoring case). Applies the view's filter, sort, grouping, flow, layout, width, and columns to this embed only. |
 | `filter` | no | A [filter query](#filters) that replaces the board's filter (or the view's) for this embed only, such as `filter: tag:urgent due:<$TODAY`. |
 | `height` | no | Maximum height in pixels, such as `height: 600`. Default 420, limited to 160–1200. Taller boards scroll inside the embed. |
 | `layout` | no | `table`, `list`, or `auto` (the default). `auto` uses the board's layout, and switches to List on mobile or when the embed is narrower than 560px. |

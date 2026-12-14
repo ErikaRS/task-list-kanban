@@ -53,6 +53,11 @@ describe("Sparse overrides parsing (SPEC 0030)", () => {
 		expect(parseSettings({}).replaceArchiveTagWithStatus).toBe(false);
 		expect(parseSettings({}).archiveStatusMarkers).toBe("");
 	});
+	it("parses a missing or invalid column sizing as Fixed", () => {
+		expect(parseSettingsString("{}").columnSizing).toBe("fixed");
+		expect(parseSettingsString(JSON.stringify({ columnSizing: "wide" })).columnSizing).toBe("fixed");
+		expect(parseSettingsString(JSON.stringify({ columnSizing: "fill" })).columnSizing).toBe("fill");
+	});
 	it("keeps only explicitly-set fields as overrides", () => {
 		expect(parseSettingsOverrides(JSON.stringify({ columnWidth: 400 }))).toEqual({
 			columnWidth: 400,

@@ -21,6 +21,7 @@ import {
 	setBoardDefault,
 	serializeGlobalSettings,
 } from "../global_settings";
+import { buildSavedViewProperties } from "../global_view_draft";
 import { createSubtaskDeleteConfirmation } from "../subtask_delete_confirmation";
 
 describe("global settings parsing", () => {
@@ -139,6 +140,32 @@ describe("global settings parsing", () => {
 			},
 		});
 		expect(mixed.defaultView).toEqual({ columnWidth: 420 });
+	});
+
+	it("stores a Fill columns default and normalizes Fixed to no default", () => {
+		const fill = parseGlobalSettings({ version: 1, defaultView: { columnSizing: "fill" } });
+		expect(fill.defaultView).toEqual({ columnSizing: "fill" });
+		expect(inheritedSettingsFromGlobalSettings(fill)).toEqual({ columnSizing: "fill" });
+
+		expect(parseGlobalSettings({ version: 1, defaultView: { columnSizing: "fixed" } }).defaultView)
+			.toBeUndefined();
+	});
+
+	it("saves Columns in a global view only when its row is included", () => {
+		const form = {
+			query: "",
+			sortMode: "",
+			sortDirection: "asc" as const,
+			groupKind: "",
+			groupDirection: "asc" as const,
+			tagPrefix: "",
+			flowDirection: "",
+		};
+
+		expect(buildSavedViewProperties({ ...form, columnSizing: undefined })).toEqual({});
+		// An included Fixed is saved: applying it resets a Fill board.
+		expect(buildSavedViewProperties({ ...form, columnSizing: "fixed" })).toEqual({ columnSizing: "fixed" });
+		expect(buildSavedViewProperties({ ...form, columnSizing: "fill" })).toEqual({ columnSizing: "fill" });
 	});
 
 	it("keeps only Tier 1 board defaults", () => {

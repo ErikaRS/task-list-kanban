@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
+None.
 
 ## Completed and historical specs
 
@@ -79,6 +79,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0064 — Task Accent Colors by File, Tag, Status, or Priority](complete/SPEC_0064__COMPLETE__TASK_ACCENT_COLORS.md) — Owner confirmed the requested manual acceptance checklist on 2026-12-05; implemented in [#239](https://github.com/ErikaRS/task-list-kanban/pull/239). Refs [#168](https://github.com/ErikaRS/task-list-kanban/issues/168).
 
 - [0065 — Collapse Empty Board Sections](complete/SPEC_0065__COMPLETE__COLLAPSE_EMPTY_SECTIONS.md) — Owner confirmed manual acceptance on 2026-12-05; implemented in [#243](https://github.com/ErikaRS/task-list-kanban/pull/243). Refs [#221](https://github.com/ErikaRS/task-list-kanban/issues/221).
+- [0066 — Fill-Width Columns](complete/SPEC_0066__COMPLETE__FILL_WIDTH_COLUMNS.md) — Per-view **Columns: Fixed / Fill** for the desktop Table layout: Fill stretches columns to share the board's width and lays cards side by side, and looks exactly like Fixed (scrolling) when the columns don't fit at card width. Saved-view property with its own badge, plugin default, and embed support. Owner confirmed manual acceptance on 2026-12-13; the Windows/Linux scrollbar check was waived. Implemented in [#262](https://github.com/ErikaRS/task-list-kanban/pull/262). Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](complete/SPEC_0067__COMPLETE__NOTE_TAGS_ON_TASKS.md) — Per-board (inheritable) **Apply note tags to tasks** setting under Task properties applies YAML frontmatter `tags`/`tag` entries to every task identically to task-line tags, with `-#tag` opt-out markers written/cleared surgically on column, swimlane, and archive actions. Owner confirmed manual acceptance on 2026-12-13. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
 - [0068 — Board Intent Banner](complete/SPEC_0068__COMPLETE__BOARD_INTENT.md) — Owner confirmed manual acceptance on 2026-12-08; implemented in [#251](https://github.com/ErikaRS/task-list-kanban/pull/251). Refs [#220](https://github.com/ErikaRS/task-list-kanban/issues/220).
 - [0069 — Task Tree Model](complete/SPEC_0069__COMPLETE__TASK_TREE_MODEL.md) — Every task line parses into one read-only tree; columns and cards are derived per board, with no behavior change. Owner confirmed manual acceptance on 2026-12-12; implemented in [#258](https://github.com/ErikaRS/task-list-kanban/pull/258) and [#260](https://github.com/ErikaRS/task-list-kanban/pull/260). Refs [#246](https://github.com/ErikaRS/task-list-kanban/issues/246).
@@ -87,7 +88,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0072** (0066 is reserved for the Fill-Width Columns draft). Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0072**. Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

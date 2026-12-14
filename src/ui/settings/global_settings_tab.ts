@@ -1,5 +1,6 @@
 import {
 	App,
+	type DropdownComponent,
 	Notice,
 	Plugin,
 	PluginSettingTab,
@@ -10,11 +11,12 @@ import {
 import { ConfirmModal } from "./confirm_modal";
 import { ColumnOrderMode, type SortDirection } from "../../parsing/properties/comparators";
 import {
+	COLUMN_SIZINGS,
 	FlowDirection,
 	defaultSettings,
 	isFlowDirection,
 	resolveSettings,
-	type SavedViewProperties,
+	type ColumnSizing,
 	type SettingValues,
 } from "./settings_store";
 import {
@@ -30,7 +32,7 @@ import {
 	savedViewHasProperties,
 	savedViewPropertyLabels,
 } from "../views/saved_views";
-import type { GroupSource } from "../tasks/task_grouping";
+import { buildSavedViewProperties } from "./global_view_draft";
 
 export class GlobalSettingsTab extends PluginSettingTab {
 	private destroyBoardDefaultsEditor: (() => void) | null = null;
@@ -192,8 +194,10 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					});
 			});
 
-		// Card width only applies to Table, so it hides while List is the default.
+		// Card width and Columns only apply to Table, so they hide while List
+		// is the default.
 		let columnWidthSetting: Setting | null = null;
+		let columnSizingSetting: Setting | null = null;
 		new Setting(containerEl)
 			.setName("Default layout")
 			.setDesc("Table shows columns side by side; list stacks them. Mobile always uses the list.")
@@ -204,6 +208,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					.setValue(defaultView.layout ?? "table")
 					.onChange((value) => {
 						columnWidthSetting?.settingEl.toggle(value !== "list");
+						columnSizingSetting?.settingEl.toggle(value !== "list");
 						void this.updateDefaultView((view) => {
 							// Table is the builtin default; store nothing for it.
 							if (value === "list") {
@@ -245,6 +250,26 @@ export class GlobalSettingsTab extends PluginSettingTab {
 				});
 			});
 		columnWidthSetting.settingEl.toggle(defaultView.layout !== "list");
+
+		columnSizingSetting = new Setting(containerEl)
+			.setName("Default columns")
+			.setDesc(COLUMN_SIZING_DESCRIPTION)
+			.addDropdown((dropdown) => {
+				addColumnSizingOptions(dropdown);
+				dropdown
+					.setValue(defaultView.columnSizing ?? "fixed")
+					.onChange((value) => {
+						void this.updateDefaultView((view) => {
+							// Fixed is the builtin default; store nothing for it.
+							if (value === "fill") {
+								view.columnSizing = "fill";
+							} else {
+								delete view.columnSizing;
+							}
+						});
+					});
+			});
+		columnSizingSetting.settingEl.toggle(defaultView.layout !== "list");
 	}
 
 	private async updateDefaultView(updater: (view: GlobalDefaultViewProperties) => void) {
@@ -276,6 +301,8 @@ export class GlobalSettingsTab extends PluginSettingTab {
 		let draftLayout = "";
 		let draftColumnWidthEnabled = false;
 		let draftColumnWidth = defaultSettings.columnWidth ?? 300;
+		let draftColumnSizingEnabled = false;
+		let draftColumnSizing: ColumnSizing = "fixed";
 
 		new Setting(containerEl)
 			.setName("Name")
@@ -399,6 +426,23 @@ export class GlobalSettingsTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
+			.setName("Columns")
+			.setDesc(COLUMN_SIZING_DESCRIPTION)
+			.addToggle((toggle) => {
+				toggle.onChange((value) => {
+					draftColumnSizingEnabled = value;
+				});
+			})
+			.addDropdown((dropdown) => {
+				addColumnSizingOptions(dropdown);
+				dropdown
+					.setValue(draftColumnSizing)
+					.onChange((value) => {
+						if (isColumnSizing(value)) draftColumnSizing = value;
+					});
+			});
+
+		new Setting(containerEl)
 			.setName("Save global view")
 			.addButton((button) => {
 				button
@@ -415,6 +459,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 							flowDirection: draftFlowDirection,
 							layout: draftLayout,
 							columnWidth: draftColumnWidthEnabled ? draftColumnWidth : undefined,
+							columnSizing: draftColumnSizingEnabled ? draftColumnSizing : undefined,
 						});
 						if (!savedViewHasProperties(properties)) {
 							new Notice("Choose at least one saved-view property.");
@@ -501,62 +546,16 @@ class GlobalSettingsPage extends SettingPage {
 	}
 }
 
-function buildSavedViewProperties(input: {
-	query: string;
-	sortMode: string;
-	sortDirection: SortDirection;
-	groupKind: string;
-	groupDirection: SortDirection;
-	tagPrefix: string;
-	flowDirection: string;
-	layout?: string;
-	columnWidth?: number;
-}): SavedViewProperties {
-	const properties: SavedViewProperties = {};
-	const query = input.query.trim();
-	if (query !== "") {
-		properties.query = query;
-	}
-	if (input.sortMode !== "") {
-		properties.sort = {
-			mode: input.sortMode as ColumnOrderMode,
-			property: null,
-			direction: input.sortDirection,
-		};
-	}
-	const groupSource = groupSourceFromDraft(input.groupKind, input.tagPrefix);
-	if (groupSource) {
-		properties.group = {
-			source: groupSource,
-			direction: input.groupDirection,
-		};
-	}
-	if (isFlowDirection(input.flowDirection)) {
-		properties.flowDirection = input.flowDirection;
-	}
-	if (input.layout === "table" || input.layout === "list") {
-		properties.layout = input.layout;
-	}
-	if (input.columnWidth !== undefined) {
-		properties.columnWidth = input.columnWidth;
-	}
-	return properties;
+const COLUMN_SIZING_DESCRIPTION =
+	"Fill: columns share the board's width and fit cards side by side. " +
+	"When the columns don't fit at card width, the board scrolls, the same as Fixed.";
+
+function addColumnSizingOptions(dropdown: DropdownComponent): void {
+	dropdown.addOption("fixed", "Fixed").addOption("fill", "Fill");
 }
 
-function groupSourceFromDraft(kind: string, tagPrefix: string): GroupSource | undefined {
-	if (kind === "none") {
-		return { kind: "none" };
-	}
-	if (kind === "file") {
-		return { kind: "file" };
-	}
-	if (kind === "folder") {
-		return { kind: "folder" };
-	}
-	if (kind === "tag-prefix") {
-		return { kind: "tag-prefix", prefix: tagPrefix.trim() };
-	}
-	return undefined;
+function isColumnSizing(value: string): value is ColumnSizing {
+	return (COLUMN_SIZINGS as readonly string[]).includes(value);
 }
 
 function mergeChangedBoardDefaults(
