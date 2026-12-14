@@ -1,4 +1,5 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12-13
 
 # SPEC 0066: Fill-Width Columns
 
@@ -264,7 +265,7 @@ or narrow.
 
 ## Implementation Plan
 
-### Phase 1: Fill on the full board 🚧 IN PROGRESS
+### Phase 1: Fill on the full board ✅ COMPLETE
 
 **Goal:** A board's view editor can switch to Fill. Columns stretch, cells wrap
 cards, and drag-reorder works in wrapped cells.
@@ -295,38 +296,40 @@ cards, and drag-reorder works in wrapped cells.
    marks drop-after and dropping calls `reorderTask` with the next index.
    Cells with `cardsPerRow` 1 keep the y-axis decision (same test file).
 7. ✅ Add the **Columns** control and helper text to the view editor.
-8. Manually check, on desktop in the test vault:
-   - [ ] A 2×2 Eisenhower board in Fill fills the window, with several cards
+8. ✅ Manually check, on desktop in the test vault (owner confirmed 2026-12-13):
+   - [x] A 2×2 Eisenhower board in Fill fills the window, with several cards
      per row in each quadrant.
-   - [ ] A 6-column board in Fill looks identical to Fixed and scrolls.
-   - [ ] Narrowing the window moves a Fill board into the Fixed look with no
+   - [x] A 6-column board in Fill looks identical to Fixed and scrolls.
+   - [x] Narrowing the window moves a Fill board into the Fixed look with no
      jump or half-stretched state.
-   - [ ] Folding a column widens the others; unfolding narrows them.
-   - [ ] Drag-reorder in a wrapped cell: the vertical indicator shows on the
+   - [x] Folding a column widens the others; unfolding narrows them.
+   - [x] Drag-reorder in a wrapped cell: the vertical indicator shows on the
      correct side, and the card lands there, including across a row break.
-   - [ ] Dragging a card to another cell, and a multi-select drag, still work.
-   - [ ] TTB flow in Fill widens the group columns.
-   - [ ] With Show archived on, the Fill board fills the space left of the
+   - [x] Dragging a card to another cell, and a multi-select drag, still work.
+   - [x] TTB flow in Fill widens the group columns.
+   - [x] With Show archived on, the Fill board fills the space left of the
      archive column; a 6-column Fill board with Show archived scrolls the
      whole pane, archive column included, exactly like Fixed.
-   - [ ] With a narrow window (760px or less), Fill uses the clamped card
+   - [x] With a narrow window (760px or less), Fill uses the clamped card
      width and doesn't stretch past the window.
-   - [ ] An embedded Fill board fills the note's width, and an embedded
+   - [x] An embedded Fill board fills the note's width, and an embedded
      6-column Fill board scrolls like Fixed.
-   - [ ] Inline add-task in a Fill cell spans the cell.
-   - [ ] On Windows or Linux with classic scrollbars, resize a Fill board
-     slowly across the point where the vertical scrollbar appears: no
-     flicker, and the board settles at one width.
-   - [ ] In Fill, raising Card width reduces cards per row (the minimum card
+   - [x] Inline add-task in a Fill cell spans the cell.
+   - Waived (not run): On Windows or Linux with classic scrollbars, resize
+     a Fill board slowly across the point where the vertical scrollbar
+     appears: no flicker, and the board settles at one width. No Windows or
+     Linux machine was available; the owner waived it on 2026-12-13, and a
+     flicker report should be filed as a bug.
+   - [x] In Fill, raising Card width reduces cards per row (the minimum card
      follows Card width, not the column).
 
 **Deliverable:** On a desktop board, choosing Fill turns a 2×2 matrix into four
 wide quadrants with cards side by side, while a many-column board is
 unchanged. An embed of that board does the same in a note.
 
-**Implemented by:**
+**Implemented by:** [c6f9c73](https://github.com/ErikaRS/task-list-kanban/commit/c6f9c73) ([#262](https://github.com/ErikaRS/task-list-kanban/pull/262))
 
-### Phase 2: Saved views, default, and docs 🚧 IN PROGRESS
+### Phase 2: Saved views, default, and docs ✅ COMPLETE
 
 **Goal:** Fill travels with saved views, can be the plugin-wide default, and
 is documented. (Embeds already get Fill in Phase 1.)
@@ -351,14 +354,14 @@ is documented. (Embeds already get Fill in Phase 1.)
 5. ✅ Add an Eisenhower board to the test vault
    (`eisenhower/Kanban-Eisenhower.md`, with Fill, Fixed, and Width-only saved
    views, and `eisenhower/Embedded-Eisenhower.md`).
-6. Manually check:
-   - [ ] A saved view with Columns: Fill restores Fill; a view saved with only
+6. ✅ Manually check (owner confirmed 2026-12-13):
+   - [x] A saved view with Columns: Fill restores Fill; a view saved with only
      Width leaves Columns as it was. The view's badges show "Columns".
-   - [ ] A global saved view created in plugin settings with Columns: Fill
+   - [x] A global saved view created in plugin settings with Columns: Fill
      applies Fill.
-   - [ ] A new board picks up a Fill default from plugin settings.
-   - [ ] An embed of a board whose saved view sets Fill shows Fill.
-   - [ ] On mobile, the Columns control is hidden and a Fill board shows the
+   - [x] A new board picks up a Fill default from plugin settings.
+   - [x] An embed of a board whose saved view sets Fill shows Fill.
+   - [x] On mobile, the Columns control is hidden and a Fill board shows the
      list as today.
 
 **Deliverable:** A saved "Eisenhower" view with Fill works on the board, as the
