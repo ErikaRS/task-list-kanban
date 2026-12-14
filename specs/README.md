@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0066 — Fill-Width Columns](SPEC_0066__DRAFT__FILL_WIDTH_COLUMNS.md) — Draft; not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
+- [0066 — Fill-Width Columns](SPEC_0066__IN_PROGRESS__FILL_WIDTH_COLUMNS.md) — Approved; implementation not started. Refs [#213](https://github.com/ErikaRS/task-list-kanban/issues/213).
 - [0067 — Apply Note Tags to Tasks](SPEC_0067__DRAFT__NOTE_TAGS_ON_TASKS.md) — Draft; note tags act exactly like task tags, and the board writes `-#tag` instead of removing a note tag. Open questions on marker syntax and card display. Refs [#24](https://github.com/ErikaRS/task-list-kanban/issues/24).
 
 ## Completed and historical specs
@@ -87,7 +87,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0072** (0066 is reserved for the Fill-Width Columns draft). Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0072** (0066 is Fill-Width Columns). Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

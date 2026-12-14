@@ -1,4 +1,4 @@
-Status: DRAFT
+Status: IN_PROGRESS
 
 # SPEC 0066: Fill-Width Columns
 
