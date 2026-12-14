@@ -41,8 +41,9 @@ horizontally.
 7. Dragging to reorder inside a cell that shows more than one card per row
    places the card before or after the hovered card by horizontal position,
    with a vertical drop indicator.
-8. The setting is saved with saved views, has a plugin-wide default, and
-   reaches embedded boards.
+8. **Columns** is its own saved-view property, like Width or Layout: a view
+   can carry it alone, it has its own badge, and global saved views can set
+   it. It also has a plugin-wide default and reaches embedded boards.
 9. The setting's labels and the README make requirement 4 explicit, so users
    know Fill on a many-column board scrolls just like Fixed.
 
@@ -55,7 +56,21 @@ width (`columnWidth`, from the Card width slider), and each cell's card is
 `columnWidth − 34px` (the cell's 16px side padding and its border).
 
 Fill keeps fixed pixel tracks but computes their width from the board's
-measured width. A pure helper in `board/` does the math:
+measured width.
+
+**Card width and track width are separate inputs.** Today the grid's single
+`columnWidth` prop sets both the tracks and `--cell-card-width`
+(`calc(columnWidth − 34px)`). If the resolved track width were passed through
+that prop, the minimum card would grow with the column and cells would never
+wrap. So `DesktopMatrixGrid` takes two values:
+
+- `cardWidth`: the Card width setting (after the narrow-window clamp in
+  `responsiveColumnWidth`). Always drives `--cell-card-width`, in both modes.
+- `trackWidth`: the resolved width from the helper below. Drives only
+  `grid-template-columns`.
+
+In Fixed the two are equal, so nothing changes. A pure helper in `board/` does
+the math:
 
 ```ts
 resolveColumnTrackWidth({
@@ -84,6 +99,21 @@ A pixel width also keeps the cell's card grid (below) well defined.
 
 Rounding down leaves at most `expandedCount − 1` pixels unused at the right
 edge. That's not visible.
+
+### Scrollbar feedback
+
+`viewportWidth` is `.columns`' `clientWidth`, which excludes a vertical
+scrollbar. `.columns` is `overflow-y: auto` (and so is `.tlk-embed-scroll` in
+embeds). In Fill, a width change rewraps cards and changes row heights, which
+can add or remove the vertical scrollbar, which changes `clientWidth` again.
+With classic (non-overlay) scrollbars on Windows and Linux that can loop: the
+board flickers between two widths.
+
+Fill sets `scrollbar-gutter: stable` on `.columns` and on `.tlk-embed-scroll`,
+so the vertical scrollbar's space is always reserved and `clientWidth` doesn't
+depend on whether it shows. Fixed doesn't change. As a second guard, the
+board ignores a `viewportWidth` change smaller than 1px, so sub-pixel
+`ResizeObserver` jitter can't retrigger layout.
 
 ### Cards inside a cell
 
@@ -138,10 +168,16 @@ unchanged.
   saved-view schemas. Fixed is the default and isn't stored.
 - `GlobalDefaultViewProperties` picks `columnSizing` too, stored only when it
   differs from Fixed, as `columnWidth` already does.
-- **Saved views:** the existing **Width** view property captures and applies
-  both `columnWidth` and `columnSizing`. A view saved before this spec that
-  overrides Width has no `columnSizing`, so applying it sets Fixed. That's
-  what the view looked like when it was saved.
+- **Saved views:** `columnSizing` is a first-class view property with its own
+  entry in `SAVED_VIEW_PROPERTIES` (`{ key: "columnSizing", label: "Columns" }`).
+  It is captured when the board overrides `columnSizing` and applied when the
+  view carries it, independently of Width. A view can carry Columns alone,
+  Width alone, or both. A view without `columnSizing`, including every view
+  saved before this spec, leaves the board's Columns setting as it is, the
+  same as any other property a view doesn't carry.
+- **Global saved views (plugin settings):** the "Save global view" form gets a
+  **Columns** row after **Card width**: a toggle to include it, and a Fixed /
+  Fill dropdown. `buildSavedViewProperties` takes a `columnSizing` input.
 - **View editor:** a **Columns** row under **Card width** with a two-button
   segmented control, **Fixed** and **Fill**, shown under the same condition
   as Card width (`showCardWidth`: Table layout, not mobile). Helper text under
@@ -206,8 +242,10 @@ cards, and drag-reorder works in wrapped cells.
 2. Add `resolveColumnTrackWidth` with unit tests: Fixed, Fill that fits, Fill
    that doesn't fit (returns `cardWidth` for every column), folded columns,
    zero viewport, zero expanded columns.
-3. Use it in `DesktopMatrixGrid`/`board_matrix_desktop` for the track width
-   and pass a `fill` flag to `BoardCell`. Switch `.columns` to `flex: 1 1 0`
+3. Split `DesktopMatrixGrid`'s `columnWidth` into `cardWidth` (drives
+   `--cell-card-width`) and `trackWidth` (drives the tracks). Use the helper
+   for `trackWidth` and pass a `fill` flag to `BoardCell`. Add
+   `scrollbar-gutter: stable` to `.columns` in Fill. Switch `.columns` to `flex: 1 1 0`
    beside the archive column in Fill.
 4. Add the `fill` grid CSS to `BoardCell.tasks`, and full-width card slots and
    add-task input.
@@ -230,6 +268,11 @@ cards, and drag-reorder works in wrapped cells.
    - [ ] With Show archived on, the Fill board fills the space left of the
      archive column.
    - [ ] Inline add-task in a Fill cell spans the cell.
+   - [ ] On Windows or Linux with classic scrollbars, resize a Fill board
+     slowly across the point where the vertical scrollbar appears: no
+     flicker, and the board settles at one width.
+   - [ ] In Fill, raising Card width reduces cards per row (the minimum card
+     follows Card width, not the column).
 
 **Deliverable:** On a desktop board, choosing Fill turns a 2×2 matrix into four
 wide quadrants with cards side by side, while a many-column board is
@@ -242,22 +285,30 @@ unchanged.
 **Goal:** Fill travels with saved views, can be the plugin-wide default, works
 in embedded boards, and is documented.
 
-1. Add `columnSizing` to the saved-view schema and to the **Width** property's
-   capture and apply in `saved_views.ts`. Tests: capture includes it; applying
-   a view saved before this spec sets Fixed.
-2. Add it to `GlobalDefaultViewProperties` and the **Default columns** dropdown
+1. Add `columnSizing` to the saved-view schema and as its own **Columns**
+   entry in `SAVED_VIEW_PROPERTIES`, with capture and apply in
+   `saved_views.ts`. Tests: a board that overrides only `columnSizing`
+   captures Columns and not Width; applying a view without `columnSizing`
+   leaves the board's setting unchanged.
+2. Add the **Columns** row to the "Save global view" form and a `columnSizing`
+   input to `buildSavedViewProperties`. Test that the row's toggle controls
+   whether the property is saved.
+3. Add it to `GlobalDefaultViewProperties` and the **Default columns** dropdown
    in the plugin settings tab, hidden with **Default card width** for the List
    default. Test that Fixed isn't stored.
-3. Add `columnSizing` to `boardDisplayProps` and pass it through the embedded
-   board's `BoardMatrixDesktop`.
-4. Update the README: the view controls (Card width section), saved views,
+4. Add `columnSizing` to `boardDisplayProps` and pass it through the embedded
+   board's `BoardMatrixDesktop`. Add `scrollbar-gutter: stable` to
+   `.tlk-embed-scroll` in Fill.
+5. Update the README: the view controls (Card width section), saved views,
    and the Default view settings. Say that Fill on a board too wide for the
    screen looks like Fixed and scrolls. Add a short Eisenhower matrix recipe
    using tag columns and a property grouping.
-5. Add an Eisenhower board to the test vault.
-6. Manually check:
-   - [ ] A saved view with Fill restores Fill; an older saved view with Width
-     restores Fixed.
+6. Add an Eisenhower board to the test vault.
+7. Manually check:
+   - [ ] A saved view with Columns: Fill restores Fill; a view saved with only
+     Width leaves Columns as it was. The view's badges show "Columns".
+   - [ ] A global saved view created in plugin settings with Columns: Fill
+     applies Fill.
    - [ ] A new board picks up a Fill default from plugin settings.
    - [ ] An embedded Fill board fills the note's width, and an embedded
      6-column Fill board scrolls like Fixed.
