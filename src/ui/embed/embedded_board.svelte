@@ -75,7 +75,8 @@
 		{#each ready.warnings as warning}
 			<div class="tlk-embed-warning">{warning}</div>
 		{/each}
-		<div class="tlk-embed-scroll" class:is-list={listRenderer} style:max-height="{height}px" bind:clientWidth={viewportWidth}>
+		<div class="tlk-embed-scroll" class:is-list={listRenderer}
+			class:fill-sizing={!listRenderer && settings.columnSizing === "fill"} style:max-height="{height}px" bind:clientWidth={viewportWidth}>
 			{#if listRenderer}
 				<!-- The board's List takes the full matrix, as main.svelte does. -->
 				<BoardList
@@ -105,7 +106,7 @@
 					{columnMatchTagTableStore}
 					{columnSubtitleTableStore}
 					{...boardDisplayProps(settings)}
-					columnWidth={`${settings.columnWidth ?? 300}px`}
+					cardWidth={settings.columnWidth ?? 300}
 					{viewportWidth}
 					onOpenCard={onOpenBoard}
 				>
@@ -144,6 +145,11 @@
 	.tlk-embed-scroll {
 		overflow: auto;
 		border-radius: var(--radius-m);
+	}
+	/* Fill measures this element; a stable gutter keeps rewrapped rows from
+	   changing its width (SPEC 0066). */
+	.tlk-embed-scroll.fill-sizing {
+		scrollbar-gutter: stable;
 	}
 	/* Like the board's desktop List: a readable line length on wide panes. */
 	.tlk-embed-scroll.is-list > :global(.mobile-board-list) {

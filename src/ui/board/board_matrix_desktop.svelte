@@ -25,6 +25,7 @@
 	import type { ManualOrderStore } from "../tasks/manual_order";
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import type { ColumnTag } from "../columns/columns";
+	import type { ColumnSizing } from "../settings/settings_store";
 
 	import { deriveDesktopMatrixProjection } from "./desktop_matrix_projection";
 
@@ -52,7 +53,9 @@
 	export let doneColumnName: string | undefined = undefined;
 	export let cardActionMode: CardActionMode = "done";
 	export let workflowColumns: ColumnTag[] = [];
-	export let columnWidth = "300px";
+	/** Card width in px, after the narrow-window clamp. */
+	export let cardWidth = 300;
+	export let columnSizing: ColumnSizing | undefined = undefined;
 	export let isManualOrder = false;
 	export let manualOrder: ManualOrderStore = {};
 	export let reorderEnabled = false;
@@ -63,6 +66,8 @@
 
 	export let viewportWidth = 0;
 	export let fillViewport = true;
+	/** Out: Fill only, whether every expanded column fits at card width. */
+	export let fits = false;
 	export let summaryHeight = 0;
 	$: projection = deriveDesktopMatrixProjection(matrix, isVerticalFlow);
 	$: tasksByPrimary = Object.fromEntries(matrix.primaryAxis.map(bucket => [
@@ -75,7 +80,7 @@
 
 <DesktopMatrixGrid visualColumns={projection.visualColumns} visualRows={projection.visualRows}
 	showColumnHeaders={projection.showColumnHeaders} showRowHeaders={projection.showRowHeaders}
-	{columnWidth} {viewportWidth} {taskCountLabel} {fillViewport} bind:summaryHeight>
+	{cardWidth} {columnSizing} {viewportWidth} {taskCountLabel} {fillViewport} bind:summaryHeight bind:fits>
 	<svelte:fragment slot="summary-action"><slot name="summary-action" /></svelte:fragment>
 	<svelte:fragment slot="column-decoration" let:bucket>
 		{#if bucket.kind === "column"}
@@ -100,7 +105,7 @@
 			{doneColumnName}
 			{cardActionMode} />
 	</svelte:fragment>
-	<svelte:fragment slot="cell" let:visualColumn let:visualRow>
+	<svelte:fragment slot="cell" let:visualColumn let:visualRow let:fill let:cardsPerRow>
 		{@const { cell, primaryBucket, secondaryBucket } = projection.getCell(visualColumn, visualRow)}
 		<BoardCell
 			{taskColors}
@@ -130,6 +135,8 @@
 			manualOrderEntries={manualOrder[secondaryBucket.id]?.[primaryBucket.id]}
 			{reorderEnabled}
 			{onOpenCard}
+			{fill}
+			{cardsPerRow}
 		/>
 	</svelte:fragment>
 </DesktopMatrixGrid>

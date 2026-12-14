@@ -1,7 +1,7 @@
 <script lang="ts">
 	import CompactTagSelect from "./components/select/compact_tag_select.svelte";
 	import Icon from "./components/icon.svelte";
-	import { FlowDirection, isFlowDirection, type BoardLayout } from "./settings/settings_store";
+	import { FlowDirection, isFlowDirection, type BoardLayout, type ColumnSizing } from "./settings/settings_store";
 	import { shouldUseListRenderer } from "./board/list_layout";
 	import {
 		savedViewPropertyLabels,
@@ -60,6 +60,13 @@
 	export let layout: BoardLayout = "table";
 	export let isMobile = false;
 	export let onSetLayout: (layout: BoardLayout) => void = () => {};
+	/** Table column sizing (SPEC 0066), shown with Card width. */
+	export let columnSizing: ColumnSizing = "fixed";
+	export let onSetColumnSizing: (sizing: ColumnSizing) => void = () => {};
+	const columnSizingOptions: Array<{ value: ColumnSizing; label: string }> = [
+		{ value: "fixed", label: "Fixed" },
+		{ value: "fill", label: "Fill" },
+	];
 	$: showCardWidth = !shouldUseListRenderer(isMobile, layout);
 
 	const layoutOptions: Array<{ value: BoardLayout; label: string }> = [
@@ -336,6 +343,29 @@
 				/>
 				<output>{columnWidth}px</output>
 			</div>
+		</div>
+	</div>
+	<div class="view-editor-row">
+		<div class="view-editor-label">
+			<span>Columns</span>
+		</div>
+		<div class="view-editor-controls view-editor-controls-stack">
+			<div class="segmented-toggle" role="group" aria-label="Column sizing">
+				{#each columnSizingOptions as option (option.value)}
+					<button
+						type="button"
+						class:active={columnSizing === option.value}
+						aria-pressed={columnSizing === option.value}
+						on:click={() => onSetColumnSizing(option.value)}
+					>
+						{option.label}
+					</button>
+				{/each}
+			</div>
+			<p class="view-editor-hint">
+				Fill: columns share the board's width and fit cards side by side. When the
+				columns don't fit at card width, the board scrolls, the same as Fixed.
+			</p>
 		</div>
 	</div>
 	{/if}

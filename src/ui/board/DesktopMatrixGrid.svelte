@@ -1,14 +1,44 @@
 <script lang="ts">
+	import { onMount } from "svelte";
 	import type { AxisBucket } from "./board_matrix";
+	import type { ColumnSizing } from "../settings/settings_store";
+	import { AXIS_FOLDED_WIDTH, CELL_INSET, resolveColumnTrackWidth } from "./column_sizing";
 	export let visualColumns: AxisBucket[];
 	export let visualRows: AxisBucket[];
 	export let showColumnHeaders = true;
 	export let showRowHeaders = true;
-	export let columnWidth = "300px";
+	/** Card width in px, after the narrow-window clamp. Sets the cell's card size. */
+	export let cardWidth = 300;
+	export let columnSizing: ColumnSizing | undefined = undefined;
 	export let viewportWidth = 0;
 	export let fillViewport = true;
 	export let taskCountLabel = "";
-	$: tracks = visualColumns.map(bucket => bucket.collapsed ? "var(--axis-folded-width)" : columnWidth).join(" ");
+	/** Out: Fill only, whether every expanded column fits at card width. */
+	export let fits = false;
+
+	// Themes can change --border-width; read the grid's real border once.
+	let gridEl: HTMLElement;
+	let borderWidth = 1;
+	onMount(() => {
+		const measured = parseFloat(getComputedStyle(gridEl).borderLeftWidth);
+		if (Number.isFinite(measured)) borderWidth = measured;
+	});
+
+	$: expandedCount = visualColumns.filter(bucket => !bucket.collapsed).length;
+	// Track width is separate from card width (SPEC 0066): the cell's card
+	// size follows Card width, so wider Fill columns wrap more cards per row.
+	$: resolved = resolveColumnTrackWidth({
+		sizing: columnSizing,
+		cardWidth,
+		viewportWidth,
+		expandedCount,
+		foldedCount: visualColumns.length - expandedCount,
+		borderWidth,
+	});
+	$: fits = resolved.fits;
+	$: fill = columnSizing === "fill";
+	$: tracks = visualColumns
+		.map(bucket => bucket.collapsed ? "var(--axis-folded-width)" : `${resolved.trackWidth}px`).join(" ");
 	let headerHeight = 0;
 	export let summaryHeight = 0;
 
@@ -25,10 +55,12 @@
 <!-- Geometry depends only on visual roles. Each row owns its sticky band so
 	 the entire opaque surface leaves with the row, including folded gutters. -->
 <div class="matrix-desktop" class:fill-viewport={fillViewport} style:grid-template-columns={tracks}
+	bind:this={gridEl}
+	style:--axis-folded-width="{AXIS_FOLDED_WIDTH}px"
 	style:--axis-header-height="{showColumnHeaders ? headerHeight : 0}px"
 	style:--summary-height="{taskCountLabel ? summaryHeight : 0}px"
 	style:--viewport-width={viewportWidth > 0 ? `${viewportWidth}px` : "100%"}
-	style:--cell-card-width={`calc(${columnWidth} - 34px)`}>
+	style:--cell-card-width="{cardWidth - CELL_INSET}px">
 	{#if taskCountLabel}
 		<div class="matrix-summary" use:measureHeight={(height) => summaryHeight = height}>
 			<div class="matrix-summary-content">
@@ -64,7 +96,7 @@
 				{#each visualColumns as visualColumn (visualColumn.id)}
 					<div class="cell-wrapper" class:collapsed={visualColumn.collapsed}>
 						{#if !visualColumn.collapsed}
-							<slot name="cell" {visualColumn} visualRow={bucket} />
+							<slot name="cell" {visualColumn} visualRow={bucket} {fill} cardsPerRow={resolved.cardsPerRow} />
 						{/if}
 					</div>
 				{/each}
@@ -75,7 +107,6 @@
 
 <style>
 	.matrix-desktop {
-		--axis-folded-width: 28px;
 		display: grid;
 		width: max-content;
 		position: relative;

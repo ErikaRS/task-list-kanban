@@ -60,6 +60,12 @@
 	export let isManualOrder: boolean = false;
 	export let manualOrderEntries: ManualOrderKey[] | undefined = undefined;
 	export let reorderEnabled: boolean = false;
+	// Fill (SPEC 0066): the cell lays cards out in a grid, `cardsPerRow` wide.
+	// Computed by the grid from widths, not read back from CSS, so tests and
+	// the screen agree.
+	export let fill: boolean = false;
+	export let cardsPerRow: number = 1;
+	$: horizontalReorder = fill && cardsPerRow > 1;
 
 	// The parent row or column handles collapse state for layout,
 	// but cell might hide its contents if collapsed.
@@ -132,7 +138,10 @@
 			accepts: () => isManualReorderDrag,
 			over: (point, zone) => {
 				const rect = zone.getBoundingClientRect();
-				reorderPlaceBefore = point.y < rect.top + rect.height / 2;
+				// Side by side cards: before or after by x, read left to right.
+				reorderPlaceBefore = horizontalReorder
+					? point.x < rect.left + rect.width / 2
+					: point.y < rect.top + rect.height / 2;
 				reorderOverId = overTaskId;
 			},
 			leave: () => {
@@ -218,6 +227,7 @@
 	class:mobile-list-cell={isCompactEmpty}
 	class:has-mobile-create-task={isCompactEmpty && mobileCreation}
 	class:vertical-flow={isVerticalFlow}
+	class:fill
 	class:collapsed={isCollapsed && !isVerticalFlow}
 	class:vertical-collapsed={isCollapsed && isVerticalFlow}
 	class:compact-empty={isCompactEmpty && cell.isEmpty}
@@ -247,6 +257,7 @@
 		{#each tasks as task (task.id)}
 			<div
 				class="task-slot"
+				class:horizontal-drop={horizontalReorder}
 				class:drop-before={isManualReorderDrag && reorderOverId === task.id && reorderPlaceBefore}
 				class:drop-after={isManualReorderDrag && reorderOverId === task.id && !reorderPlaceBefore}
 				role="presentation"
@@ -327,6 +338,19 @@
 			}
 		}
 
+		// Fill: cards wrap into as many tracks as fit at card width
+		// (--cell-card-width), and stretch to fill the row. Slots, cards and
+		// the add-task input take the cell's width instead of a card's.
+		&.fill {
+			--column-width: 100%;
+
+			.tasks {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cell-card-width)), 1fr));
+				align-items: start;
+			}
+		}
+
 		&.compact-empty {
 			min-height: 0;
 
@@ -393,6 +417,42 @@
 
 			&.drop-after::after {
 				bottom: calc(-1 * var(--size-4-1) - 5px);
+			}
+
+			// Side by side cards: a vertical bar in the gap left or right.
+			&.horizontal-drop {
+				&.drop-before::before,
+				&.drop-after::before {
+					top: 8px;
+					bottom: 8px;
+					width: 2px;
+					height: auto;
+				}
+
+				&.drop-before::after,
+				&.drop-after::after {
+					top: 4px;
+					bottom: auto;
+				}
+
+				&.drop-before::before {
+					left: calc(-1 * var(--size-4-1) - 1px);
+					right: auto;
+				}
+
+				&.drop-before::after {
+					left: calc(-1 * var(--size-4-1) - 5px);
+				}
+
+				&.drop-after::before {
+					left: auto;
+					right: calc(-1 * var(--size-4-1) - 1px);
+				}
+
+				&.drop-after::after {
+					left: auto;
+					right: calc(-1 * var(--size-4-1) - 5px);
+				}
 			}
 		}
 

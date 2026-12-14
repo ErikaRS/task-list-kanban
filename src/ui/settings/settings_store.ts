@@ -74,6 +74,9 @@ export function isFlowDirection(value: string): value is FlowDirection {
 /** How the board matrix is drawn on desktop (SPEC 0055). Mobile always lists. */
 export const BOARD_LAYOUTS = ["table", "list"] as const;
 export type BoardLayout = typeof BOARD_LAYOUTS[number];
+/** Table column sizing (SPEC 0066). Fixed is the default and is not stored. */
+export const COLUMN_SIZINGS = ["fixed", "fill"] as const;
+export type ColumnSizing = typeof COLUMN_SIZINGS[number];
 
 export enum PropertyDisplayMode {
 	None = "none",
@@ -285,6 +288,7 @@ const settingsObject = z.object({
 	// unknown keys, so old frontmatter still validates, and dropping them
 	// here keeps them out of every future write.
 	columnWidth: z.number().min(200).max(600).catch(300).optional(),
+	columnSizing: z.enum(COLUMN_SIZINGS).catch("fixed").optional(),
 	showArchivedColumn: z.boolean().optional(),
 	flowDirection: z.enum(FlowDirection).catch(FlowDirection.LeftToRight).optional(),
 	layout: z.enum(BOARD_LAYOUTS).catch("table").optional(),
@@ -354,6 +358,7 @@ export interface SettingValues {
 	lastFileFilter?: string[];
 	lastDateFilter?: DateFilterCondition[];
 	columnWidth?: number;
+	columnSizing?: ColumnSizing;
 	showArchivedColumn?: boolean;
 	flowDirection?: FlowDirection;
 	layout?: BoardLayout;
@@ -410,6 +415,7 @@ export const defaultSettings: SettingValues = {
 	savedFilters: [],
 	savedViews: [],
 	columnWidth: 300,
+	columnSizing: "fixed",
 	flowDirection: FlowDirection.LeftToRight,
 	layout: "table",
 	collapseEmptySections: false,

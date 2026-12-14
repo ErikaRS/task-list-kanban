@@ -109,6 +109,7 @@ export function boardDisplayProps(settings: SettingValues) {
 		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
 		uncategorizedColumnName: settings.uncategorizedColumnName,
 		doneColumnName: settings.doneColumnName,
+		columnSizing: settings.columnSizing ?? "fixed",
 	};
 }
 

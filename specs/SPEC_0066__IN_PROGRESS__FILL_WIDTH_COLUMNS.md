@@ -124,9 +124,9 @@ board flickers between two widths.
 
 Fill sets `scrollbar-gutter: stable` on `.columns` and on `.tlk-embed-scroll`,
 so the vertical scrollbar's space is always reserved and `clientWidth` doesn't
-depend on whether it shows. Fixed doesn't change. As a second guard, the
-board ignores a `viewportWidth` change smaller than 1px, so sub-pixel
-`ResizeObserver` jitter can't retrigger layout.
+depend on whether it shows. Fixed doesn't change. The measurements are
+`clientWidth` and `offsetWidth`, which are whole pixels, so sub-pixel jitter
+can't retrigger layout either.
 
 ### Cards inside a cell
 
@@ -264,37 +264,37 @@ or narrow.
 
 ## Implementation Plan
 
-### Phase 1: Fill on the full board
+### Phase 1: Fill on the full board 🚧 IN PROGRESS
 
 **Goal:** A board's view editor can switch to Fill. Columns stretch, cells wrap
 cards, and drag-reorder works in wrapped cells.
 
-1. Add `columnSizing` to `SettingValues` and the board settings schema. Test
+1. ✅ Add `columnSizing` to `SettingValues` and the board settings schema. Test
    that a missing or invalid value parses as Fixed.
-2. Add `resolveColumnTrackWidth` with unit tests: Fixed, Fill that fits, Fill
+2. ✅ Add `resolveColumnTrackWidth` with unit tests: Fixed, Fill that fits, Fill
    that doesn't fit (returns `cardWidth` for every column and `fits` false),
    folded columns, zero viewport, zero expanded columns, and `cardsPerRow` for
    the Detailed Behavior rows (2 and 3 per row at card width 300 and 220).
-3. Split `DesktopMatrixGrid`'s `columnWidth` into `cardWidth` (drives
+3. ✅ Split `DesktopMatrixGrid`'s `columnWidth` into `cardWidth` (drives
    `--cell-card-width`) and `trackWidth` (drives the tracks), and move
    `AXIS_FOLDED_WIDTH` and `CELL_INSET` to shared constants. Use the helper
    for `trackWidth`, and pass a `fill` flag and `cardsPerRow` to `BoardCell`.
    Add `scrollbar-gutter: stable` to `.columns` in Fill. With Show archived
    on, measure as in "Measuring the board" and switch `.columns` to
    `flex: 1 1 0` only while the columns fit.
-4. Add `columnSizing` to `boardDisplayProps`, not as a separate prop in
+4. ✅ Add `columnSizing` to `boardDisplayProps`, not as a separate prop in
    `main.svelte` (AGENTS.md). The embedded board gets it the same way, and
-   because the helper runs inside `board_matrix_desktop`, embeds get Fill in
+   because the helper runs inside the shared Table grid, embeds get Fill in
    this phase. Add `scrollbar-gutter: stable` to `.tlk-embed-scroll` in Fill.
    `BoardList` also receives the prop through the spread and declares it
    unused, so Svelte doesn't warn about an unknown prop.
-5. Add the `fill` grid CSS to `BoardCell.tasks`, and full-width card slots and
+5. ✅ Add the `fill` grid CSS to `BoardCell.tasks`, and full-width card slots and
    add-task input.
-6. Add the x-axis drop decision and the vertical indicator. Component test: in
+6. ✅ Add the x-axis drop decision and the vertical indicator. Component test: in
    a cell rendered with `cardsPerRow` 2, hovering the right half of a card
    marks drop-after and dropping calls `reorderTask` with the next index.
-   Cells with `cardsPerRow` 1 keep the y-axis decision (existing tests).
-7. Add the **Columns** control and helper text to the view editor.
+   Cells with `cardsPerRow` 1 keep the y-axis decision (same test file).
+7. ✅ Add the **Columns** control and helper text to the view editor.
 8. Manually check, on desktop in the test vault:
    - [ ] A 2×2 Eisenhower board in Fill fills the window, with several cards
      per row in each quadrant.

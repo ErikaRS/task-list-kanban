@@ -25,6 +25,7 @@
 	import type { CardActionMode } from "../selection/card_action_mode";
 	import type { ColumnTag } from "../columns/columns";
 	import ListSectionHeader from "./ListSectionHeader.svelte";
+	import type { ColumnSizing } from "../settings/settings_store";
 	import { getBoardTaskCount } from "../board_counts";
 	import {
 		deriveListHierarchyMode,
@@ -68,6 +69,8 @@
 	export let isVerticalFlow = false;
 	/** Platform mobile uses the floating add action; desktop List uses the inline composer (SPEC 0055). */
 	export let mobileCreation = true;
+	/** Table-only (SPEC 0066); arrives with boardDisplayProps and is ignored here. */
+	export const columnSizing: ColumnSizing | undefined = undefined;
 	/** List-only single-cell folds (SPEC 0055); see listCellKey(). */
 	export let collapsedCells: string[] = [];
 	export let onToggleCellCollapse: (primaryId: PrimaryBucketId, secondaryId: string) => void = () => {};
