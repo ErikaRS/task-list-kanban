@@ -1,5 +1,32 @@
-import type { SavedFilter, SettingValues } from "../settings/settings_store";
-import { emptyFilterQuery, serializeFilterQuery } from "./filter_query";
+import type { DateFilterCondition, SavedFilter, SettingValues } from "../settings/settings_store";
+import { serializeFilterQuery, type FilterClause } from "./filter_query";
+
+function composeLegacyQuery(parts: {
+	contentText?: string;
+	tags?: string[];
+	filePath?: string;
+	dateConditions?: DateFilterCondition[];
+}): string {
+	const clauses: FilterClause[] = [];
+	// `"` is the query syntax's quoting character and not expressible as
+	// content; stripping it keeps the migrated query round-trippable.
+	const contentText = parts.contentText?.replace(/"/g, "").trim();
+	if (contentText) {
+		clauses.push({ atoms: [{ kind: "content", value: contentText, negative: false }] });
+	}
+	const tags = (parts.tags ?? []).filter((tag) => tag !== "");
+	if (tags.length > 0) {
+		clauses.push({ atoms: tags.map((value) => ({ kind: "tag", value, negative: false })) });
+	}
+	const filePath = parts.filePath?.replace(/"/g, "").trim();
+	if (filePath) {
+		clauses.push({ atoms: [{ kind: "file", value: filePath, negative: false }] });
+	}
+	for (const condition of parts.dateConditions ?? []) {
+		clauses.push({ atoms: [{ kind: "date", condition: { ...condition }, negative: false }] });
+	}
+	return serializeFilterQuery({ clauses });
+}
 
 /**
  * Composes the SPEC 0029 query string equivalent to the four legacy
@@ -7,31 +34,13 @@ import { emptyFilterQuery, serializeFilterQuery } from "./filter_query";
  * comma OR-group (`tag:home,errand`), preserving its "any of" semantics.
  */
 export function legacyFilterSettingsToQuery(settings: SettingValues): string {
-	const query = emptyFilterQuery();
-
-	// `"` is the query syntax's quoting character and not expressible as
-	// content; stripping it keeps the migrated query round-trippable.
-	const contentText = settings.lastContentFilter?.replace(/"/g, "").trim();
-	if (contentText) {
-		query.contentTerms.push(contentText);
-	}
-
-	const tags = (settings.lastTagFilter ?? []).filter((tag) => tag !== "");
-	if (tags.length > 0) {
-		query.tagGroups.push(tags);
-	}
-
-	// The legacy UI only ever read the first entry of lastFileFilter.
-	const filePath = settings.lastFileFilter?.[0]?.replace(/"/g, "").trim();
-	if (filePath) {
-		query.filePaths.push(filePath);
-	}
-
-	query.dateConditions = (settings.lastDateFilter ?? []).map((condition) => ({
-		...condition,
-	}));
-
-	return serializeFilterQuery(query);
+	return composeLegacyQuery({
+		contentText: settings.lastContentFilter,
+		tags: settings.lastTagFilter,
+		// The legacy UI only ever read the first entry of lastFileFilter.
+		filePath: settings.lastFileFilter?.[0],
+		dateConditions: settings.lastDateFilter,
+	});
 }
 
 /**
@@ -57,30 +66,13 @@ export function savedFilterToQuery(filter: SavedFilter): string {
 	if (filter.query !== undefined) {
 		return filter.query;
 	}
-
-	const query = emptyFilterQuery();
-
-	const contentText = filter.content?.text.replace(/"/g, "").trim();
-	if (contentText) {
-		query.contentTerms.push(contentText);
-	}
-
-	const tags = (filter.tag?.tags ?? []).filter((tag) => tag !== "");
-	if (tags.length > 0) {
-		query.tagGroups.push(tags);
-	}
-
-	// The legacy UI only ever saved and read a single file path.
-	const filePath = filter.file?.filepaths[0]?.replace(/"/g, "").trim();
-	if (filePath) {
-		query.filePaths.push(filePath);
-	}
-
-	query.dateConditions = (filter.date?.conditions ?? []).map((condition) => ({
-		...condition,
-	}));
-
-	return serializeFilterQuery(query);
+	return composeLegacyQuery({
+		contentText: filter.content?.text,
+		tags: filter.tag?.tags,
+		// The legacy UI only ever saved and read a single file path.
+		filePath: filter.file?.filepaths[0],
+		dateConditions: filter.date?.conditions,
+	});
 }
 
 /**

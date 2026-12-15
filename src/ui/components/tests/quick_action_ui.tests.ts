@@ -5,7 +5,8 @@ import { writable, get } from "svelte/store";
 import type { App } from "obsidian";
 import { PropertySchemaOption } from "../../../parsing/properties";
 import { parseDateOnly } from "../../../parsing/properties/value_parsers";
-import type { ColumnTag } from "../../columns/columns";
+import { EMPTY_COLUMN_DATA, type ColumnTag } from "../../columns/columns";
+import { BOARD_CONTEXT, createBoardContext } from "../../board/board_context";
 import { clearTaskSelections, taskSelectionStore, toggleTaskSelection } from "../../selection/task_selection_store";
 import type { TaskActions } from "../../tasks/actions";
 import type { QuickActionSettings } from "../../tasks/quick_action";
@@ -91,18 +92,16 @@ function mountCard(options: {
 	const task = parseTask(options.line ?? "- [ ] Follow up");
 	mounted = new TaskComponent({
 		target: host,
-		props: {
-			app: {} as App,
-			task,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
 			taskActions: options.readonly ? undefined : ({ applyQuickAction } as unknown as TaskActions),
-			columnTagTableStore: writable({}),
-			showFilepath: false,
-			consolidateTags: false,
 			propertySchemaOption: options.schema ?? PropertySchemaOption.TasksPlugin,
 			quickAction: options.quickAction,
+			treatNestedTasksAsSubtasks: options.treatNestedTasksAsSubtasks ?? false,
+		}))]]),
+		props: {
+			task,
 			displayColumn: "uncategorised",
 			displaySecondaryId: "__default__",
-			treatNestedTasksAsSubtasks: options.treatNestedTasksAsSubtasks ?? false,
 			dense: options.dense ?? false,
 		},
 	});
@@ -308,9 +307,7 @@ describe("ColumnHeader bulk Quick action", () => {
 		const applyQuickAction = vi.fn(async () => {});
 		mounted = new ColumnHeader({
 			target: host,
-			props: {
-				column,
-				tasks: [t1, t2],
+			context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
 				taskActions: {
 					applyQuickAction,
 					moveTasksToColumn: vi.fn(async () => {}),
@@ -318,13 +315,14 @@ describe("ColumnHeader bulk Quick action", () => {
 					restoreTasks: vi.fn(async () => {}),
 					archiveTasks: vi.fn(async () => {}),
 				} as unknown as TaskActions,
-				columnTagTableStore: writable({ todo: "Todo" } as Record<ColumnTag, string>),
-				columnColourTableStore: writable({} as Record<ColumnTag, string>),
-				columnMatchTagTableStore: writable({} as Record<ColumnTag, string[]>),
-				columnSubtitleTableStore: writable({}),
+				columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { todo: "Todo" } as Record<ColumnTag, string> },
 				cardActionMode: "select",
 				propertySchemaOption: PropertySchemaOption.TasksPlugin,
 				quickAction,
+			}))]]),
+			props: {
+				column,
+				tasks: [t1, t2],
 			},
 		});
 		return { host, t1, t2, applyQuickAction };

@@ -3,9 +3,10 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { tick } from "svelte";
 import { writable } from "svelte/store";
 import moment from "moment";
-import type { App } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
+import { EMPTY_COLUMN_DATA, type ColumnTagTable } from "../../columns/columns";
 import type { AxisBucket, BoardCell as BoardCellData, SecondaryBucketId } from "../board_matrix";
+import { BOARD_CONTEXT, createBoardContext } from "../board_context";
 import { MOBILE_CREATION } from "../mobile_creation";
 import { isDraggingStore } from "../../dnd/store";
 import { createNameModeColumns, parseTask } from "../../tasks/tests/task_test_helpers";
@@ -44,19 +45,20 @@ function mount(props: Record<string, unknown>) {
 	const cell = { primaryId: "doing", secondaryId: "__default__", tasks, isEmpty: false } as unknown as BoardCellData;
 	component = new BoardCell({
 		target: host,
-		context: new Map([[MOBILE_CREATION, writable(null)]]),
+		context: new Map<symbol, unknown>([
+			[MOBILE_CREATION, writable(null)],
+			[BOARD_CONTEXT, writable(createBoardContext({
+				taskActions: { getTargetDestination: () => null, reorderTask } as unknown as TaskActions,
+				columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing" } as ColumnTagTable },
+				isManualOrder: true,
+				reorderEnabled: true,
+			}))],
+		]),
 		props: {
-			app: { vault: { getAbstractFileByPath: () => null } } as unknown as App,
 			cell,
 			primaryTasks: tasks,
 			secondaryAxisBucket: group,
 			primaryAxisLabel: "Doing",
-			taskActions: { getTargetDestination: () => null, reorderTask } as unknown as TaskActions,
-			columnTagTableStore: writable({ doing: "Doing" }),
-			showFilepath: false,
-			consolidateTags: false,
-			isManualOrder: true,
-			reorderEnabled: true,
 			...props,
 		},
 	});

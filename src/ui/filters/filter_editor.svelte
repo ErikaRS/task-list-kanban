@@ -2,9 +2,8 @@
 	import { tick } from "svelte";
 	import type { DateFilterOperator } from "../settings/settings_store";
 	import { DATE_FILTER_OPERATORS, TODAY_FILTER_VALUE } from "./date_filter";
-	import { applyFilterSuggestion, getListSuggestions, propertySuggestionKey, stepSuggestionIndex, type FilterSuggestion } from "./filter_suggestions";
+	import { applyFilterSuggestion, getListSuggestions, handleSuggestionKeydown, propertySuggestionKey, type FilterSuggestion } from "./filter_suggestions";
 	import {
-		filterQueryClauses,
 		parseFilterQueryResult,
 		serializeContentTerm,
 		serializeFilterQuery,
@@ -79,7 +78,7 @@
 		const parsed = parseFilterQueryResult(text, keys);
 		unparseable = !!parsed.error;
 		if (unparseable) return;
-		const clauses = filterQueryClauses(incoming);
+		const clauses = incoming.clauses;
 		rows = clauses.length ? clauses.map((clause) => clause.atoms.map(toDraft)) : [[emptyAtom()]];
 		explicitRows = clauses.length ? clauses.map((clause) => !!clause.explicit) : [false];
 		lastEmittedText = text;
@@ -137,10 +136,14 @@
 		emit();
 	}
 
-	function fileKindUnavailable(clauseIndex: number): boolean {
-		if (rows[clauseIndex]!.length !== 1) return false;
-		return rows.some((clause, index) => index !== clauseIndex && (!explicitRows[index] || clause.length === 1)
+	function hasOtherStandalonePositiveFileClause(clauseIndex: number): boolean {
+		return rows.some((clause, index) => index !== clauseIndex
+			&& (!explicitRows[index] || clause.length === 1)
 			&& clause.every((atom) => atom.kind === "file" && !atom.negative));
+	}
+
+	function fileKindUnavailable(clauseIndex: number): boolean {
+		return rows[clauseIndex]!.length === 1 && hasOtherStandalonePositiveFileClause(clauseIndex);
 	}
 
 	function positiveFileToggleUnavailable(clauseIndex: number, atom: DraftAtom): boolean {
@@ -151,10 +154,7 @@
 		const clause = rows[clauseIndex]!;
 		if (clause.length !== 2) return false;
 		const remaining = clause[1 - atomIndex]!;
-		return remaining.kind === "file" && !remaining.negative && rows.some((other, index) =>
-			index !== clauseIndex && (!explicitRows[index] || other.length === 1)
-				&& other.every((atom) => atom.kind === "file" && !atom.negative),
-		);
+		return remaining.kind === "file" && !remaining.negative && hasOtherStandalonePositiveFileClause(clauseIndex);
 	}
 
 	function addAlternative(clauseIndex: number) {
@@ -188,14 +188,24 @@
 		emit();
 	}
 
-	function submitSearch() {
-		if (!unparseable && rows.some((clause) => clause.some((atom) => atom.kind === "date" && (!atom.property || !atom.operator || !atom.value)))) {
-			onInvalidSearch("Complete the date comparison.");
-			return;
+	function incompleteAtomError(atom: DraftAtom): string | null {
+		if (atom.kind === "date" && (!atom.property || !atom.operator || !atom.value)) {
+			return "Complete the date comparison.";
 		}
-		if (!unparseable && rows.some((clause) => clause.some((atom) => atom.kind === "property" && (!atom.property.trim() || !atom.value.trim())))) {
-			onInvalidSearch("Choose a property and a value.");
-			return;
+		if (atom.kind === "property" && (!atom.property.trim() || !atom.value.trim())) {
+			return "Choose a property and a value.";
+		}
+		return null;
+	}
+
+	function submitSearch() {
+		if (!unparseable) {
+			for (const clause of rows) {
+				for (const atom of clause) {
+					const error = incompleteAtomError(atom);
+					if (error) { onInvalidSearch(error); return; }
+				}
+			}
 		}
 		onSearch();
 	}
@@ -249,29 +259,20 @@
 	}
 
 	function onAtomKeydown(event: KeyboardEvent, clauseIndex: number, atomIndex: number, field: "value" | "property" = "value") {
-		if (suggestionTarget === `${clauseIndex}:${atomIndex}:${field}` && suggestions.length > 0) {
-			if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-				event.preventDefault();
-				suggestionIndex = stepSuggestionIndex(suggestions.length, suggestionIndex, event.key === "ArrowDown" ? 1 : -1);
-				return;
-			}
-			if (event.key === "Tab" || (event.key === "Enter" && suggestionIndex >= 0)) {
-				event.preventDefault();
-				acceptSuggestion(clauseIndex, atomIndex, suggestions[Math.max(suggestionIndex, 0)]!);
-				return;
-			}
-			if (event.key === "Escape") {
-				event.stopPropagation();
-				hideSuggestions();
-				return;
-			}
+		if (suggestionTarget === `${clauseIndex}:${atomIndex}:${field}` && handleSuggestionKeydown(event, {
+			suggestions,
+			selectedIndex: suggestionIndex,
+			setIndex: (index) => (suggestionIndex = index),
+			onAccept: (suggestion) => void acceptSuggestion(clauseIndex, atomIndex, suggestion),
+			onDismiss: hideSuggestions,
+		})) {
+			return;
 		}
 		onRowKeydown(event);
 	}
 
 	$: parsedDraft = parseFilterQueryResult(draftText, dateKeyNames);
-	$: hasIncompleteDate = rows.some((clause) => clause.some((atom) => (atom.kind === "date" && (!atom.property || !atom.operator || !atom.value))
-		|| (atom.kind === "property" && (!atom.property.trim() || !atom.value.trim()))));
+	$: hasIncompleteDate = rows.some((clause) => clause.some((atom) => incompleteAtomError(atom) !== null));
 	$: draftKey = parsedDraft.error ? "" : serializeFilterQuery(parsedDraft.query);
 	$: savedEntries = savedFilters.map((entry) => ({
 		entry,
@@ -319,24 +320,18 @@
 									</select>
 									<span class="atom-kind-chevron" aria-hidden="true"><Icon name="chevron-down" size={14} /></span>
 								</div>
-								{#if atom.kind === "property"}
-									<button type="button" class="exclude-toggle" class:active={atom.negative} role="switch" aria-label="Exclude this condition" aria-checked={atom.negative} title="Exclude matches for this value" on:click={() => updateAtom(clauseIndex, atomIndex, { negative: !atom.negative })}><span class="exclude-label">NOT</span><span class="exclude-track" aria-hidden="true"><span class="exclude-thumb"></span></span></button>
-									<div class="atom-value-anchor property-key-anchor">
-										<input class="text-input atom-value" type="text" value={atom.property} placeholder="property" aria-label="Property name" on:input={(event) => { updateAtom(clauseIndex, atomIndex, { property: event.currentTarget.value }); refreshSuggestions(clauseIndex, atomIndex, event.currentTarget, "property"); }} on:focus={(event) => refreshSuggestions(clauseIndex, atomIndex, event.currentTarget, "property")} on:blur={hideSuggestions} on:keydown={(event) => onAtomKeydown(event, clauseIndex, atomIndex, "property")} spellcheck="false" />
-										{#if suggestionTarget === `${clauseIndex}:${atomIndex}:property` && suggestions.length > 0}
-											<FilterSuggestionList {suggestions} selectedIndex={suggestionIndex} onAccept={(suggestion) => acceptSuggestion(clauseIndex, atomIndex, suggestion)} />
-										{/if}
-									</div>
-									<div class="atom-value-anchor">
-										<input class="text-input atom-value" type="text" value={atom.value} placeholder="value, a,b, * or >=3" aria-label="Property value" on:input={(event) => { updateAtom(clauseIndex, atomIndex, { value: event.currentTarget.value }); refreshSuggestions(clauseIndex, atomIndex, event.currentTarget); }} on:focus={(event) => refreshSuggestions(clauseIndex, atomIndex, event.currentTarget)} on:blur={hideSuggestions} on:keydown={(event) => onAtomKeydown(event, clauseIndex, atomIndex)} spellcheck="false" />
-										{#if suggestionTarget === `${clauseIndex}:${atomIndex}:value` && suggestions.length > 0}
-											<FilterSuggestionList {suggestions} selectedIndex={suggestionIndex} onAccept={(suggestion) => acceptSuggestion(clauseIndex, atomIndex, suggestion)} />
-										{/if}
-									</div>
-								{:else if atom.kind !== "date"}
+								{#if atom.kind !== "date"}
 									<button type="button" class="exclude-toggle" class:active={atom.negative} role="switch" aria-label="Exclude this condition" aria-checked={atom.negative} disabled={positiveFileToggleUnavailable(clauseIndex, atom)} title={positiveFileToggleUnavailable(clauseIndex, atom) ? "Positive file conditions outside a group merge into one OR clause" : "Exclude matches for this value"} on:click={() => updateAtom(clauseIndex, atomIndex, { negative: !atom.negative })}><span class="exclude-label">NOT</span><span class="exclude-track" aria-hidden="true"><span class="exclude-thumb"></span></span></button>
+									{#if atom.kind === "property"}
+										<div class="atom-value-anchor property-key-anchor">
+											<input class="text-input atom-value" type="text" value={atom.property} placeholder="property" aria-label="Property name" on:input={(event) => { updateAtom(clauseIndex, atomIndex, { property: event.currentTarget.value }); refreshSuggestions(clauseIndex, atomIndex, event.currentTarget, "property"); }} on:focus={(event) => refreshSuggestions(clauseIndex, atomIndex, event.currentTarget, "property")} on:blur={hideSuggestions} on:keydown={(event) => onAtomKeydown(event, clauseIndex, atomIndex, "property")} spellcheck="false" />
+											{#if suggestionTarget === `${clauseIndex}:${atomIndex}:property` && suggestions.length > 0}
+												<FilterSuggestionList {suggestions} selectedIndex={suggestionIndex} onAccept={(suggestion) => acceptSuggestion(clauseIndex, atomIndex, suggestion)} />
+											{/if}
+										</div>
+									{/if}
 									<div class="atom-value-anchor">
-										<input class="text-input atom-value" type="text" value={atom.value} aria-label={atom.kind === "content" ? "Content term" : atom.kind === "tag" ? "Tag" : "File path"} on:input={(event) => { updateAtom(clauseIndex, atomIndex, { value: event.currentTarget.value }); refreshSuggestions(clauseIndex, atomIndex, event.currentTarget); }} on:focus={(event) => refreshSuggestions(clauseIndex, atomIndex, event.currentTarget)} on:click={(event) => { if (suggestionTarget) refreshSuggestions(clauseIndex, atomIndex, event.currentTarget); }} on:blur={hideSuggestions} on:keydown={(event) => onAtomKeydown(event, clauseIndex, atomIndex)} spellcheck="false" />
+										<input class="text-input atom-value" type="text" value={atom.value} placeholder={atom.kind === "property" ? "value, a,b, * or >=3" : undefined} aria-label={atom.kind === "property" ? "Property value" : atom.kind === "content" ? "Content term" : atom.kind === "tag" ? "Tag" : "File path"} on:input={(event) => { updateAtom(clauseIndex, atomIndex, { value: event.currentTarget.value }); refreshSuggestions(clauseIndex, atomIndex, event.currentTarget); }} on:focus={(event) => refreshSuggestions(clauseIndex, atomIndex, event.currentTarget)} on:click={(event) => { if (atom.kind !== "property" && suggestionTarget) refreshSuggestions(clauseIndex, atomIndex, event.currentTarget); }} on:blur={hideSuggestions} on:keydown={(event) => onAtomKeydown(event, clauseIndex, atomIndex)} spellcheck="false" />
 										{#if suggestionTarget === `${clauseIndex}:${atomIndex}:value` && suggestions.length > 0}
 											<FilterSuggestionList {suggestions} selectedIndex={suggestionIndex} onAccept={(suggestion) => acceptSuggestion(clauseIndex, atomIndex, suggestion)} />
 										{/if}

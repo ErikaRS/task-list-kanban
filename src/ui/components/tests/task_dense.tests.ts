@@ -2,8 +2,8 @@
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { tick } from "svelte";
 import { writable } from "svelte/store";
-import type { App } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
+import { BOARD_CONTEXT, createBoardContext } from "../../board/board_context";
 import TaskComponent from "../task.svelte";
 import { parseTask } from "../../tasks/tests/task_test_helpers";
 import { TasksPluginSchema } from "../../../parsing/properties/tasks_schema";
@@ -49,20 +49,22 @@ function mount(dense: boolean, line = "- [ ] Call the bank") {
 	const viewFile = vi.fn();
 	const addSourceBlockRow = vi.fn(async () => {});
 	const applyPropertyEdits = vi.fn(async () => {});
-	component = new TaskComponent({ target: host, props: {
-		app: {} as App,
-		task: parseTask(line, { propertySchema: new TasksPluginSchema(), path: "notes/money.md" }),
-		taskActions: { viewFile, addSourceBlockRow, applyPropertyEdits } as unknown as TaskActions,
-		columnTagTableStore: writable({}),
-		showFilepath: true,
-		consolidateTags: false,
-		propertySchemaOption: PropertySchemaOption.TasksPlugin,
-		propertyDisplay: PropertyDisplayMode.Pretty,
-		displayColumn: "uncategorised",
-		displaySecondaryId: "__default__",
-		treatNestedTasksAsSubtasks: true,
-		dense,
-	} });
+	component = new TaskComponent({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			taskActions: { viewFile, addSourceBlockRow, applyPropertyEdits } as unknown as TaskActions,
+			showFilepath: true,
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+			propertyDisplay: PropertyDisplayMode.Pretty,
+			treatNestedTasksAsSubtasks: true,
+		}))]]),
+		props: {
+			task: parseTask(line, { propertySchema: new TasksPluginSchema(), path: "notes/money.md" }),
+			displayColumn: "uncategorised",
+			displaySecondaryId: "__default__",
+			dense,
+		},
+	});
 	return { host, viewFile, addSourceBlockRow, applyPropertyEdits };
 }
 

@@ -8,7 +8,7 @@
 	import {
 		applyFilterSuggestion,
 		getFilterSuggestions,
-		stepSuggestionIndex,
+		handleSuggestionKeydown,
 		type FilterSuggestion,
 	} from "../filters/filter_suggestions";
 
@@ -105,33 +105,14 @@
 	}
 
 	function handleFilterInputKeydown(e: KeyboardEvent) {
-		if (barSuggestionsVisible && barSuggestions.length > 0) {
-			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-				e.preventDefault();
-				barSuggestionIndex = stepSuggestionIndex(
-					barSuggestions.length,
-					barSuggestionIndex,
-					e.key === "ArrowDown" ? 1 : -1,
-				);
-				return;
-			}
-			if (e.key === "Tab") {
-				e.preventDefault();
-				void acceptBarSuggestion(barSuggestions[Math.max(barSuggestionIndex, 0)]!);
-				return;
-			}
-			if (e.key === "Enter" && barSuggestionIndex >= 0) {
-				e.preventDefault();
-				void acceptBarSuggestion(barSuggestions[barSuggestionIndex]!);
-				return;
-			}
-			if (e.key === "Escape") {
-				// Dismiss only the suggestions; a second Esc (reaching the
-				// window handler) collapses the expanded editor.
-				e.stopPropagation();
-				hideSuggestions();
-				return;
-			}
+		if (barSuggestionsVisible && handleSuggestionKeydown(e, {
+			suggestions: barSuggestions,
+			selectedIndex: barSuggestionIndex,
+			setIndex: (index) => (barSuggestionIndex = index),
+			onAccept: (suggestion) => void acceptBarSuggestion(suggestion),
+			onDismiss: hideSuggestions,
+		})) {
+			return;
 		}
 		if (e.key === "Enter") {
 			hideSuggestions();

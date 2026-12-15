@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 import type { TaskActions } from "../../tasks/actions";
 import type { Task } from "../../tasks/task";
+import { BOARD_CONTEXT, createBoardContext } from "../../board/board_context";
 import TaskMenu from "../task_menu.svelte";
 
 const shown = vi.hoisted(() => [] as string[][]);
@@ -29,12 +30,15 @@ afterEach(() => { component?.$destroy(); component = undefined; document.body.in
 it("opens the task menu when the ⋯ button is clicked", () => {
 	const host = document.createElement("div");
 	document.body.append(host);
-	component = new TaskMenu({ target: host, props: {
-		task: { id: "t1", column: undefined, done: false, isCancelled: false } as unknown as Task,
-		taskActions: {} as TaskActions,
-		columnTagTableStore: writable({}),
-		onChooseStatus: () => {},
-	} });
+	component = new TaskMenu({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext())]]),
+		props: {
+			task: { id: "t1", column: undefined, done: false, isCancelled: false } as unknown as Task,
+			taskActions: {} as TaskActions,
+			onChooseStatus: () => {},
+		},
+	});
 
 	host.querySelector<HTMLElement>('[role="button"]')!.click();
 

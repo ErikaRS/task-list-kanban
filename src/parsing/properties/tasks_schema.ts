@@ -25,6 +25,8 @@ export const TASKS_PRIORITY_OPTIONS = [
 	{ value: "lowest", label: "Lowest", emoji: "⏬", weight: 1 },
 ] as const;
 
+export const NONE_PRIORITY_WEIGHT = 2.5;
+
 export type TasksPriorityValue = (typeof TASKS_PRIORITY_OPTIONS)[number]["value"];
 
 const PRIORITY_VALUES = new Map<string, number>(
@@ -50,15 +52,16 @@ export const TASKS_PROPERTY_ICONS: Readonly<Record<string, string>> = {
 	recurrence: RECURRENCE_EMOJI,
 };
 
+export function getTasksPriorityByWeight(weight: number) {
+	return TASKS_PRIORITY_OPTIONS.find((option) => option.weight === weight);
+}
+
 /**
  * Maps a numeric Tasks-plugin priority weight back to its emoji
  * (5 -> 🔺 … 1 -> ⏬). Returns undefined for unknown weights.
  */
 export function getTasksPriorityEmoji(value: number): string | undefined {
-	for (const [emoji, weight] of PRIORITY_VALUES) {
-		if (weight === value) return emoji;
-	}
-	return undefined;
+	return getTasksPriorityByWeight(value)?.emoji;
 }
 
 export function getTasksPriorityOption(value: string | undefined) {
@@ -66,7 +69,7 @@ export function getTasksPriorityOption(value: string | undefined) {
 }
 
 export function getTasksPriorityValueFromWeight(weight: number): TasksPriorityValue | undefined {
-	return TASKS_PRIORITY_OPTIONS.find((option) => option.weight === weight)?.value;
+	return getTasksPriorityByWeight(weight)?.value;
 }
 
 type ParsedField = {
@@ -163,11 +166,10 @@ export class TasksPluginSchema implements PropertySchema {
 	knownKeys(): PropertyKeyMeta[] {
 		return [
 			{ key: UNIVERSAL_STATUS_PROPERTY_KEY, label: "Status", type: "text" },
-			{ key: "due", label: "Due", type: "date" },
-			{ key: "scheduled", label: "Scheduled", type: "date" },
-			{ key: "start", label: "Start", type: "date" },
-			{ key: "done", label: "Done", type: "date", aliases: getPropertyAliases("done") },
-			{ key: "created", label: "Created", type: "date" },
+			...DATE_FIELDS.map(({ key, label }): PropertyKeyMeta => {
+				const aliases = getPropertyAliases(key);
+				return aliases.length > 0 ? { key, label, type: "date", aliases } : { key, label, type: "date" };
+			}),
 			{ key: "priority", label: "Priority", type: "priority" },
 			{ key: "recurrence", label: "Recurrence", type: "text", aliases: getPropertyAliases("recurrence") },
 		];

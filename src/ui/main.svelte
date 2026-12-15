@@ -8,14 +8,12 @@
 	import { MOBILE_CREATION, type MobileCreationSession } from "./board/mobile_creation";
 
 	import {
+		type ColumnData,
 		type ColumnTag,
-		type ColumnMatchTagTable,
-		type ColumnSubtitleTable,
-		type ColumnTagTable,
-		type ColumnColourTable,
 		type DefaultColumns,
 		createCollapsedColumnsStore,
 	} from "./columns/columns";
+	import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "./board/board_context";
 	import type { Task } from "./tasks/task";
 	import ArchiveColumn from "./board/archive_column.svelte";
 	import type { ArchivePageReader } from "./tasks/archive_reader";
@@ -106,10 +104,7 @@
 	export let archiveReader: ArchivePageReader | undefined = undefined;
 	export let taskActions: TaskActions;
 	export let openSettings: () => Promise<void>;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let columnColourTableStore: Readable<ColumnColourTable>;
-	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
-	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
+	export let columnDataStore: Readable<ColumnData>;
 	export let settingsStore: BoardSettingsStore;
 	export let globalViewsStore: Readable<SavedView[]> = readable([]);
 	export let boardIndexStore: Readable<BoardIndexEntry[]> = readable([]);
@@ -134,8 +129,10 @@
 	export let requestSave: () => void;
 
 	const mobileCreation = writable<MobileCreationSession | null>(null);
+	const boardContextStore = writable<BoardContext>(createBoardContext({ app, taskActions }));
 	setContext(SUBTASK_DELETE_CONFIRMATION, () => subtaskDeleteConfirmation?.(get(currentPathStore)));
 	setContext(MOBILE_CREATION, mobileCreation);
+	setContext<Readable<BoardContext>>(BOARD_CONTEXT, boardContextStore);
 	setContext<SelectedCards>(SELECTED_CARDS, {
 		getIds: () => bulkCommands.getSelectedCommandTaskIds(),
 		clear: clearTaskIdSelections,
@@ -760,6 +757,21 @@
 	// Display settings for the Table and List renderers, shared with embedded
 	// boards. Add new ones in boardDisplayProps, not as props here.
 	$: displayProps = boardDisplayProps($settingsStore);
+	$: boardContextStore.set(createBoardContext({
+		app,
+		taskActions,
+		columnData: $columnDataStore,
+		...displayProps,
+		cardActionMode,
+		workflowColumns: columns,
+		targetTaskFile,
+		targetFileIsDefault,
+		isManualOrder,
+		manualOrder,
+		reorderEnabled,
+		onToggleCollapse: toggleColumnCollapse,
+		onToggleGroupCollapse: toggleGroupCollapse,
+	}));
 	$: responsiveCardWidth = isMobileViewport && columnsClientWidth > 0
 		? Math.max(200, Math.min(columnWidth, columnsClientWidth - 2))
 		: columnWidth;
@@ -1176,58 +1188,26 @@
 				>
 					{#if listRenderer}
 						<BoardList
-							{app}
 							matrix={activeMatrix}
 							collapsedCells={$settingsStore.collapsedCells ?? []}
 							onToggleCellCollapse={toggleCellCollapse}
-							{taskActions}
-							{columnTagTableStore}
-							{columnColourTableStore}
-							{columnMatchTagTableStore}
-							{columnSubtitleTableStore}
-							{...displayProps}
-							{targetTaskFile}
-							{targetFileIsDefault}
-							onToggleCollapse={toggleColumnCollapse}
-							onToggleGroupCollapse={toggleGroupCollapse}
-							{cardActionMode}
-							workflowColumns={columns}
-							{isManualOrder}
-							{manualOrder}
-							{reorderEnabled}
 							taskCountLabel={boardTaskCountLabel}
 							{isVerticalFlow}
 							mobileCreation={isMobileBoardLayout}
 						>
-							<svelte:fragment slot="summary-action">
+							{#snippet summaryAction()}
 								<CardActionModeSelector mode={cardActionMode} disabled={$dashboardOpenStore}
 									onChange={setCardActionMode} onOpen={openCardActionModeMenu} />
-							</svelte:fragment>
+							{/snippet}
 						</BoardList>
 					{:else}
 						<BoardMatrixDesktop
-							{app}
 							matrix={renderedMatrix}
-							{taskActions}
-							{columnTagTableStore}
-							{columnColourTableStore}
-							{columnMatchTagTableStore}
-							{columnSubtitleTableStore}
-							{...displayProps}
-							{targetTaskFile}
-							{targetFileIsDefault}
-							onToggleCollapse={toggleColumnCollapse}
-							onToggleGroupCollapse={toggleGroupCollapse}
-							{cardActionMode}
-							workflowColumns={columns}
 							cardWidth={responsiveCardWidth}
 							viewportWidth={matrixViewportWidth}
 							fillViewport={!$settingsStore.showArchivedColumn || fillStretch}
 							bind:fits={matrixFits}
 							bind:summaryHeight={boardSummaryHeight}
-							{isManualOrder}
-							{manualOrder}
-							{reorderEnabled}
 							taskCountLabel={boardTaskCountLabel}
 							{isVerticalFlow}
 						>

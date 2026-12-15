@@ -21,13 +21,18 @@ export function getPropertyAliases(key: string): string[] {
 	];
 }
 
-export function getPropertyByKey(properties: TaskPropertyMap, key: string): TaskProperty | undefined {
+export function getPropertyByKey(
+	properties: TaskPropertyMap,
+	key: string,
+	caseInsensitive = false,
+): TaskProperty | undefined {
 	const exactMatch = properties.get(key);
 	if (exactMatch) return exactMatch;
 
-	const canonicalKey = normalizePropertyKey(key);
+	const canonicalKey = normalizePropertyKey(caseInsensitive ? key.toLowerCase() : key);
 	for (const [propertyKey, property] of properties) {
-		if (normalizePropertyKey(propertyKey) === canonicalKey) {
+		const candidate = normalizePropertyKey(caseInsensitive ? propertyKey.toLowerCase() : propertyKey);
+		if (candidate === canonicalKey) {
 			return property;
 		}
 	}

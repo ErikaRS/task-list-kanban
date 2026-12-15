@@ -1,6 +1,7 @@
 import { parseDateOnly, parseNumber } from "../../parsing/properties/value_parsers";
 import type { TaskProperty, TaskPropertyMap } from "../../parsing/properties/property_schema";
-import { normalizePropertyKey } from "../../parsing/properties/normalization";
+import { getPropertyByKey, normalizePropertyKey } from "../../parsing/properties/normalization";
+import { NONE_PRIORITY_WEIGHT, TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
 import { getTagsFromContent } from "../../parsing/tags/tags";
 import { getSourceNodeText } from "../tasks/source_block";
 import { flattenTreeItems, type TreeItem } from "../tasks/task_tree";
@@ -8,25 +9,19 @@ import type {
 	DateFilterCondition,
 	DateFilterOperator,
 } from "../settings/settings_store";
-import { TODAY_FILTER_VALUE, taskMatchesDateConditions } from "./date_filter";
+import {
+	DATE_FILTER_OPERATORS,
+	TODAY_FILTER_VALUE,
+	matchesOperator,
+	taskMatchesDateConditions,
+} from "./date_filter";
 
 /**
- * Parsed form of the unified filter query (SPEC 0029). All parts AND
- * together; the only disjunction is inside a tag group.
+ * Parsed form of the unified filter query (SPEC 0029 + limited CNF + SPEC 0047).
+ * Clauses AND together; atoms inside a clause OR together.
  */
 export interface FilterQuery {
-	contentTerms: string[];
-	// AND of OR-groups: each inner array is one `tag:` token; a task matches
-	// a group by carrying any tag in it, and must match every group.
-	tagGroups: string[][];
-	// One OR-group: a task matches when its path contains any entry. A task
-	// has exactly one path, so AND-ing path substrings is rarely
-	// satisfiable; repeated `file:` tokens merge into this list.
-	filePaths: string[];
-	dateConditions: DateFilterCondition[];
-	// Present for queries using negation or explicit OR. Legacy queries keep
-	// their original shape and behavior for compatibility.
-	clauses?: FilterClause[];
+	clauses: FilterClause[];
 }
 
 export type FilterAtom =
@@ -66,35 +61,29 @@ export interface FilterableTask {
 	searchedContinuation?: string;
 }
 
-const OPERATORS_BY_TEXT: ReadonlyArray<[string, DateFilterOperator]> = [
-	// Two-character operators must be tried before their one-character prefixes.
-	["<=", "on-or-before"],
-	[">=", "on-or-after"],
-	["<", "before"],
-	[">", "after"],
-	["=", "on"],
-];
+// Two-character operators must be tried before their one-character prefixes.
+const OPERATORS_BY_TEXT: ReadonlyArray<[string, DateFilterOperator]> = [...DATE_FILTER_OPERATORS]
+	.sort((a, b) => b.symbol.length - a.symbol.length)
+	.map(({ symbol, value }) => [symbol, value]);
 
-export const TEXT_BY_OPERATOR: Record<DateFilterOperator, string> = {
-	before: "<",
-	"on-or-before": "<=",
-	on: "=",
-	"on-or-after": ">=",
-	after: ">",
-};
+export const TEXT_BY_OPERATOR = Object.fromEntries(
+	DATE_FILTER_OPERATORS.map(({ value, symbol }) => [value, symbol]),
+) as Record<DateFilterOperator, string>;
+
+const PRIORITY_RANKS: ReadonlyMap<string, number> = new Map([
+	...TASKS_PRIORITY_OPTIONS.map((option): [string, number] => [option.value, option.weight]),
+	// The Tasks plugin's "normal": what a task without a priority has.
+	["none", NONE_PRIORITY_WEIGHT],
+]);
+
+const STATUS_VALUE_ALIASES: Record<string, string> = { todo: " " };
 
 export function emptyFilterQuery(): FilterQuery {
-	return { contentTerms: [], tagGroups: [], filePaths: [], dateConditions: [] };
+	return { clauses: [] };
 }
 
 export function isEmptyFilterQuery(query: FilterQuery): boolean {
-	if (query.clauses) return query.clauses.length === 0;
-	return (
-		query.contentTerms.length === 0 &&
-		query.tagGroups.length === 0 &&
-		query.filePaths.length === 0 &&
-		query.dateConditions.length === 0
-	);
+	return query.clauses.length === 0;
 }
 
 interface TokenSegment {
@@ -103,14 +92,12 @@ interface TokenSegment {
 }
 
 /**
- * Splits the query into whitespace-separated tokens. A `"` opens a quoted
- * region running to the next `"` (or end of input); quoted regions may sit
- * anywhere in a token (`"a b"`, `file:"a b"`) and protect whitespace. There
- * is no escape syntax, so a literal `"` is not expressible.
+ * Splits a single token into alternating unquoted/quoted segments. A `"`
+ * opens a quoted region running to the next `"` (or end of input). There is
+ * no escape syntax, so a literal `"` is not expressible.
  */
-function tokenize(text: string): TokenSegment[][] {
-	const tokens: TokenSegment[][] = [];
-	let segments: TokenSegment[] = [];
+function splitTokenSegments(text: string): TokenSegment[] {
+	const segments: TokenSegment[] = [];
 	let current = "";
 	let quoted = false;
 
@@ -120,114 +107,21 @@ function tokenize(text: string): TokenSegment[][] {
 		}
 		current = "";
 	};
-	const endToken = () => {
-		endSegment();
-		if (segments.length > 0) {
-			tokens.push(segments);
-		}
-		segments = [];
-	};
 
 	for (const char of text) {
 		if (char === '"') {
 			endSegment();
 			quoted = !quoted;
-		} else if (!quoted && /\s/.test(char)) {
-			endToken();
 		} else {
 			current += char;
 		}
 	}
-	endToken();
-
-	return tokens;
+	endSegment();
+	return segments;
 }
 
 function segmentsText(segments: TokenSegment[]): string {
 	return segments.map((segment) => segment.text).join("");
-}
-
-function parseDateToken(
-	property: string,
-	rest: string,
-): DateFilterCondition | null {
-	const operatorEntry = OPERATORS_BY_TEXT.find(([text]) =>
-		rest.startsWith(text),
-	);
-	if (!operatorEntry) {
-		return null;
-	}
-
-	const rawValue = rest.slice(operatorEntry[0].length);
-	// `today` / `$today` in any case canonicalizes to $TODAY.
-	if (/^\$?today$/i.test(rawValue)) {
-		return { property, operator: operatorEntry[1], value: TODAY_FILTER_VALUE };
-	}
-	if (parseDateOnly(rawValue)) {
-		return { property, operator: operatorEntry[1], value: rawValue };
-	}
-	return null;
-}
-
-/**
- * Parses the search bar text into a query. `dateKeys` is the active
- * property schema's date-typed keys; tokens shaped like `<key>:<op><value>`
- * are date conditions only when the key matches one of them
- * (case-insensitively, canonicalized to the schema's key). Any token that
- * is not a recognized `tag:` / `file:` / date token — including a
- * date-shaped token whose op/value doesn't parse — falls back to a content
- * term, so the board visibly over-filters instead of silently dropping it.
- */
-function parseLegacyFilterQuery(text: string, dateKeys: string[]): FilterQuery {
-	const query = emptyFilterQuery();
-
-	for (const segments of tokenize(text)) {
-		const first = segments[0]!;
-		const colonIndex = first.quoted ? -1 : first.text.indexOf(":");
-		if (colonIndex <= 0) {
-			const term = segmentsText(segments);
-			if (term !== "") {
-				query.contentTerms.push(term);
-			}
-			continue;
-		}
-
-		const prefix = first.text.slice(0, colonIndex).toLowerCase();
-		const rest =
-			first.text.slice(colonIndex + 1) + segmentsText(segments.slice(1));
-
-		if (prefix === "tag") {
-			// Tags never contain commas/spaces/quotes, so a bare comma split is
-			// safe; empty entries (`tag:a,,b`, trailing comma) are dropped.
-			const tags = rest.split(",").filter((tag) => tag !== "");
-			if (tags.length > 0) {
-				query.tagGroups.push(tags);
-			}
-			continue;
-		}
-
-		if (prefix === "file") {
-			// Comma = "any of", like tags. A comma inside a file name is not
-			// expressible (same class of loss as a literal quote).
-			query.filePaths.push(
-				...rest.split(",").filter((path) => path !== ""),
-			);
-			continue;
-		}
-
-		const dateKey = dateKeys.find((key) => key.toLowerCase() === prefix);
-		if (dateKey) {
-			const condition = parseDateToken(dateKey, rest);
-			if (condition) {
-				query.dateConditions.push(condition);
-				continue;
-			}
-		}
-
-		query.contentTerms.push(segmentsText(segments));
-	}
-
-	return query;
 }
 
 function rawTokens(text: string): string[] {
@@ -265,39 +159,39 @@ function groupHasOr(tokens: string[], start: number): boolean {
 	return false;
 }
 
-// `key::` at the start of a token, optionally inside an OR group or negated.
-const PROPERTY_TOKEN_REGEX = /^\(?-?[A-Za-z0-9_-]+::/;
+function parseDateToken(
+	property: string,
+	rest: string,
+): DateFilterCondition | null {
+	const operatorEntry = OPERATORS_BY_TEXT.find(([text]) =>
+		rest.startsWith(text),
+	);
+	if (!operatorEntry) {
+		return null;
+	}
 
-function hasBooleanSyntax(tokens: string[]): boolean {
-	return tokens.some((token, index) => token.startsWith("-")
-		|| (token.startsWith("(") && groupHasOr(tokens, index))
-		|| PROPERTY_TOKEN_REGEX.test(token));
+	const rawValue = rest.slice(operatorEntry[0].length);
+	// `today` / `$today` in any case canonicalizes to $TODAY.
+	if (/^\$?today$/i.test(rawValue)) {
+		return { property, operator: operatorEntry[1], value: TODAY_FILTER_VALUE };
+	}
+	if (parseDateOnly(rawValue)) {
+		return { property, operator: operatorEntry[1], value: rawValue };
+	}
+	return null;
 }
-
-const PRIORITY_RANKS: ReadonlyMap<string, number> = new Map([
-	["highest", 5],
-	["high", 4],
-	["medium", 3],
-	// The Tasks plugin's "normal": what a task without a priority has.
-	["none", 2.5],
-	["low", 2],
-	["lowest", 1],
-]);
-
-const STATUS_VALUE_ALIASES: Record<string, string> = { todo: " " };
 
 /**
  * Parses a `key::value-spec` token (SPEC 0047), without any leading `-`.
- * Returns null when the text is not shaped like a property token, so the
+ * Returns null when the token is not shaped like a property token, so the
  * caller falls back to the other atom kinds.
  */
 function parsePropertyToken(
-	text: string,
+	segments: TokenSegment[],
 	dateKeys: string[],
 ): { atom?: Omit<Extract<FilterAtom, { kind: "property" }>, "negative">; error?: string } | null {
-	const segments = tokenize(text)[0];
-	const first = segments?.[0];
-	if (!segments || !first || first.quoted) return null;
+	const first = segments[0];
+	if (!first || first.quoted) return null;
 	const keyMatch = /^([A-Za-z0-9_-]+)::/.exec(first.text);
 	if (!keyMatch) return null;
 	const key = keyMatch[1]!;
@@ -355,8 +249,10 @@ function parseSignedAtom(raw: string, dateKeys: string[]): { atoms?: FilterAtom[
 	const negative = raw.startsWith("-");
 	const text = negative ? raw.slice(1) : raw;
 	if (!text) return { error: "Add a term after -." };
-	if (text.startsWith("(") && negative) return { error: "- can only exclude one term, not a group." };
-	const property = parsePropertyToken(text, dateKeys);
+	if (negative && text.startsWith("(")) return { error: "- can only exclude one term, not a group." };
+
+	const segments = splitTokenSegments(text);
+	const property = parsePropertyToken(segments, dateKeys);
 	if (property) {
 		if (property.error) return { error: property.error };
 		const atom = property.atom!;
@@ -365,34 +261,53 @@ function parseSignedAtom(raw: string, dateKeys: string[]): { atoms?: FilterAtom[
 		}
 		return { atoms: [{ ...atom, negative }] };
 	}
-	const parsed = parseLegacyFilterQuery(text, dateKeys);
-	if (parsed.tagGroups.length > 0) {
-		const tags = parsed.tagGroups[0]!;
-		if (negative && tags.length > 1) return { error: "Exclude tags individually; - cannot apply to a comma list." };
-		return { atoms: tags.map((value) => ({ kind: "tag", value, negative })) };
+
+	const first = segments[0];
+	const colonIndex = !first || first.quoted ? -1 : first.text.indexOf(":");
+	if (colonIndex > 0) {
+		const prefix = first!.text.slice(0, colonIndex).toLowerCase();
+		const rest = first!.text.slice(colonIndex + 1) + segmentsText(segments.slice(1));
+
+		if (prefix === "tag" || prefix === "file") {
+			const entries = rest.split(",").filter((entry) => entry !== "");
+			if (entries.length === 0) {
+				return negative ? { error: "Add a term to the filter." } : { atoms: [] };
+			}
+			if (negative && entries.length > 1) {
+				return { error: `Exclude ${prefix}s individually; - cannot apply to a comma list.` };
+			}
+			return { atoms: entries.map((value) => ({ kind: prefix, value, negative })) };
+		}
+
+		const dateKey = dateKeys.find((key) => key.toLowerCase() === prefix);
+		if (dateKey) {
+			const condition = parseDateToken(dateKey, rest);
+			if (condition) {
+				if (negative) return { error: "Date comparisons cannot be excluded." };
+				return { atoms: [{ kind: "date", condition, negative: false }] };
+			}
+		}
 	}
-	if (parsed.filePaths.length > 0) {
-		if (negative && parsed.filePaths.length > 1) return { error: "Exclude files individually; - cannot apply to a comma list." };
-		return { atoms: parsed.filePaths.map((value) => ({ kind: "file", value, negative })) };
-	}
-	if (parsed.dateConditions.length > 0) {
-		if (negative) return { error: "Date comparisons cannot be excluded." };
-		return { atoms: [{ kind: "date", condition: parsed.dateConditions[0]!, negative: false }] };
-	}
-	const value = parsed.contentTerms[0];
-	if (!value) return negative
-		? { error: "Add a term to the filter." }
-		: { atoms: [] };
+
+	const value = segmentsText(segments);
+	if (!value) return negative ? { error: "Add a term to the filter." } : { atoms: [] };
 	return { atoms: [{ kind: "content", value, negative }] };
 }
 
-/** Parse a committed query, returning a syntax error without changing its meaning. */
+/**
+ * Parses the search bar text into a query. `dateKeys` is the active property
+ * schema's date-typed keys; tokens shaped like `<key>:<op><value>` are date
+ * conditions only when the key matches one of them (case-insensitively,
+ * canonicalized to the schema's key). Any token that is not a recognized
+ * `tag:` / `file:` / `key::` / date token falls back to a content term.
+ * Returns a syntax error on invalid boolean or property syntax without
+ * returning a partial query.
+ */
 export function parseFilterQueryResult(text: string, dateKeys: string[]): FilterQueryResult {
 	const tokens = rawTokens(text);
-	if (!hasBooleanSyntax(tokens)) return { query: parseLegacyFilterQuery(text, dateKeys) };
-
 	const clauses: FilterClause[] = [];
 	let fileClause: FilterClause | undefined;
+
 	for (let i = 0; i < tokens.length; i++) {
 		const raw = tokens[i]!;
 		if (raw.startsWith("(") && groupHasOr(tokens, i)) {
@@ -434,40 +349,22 @@ export function parseFilterQueryResult(text: string, dateKeys: string[]): Filter
 		if (parsed.error) return { query: emptyFilterQuery(), error: parsed.error };
 		const atoms = parsed.atoms!;
 		if (atoms.length === 0) continue;
+		// Repeated ungrouped positive `file:` tokens merge into one any-of clause.
 		if (atoms.every((atom) => atom.kind === "file" && !atom.negative)) {
 			if (!fileClause) {
 				fileClause = { atoms: [] };
 				clauses.push(fileClause);
 			}
 			fileClause.atoms.push(...atoms);
-		} else clauses.push({ atoms });
+		} else {
+			clauses.push({ atoms });
+		}
 	}
-	return { query: { ...emptyFilterQuery(), clauses } };
+	return { query: { clauses } };
 }
 
 export function parseFilterQuery(text: string, dateKeys: string[]): FilterQuery {
 	return parseFilterQueryResult(text, dateKeys).query;
-}
-
-/** Adapt existing flat queries to the clause editor without changing their semantics. */
-export function filterQueryClauses(query: FilterQuery): FilterClause[] {
-	if (query.clauses) return query.clauses.map((clause) => ({
-		atoms: clause.atoms.map((atom): FilterAtom => {
-			if (atom.kind === "date") return { ...atom, condition: { ...atom.condition } };
-			if (atom.kind === "property") {
-				return { ...atom, match: atom.match.type === "any-of" ? { ...atom.match, values: [...atom.match.values] } : { ...atom.match } };
-			}
-			return { ...atom };
-		}),
-		explicit: clause.explicit,
-	}));
-	const clauses: FilterClause[] = [
-		...query.contentTerms.map((value) => ({ atoms: [{ kind: "content" as const, value, negative: false }] })),
-		...query.tagGroups.map((group) => ({ atoms: group.map((value) => ({ kind: "tag" as const, value, negative: false })) })),
-	];
-	if (query.filePaths.length) clauses.push({ atoms: query.filePaths.map((value) => ({ kind: "file", value, negative: false })) });
-	clauses.push(...query.dateConditions.map((condition) => ({ atoms: [{ kind: "date" as const, condition: { ...condition }, negative: false as const }] })));
-	return clauses;
 }
 
 /**
@@ -505,139 +402,73 @@ export function serializePropertyMatch(match: PropertyMatch): string {
  * for any query whose terms contain no `"` (not expressible in the syntax).
  */
 export function serializeFilterQuery(query: FilterQuery): string {
-	if (query.clauses) {
-		return query.clauses.map((clause) => {
-			const atoms = clause.atoms.map((atom) => {
-				let text: string;
-				switch (atom.kind) {
-					case "content": text = serializeContentTerm(atom.value); break;
-					case "tag": text = `tag:${atom.value}`; break;
-					case "file": text = `file:${serializeFileEntry(atom.value)}`; break;
-					case "date": text = `${atom.condition.property}:${TEXT_BY_OPERATOR[atom.condition.operator]}${atom.condition.value}`; break;
-					case "property": text = `${atom.key}::${serializePropertyMatch(atom.match)}`; break;
-				}
-				return atom.negative ? `-${text}` : text;
-			});
-			if (clause.explicit && atoms.length > 1) return `(${atoms.join(" OR ")})`;
-			if (atoms.length > 1 && clause.atoms.every((atom) => atom.kind === "tag" && !atom.negative)) {
-				return `tag:${clause.atoms.map((atom) => (atom as { value: string }).value).join(",")}`;
+	return query.clauses.map((clause) => {
+		const atoms = clause.atoms.map((atom) => {
+			let text: string;
+			switch (atom.kind) {
+				case "content": text = serializeContentTerm(atom.value); break;
+				case "tag": text = `tag:${atom.value}`; break;
+				case "file": text = `file:${serializeFileEntry(atom.value)}`; break;
+				case "date": text = `${atom.condition.property}:${TEXT_BY_OPERATOR[atom.condition.operator]}${atom.condition.value}`; break;
+				case "property": text = `${atom.key}::${serializePropertyMatch(atom.match)}`; break;
 			}
-			if (atoms.length > 1 && clause.atoms.every((atom) => atom.kind === "file" && !atom.negative)) {
-				return `file:${clause.atoms.map((atom) => serializeFileEntry((atom as { value: string }).value)).join(",")}`;
-			}
-			return atoms.length > 1 ? `(${atoms.join(" OR ")})` : atoms[0] ?? "";
-		}).filter(Boolean).join(" ");
-	}
-	return [
-		...query.contentTerms.map(serializeContentTerm),
-		...query.tagGroups.map((group) => `tag:${group.join(",")}`),
-		...(query.filePaths.length > 0
-			? [`file:${query.filePaths.map(serializeFileEntry).join(",")}`]
-			: []),
-		...query.dateConditions.map(
-			(condition) =>
-				`${condition.property}:${TEXT_BY_OPERATOR[condition.operator]}${condition.value}`,
-		),
-	].join(" ");
+			return atom.negative ? `-${text}` : text;
+		});
+		if (clause.explicit && atoms.length > 1) return `(${atoms.join(" OR ")})`;
+		if (atoms.length > 1 && clause.atoms.every((atom) => atom.kind === "tag" && !atom.negative)) {
+			return `tag:${clause.atoms.map((atom) => (atom as { value: string }).value).join(",")}`;
+		}
+		if (atoms.length > 1 && clause.atoms.every((atom) => atom.kind === "file" && !atom.negative)) {
+			return `file:${clause.atoms.map((atom) => serializeFileEntry((atom as { value: string }).value)).join(",")}`;
+		}
+		return atoms.length > 1 ? `(${atoms.join(" OR ")})` : atoms[0] ?? "";
+	}).filter(Boolean).join(" ");
 }
 
 /**
- * ANDs every part of the query. Content and file matching is
- * case-insensitive substring; tag matching is exact set membership with OR
- * inside each group; the file list is one OR-group (any entry may match);
- * date conditions follow taskMatchesDateConditions (missing/non-date
- * property values always pass).
+ * ANDs every clause and ORs atoms inside each clause. Content and file
+ * matching is case-insensitive substring; tag matching is exact set
+ * membership; date conditions follow taskMatchesDateConditions (missing /
+ * non-date property values always pass).
  *
- * Content terms and tag groups match against the whole rendered card: the
- * task's own line plus every nested subtask/note row. Each token is
- * satisfied independently by any row, so `fix tag:home` matches a card
- * whose parent carries #home while a subtask says "fix". File paths and
- * date properties belong to the top-level task only.
+ * Content terms and tags match against the whole rendered card: the task's
+ * own line plus every nested subtask/note row. File paths and properties
+ * belong to the top-level task only.
  */
 export function taskMatchesFilterQuery(
 	task: FilterableTask,
 	query: FilterQuery,
 	today: Date,
 ): boolean {
-	if (query.clauses) {
-		let descendants: TreeItem[] | undefined;
-		let texts: string[] | undefined;
-		let tags: Set<string> | undefined;
-		const getDescendants = () => descendants ??= task.searchedSourceChildren?.length
-			? flattenTreeItems(task.searchedSourceChildren)
-			: [];
-		return query.clauses.every((clause) => clause.atoms.some((atom) => {
-			let matches: boolean;
-			switch (atom.kind) {
-				case "content":
-					texts ??= [task.content, task.searchedContinuation ?? "", ...getDescendants().map(getSourceNodeText)].map((text) => text.toLowerCase());
-					matches = texts.some((text) => text.includes(atom.value.toLowerCase()));
-					break;
-				case "tag":
-					if (!tags) {
-						tags = new Set(task.tags);
-						for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
-						for (const node of getDescendants()) {
-							for (const tag of getTagsFromContent(getSourceNodeText(node))) tags.add(tag);
-						}
-					}
-					matches = tags.has(atom.value);
-					break;
-				case "file": matches = task.path.toLowerCase().includes(atom.value.toLowerCase()); break;
-				case "date": matches = taskMatchesDateConditions(task, [atom.condition], today); break;
-				case "property": matches = taskMatchesPropertyAtom(task.properties, atom.key, atom.match); break;
-			}
-			return atom.negative ? !matches : matches;
-		}));
-	}
-	const descendants = task.searchedSourceChildren?.length
+	let descendants: TreeItem[] | undefined;
+	let texts: string[] | undefined;
+	let tags: Set<string> | undefined;
+	const getDescendants = () => descendants ??= task.searchedSourceChildren?.length
 		? flattenTreeItems(task.searchedSourceChildren)
 		: [];
-
-	if (query.contentTerms.length > 0) {
-		const texts = [
-			task.content,
-			task.searchedContinuation ?? "",
-			...descendants.map(getSourceNodeText),
-		].map((text) => text.toLowerCase());
-		const matchesEveryTerm = query.contentTerms.every((term) => {
-			const needle = term.toLowerCase();
-			return texts.some((text) => text.includes(needle));
-		});
-		if (!matchesEveryTerm) {
-			return false;
+	return query.clauses.every((clause) => clause.atoms.some((atom) => {
+		let matches: boolean;
+		switch (atom.kind) {
+			case "content":
+				texts ??= [task.content, task.searchedContinuation ?? "", ...getDescendants().map(getSourceNodeText)].map((text) => text.toLowerCase());
+				matches = texts.some((text) => text.includes(atom.value.toLowerCase()));
+				break;
+			case "tag":
+				if (!tags) {
+					tags = new Set(task.tags);
+					for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
+					for (const node of getDescendants()) {
+						for (const tag of getTagsFromContent(getSourceNodeText(node))) tags.add(tag);
+					}
+				}
+				matches = tags.has(atom.value);
+				break;
+			case "file": matches = task.path.toLowerCase().includes(atom.value.toLowerCase()); break;
+			case "date": matches = taskMatchesDateConditions(task, [atom.condition], today); break;
+			case "property": matches = taskMatchesPropertyAtom(task.properties, atom.key, atom.match); break;
 		}
-	}
-
-	if (query.tagGroups.length > 0) {
-		const tags = new Set(task.tags);
-		for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
-		for (const node of descendants) {
-			for (const tag of getTagsFromContent(getSourceNodeText(node))) {
-				tags.add(tag);
-			}
-		}
-		if (!query.tagGroups.every((group) => group.some((tag) => tags.has(tag)))) {
-			return false;
-		}
-	}
-
-	if (query.filePaths.length > 0) {
-		const path = task.path.toLowerCase();
-		if (!query.filePaths.some((term) => path.includes(term.toLowerCase()))) {
-			return false;
-		}
-	}
-
-	return taskMatchesDateConditions(task, query.dateConditions, today);
-}
-
-function findProperty(properties: TaskPropertyMap, key: string): TaskProperty | undefined {
-	const wanted = normalizePropertyKey(key.toLowerCase());
-	for (const [propertyKey, property] of properties) {
-		if (normalizePropertyKey(propertyKey.toLowerCase()) === wanted) return property;
-	}
-	return undefined;
+		return atom.negative ? !matches : matches;
+	}));
 }
 
 function propertyText(value: TaskProperty["value"]): string {
@@ -652,16 +483,6 @@ function priorityRank(property: TaskProperty | undefined): number | null {
 	if (!property || property.value === null) return PRIORITY_RANKS.get("none")!;
 	if (typeof property.value === "number") return property.value;
 	return PRIORITY_RANKS.get(propertyText(property.value).toLowerCase()) ?? null;
-}
-
-function compareValues(actual: number, operator: DateFilterOperator, expected: number): boolean {
-	switch (operator) {
-		case "before": return actual < expected;
-		case "on-or-before": return actual <= expected;
-		case "on": return actual === expected;
-		case "on-or-after": return actual >= expected;
-		case "after": return actual > expected;
-	}
 }
 
 function propertyEquals(key: string, property: TaskProperty | undefined, value: string): boolean {
@@ -686,7 +507,7 @@ export function taskMatchesPropertyAtom(
 	key: string,
 	match: PropertyMatch,
 ): boolean {
-	const property = findProperty(properties, key);
+	const property = getPropertyByKey(properties, key, true);
 	const canonicalKey = normalizePropertyKey(key.toLowerCase());
 	switch (match.type) {
 		case "present":
@@ -697,11 +518,11 @@ export function taskMatchesPropertyAtom(
 			if (canonicalKey === "priority") {
 				const actual = priorityRank(property);
 				const expected = PRIORITY_RANKS.get(match.value.toLowerCase());
-				return actual !== null && expected !== undefined && compareValues(actual, match.operator, expected);
+				return actual !== null && expected !== undefined && matchesOperator(actual, expected, match.operator);
 			}
 			const expected = parseNumber(match.value);
 			return typeof property?.value === "number" && expected !== null
-				&& compareValues(property.value, match.operator, expected);
+				&& matchesOperator(property.value, expected, match.operator);
 		}
 	}
 }

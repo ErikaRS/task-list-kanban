@@ -1,65 +1,30 @@
 <script lang="ts">
-	import { type App, Notice, TFile } from "obsidian";
-	import type { NewTaskTarget } from "../tasks/actions";
+	import { Notice, TFile } from "obsidian";
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
-	import type { ColumnTag, ColumnTagTable } from "../columns/columns";
+	import { getBoardContext } from "./board_context";
 	import { deriveCellCreationMetadata } from "./cell_creation";
-	import type { TaskActions } from "../tasks/actions";
 	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
-	import { resolveTaskAccent, type TaskColorSettings } from "./task_colors";
-	import type { QuickActionSettings } from "../tasks/quick_action";
+	import { resolveTaskAccent } from "./task_colors";
 	import NewTaskControls from "./NewTaskControls.svelte";
 	import { isDraggingStore, subtaskDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
-	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
 		taskSelectionStore,
 		toggleTaskSelection,
 		isTaskSelected,
 		clearColumnSelections,
 	} from "../selection/task_selection_store";
-	import type { Readable } from "svelte/store";
-	import { PropertyDisplayMode } from "../settings/settings_store";
-	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
-	import {
-		computePinnedIds,
-		type ManualOrderKey,
-	} from "../tasks/manual_order";
+	import { getPropertyWriteAdapter } from "../../parsing/properties";
+	import { computePinnedIds } from "../tasks/manual_order";
 
-	export let app: App;
 	export let cell: BoardCell;
 	export let primaryTasks: Task[] = [];
 	export let secondaryAxisBucket: AxisBucket<SecondaryBucketId>;
 	export let primaryAxisLabel: string;
-	/**
-	 * Omitted, the cell is read-only (embedded boards, SPEC 0057): no
-	 * creation controls, drag, or drop, and a card click calls `onOpenCard`.
-	 */
-	export let taskActions: TaskActions | undefined = undefined;
-	export let onOpenCard: (e: MouseEvent | KeyboardEvent) => void = () => {};
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let showFilepath: boolean;
-	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let consolidateTags: boolean;
-	export let excludedTags: string[] = [];
 	export let isVerticalFlow: boolean = false;
-	export let targetTaskFile: NewTaskTarget | null = null;
-	export let targetFileIsDefault: boolean = false;
-	export let doneColumnName: string | undefined = undefined;
-	export let cardActionMode: CardActionMode = "done";
-	export let workflowColumns: ColumnTag[] = [];
 	export let accentColor: string | undefined = undefined;
-	export let taskColors: TaskColorSettings | undefined = undefined;
-	export let quickAction: QuickActionSettings | undefined = undefined;
-	export let treatNestedTasksAsSubtasks: boolean = false;
-	// Manual ordering. `isManualOrder` controls marker display; `reorderEnabled`
-	// controls whether the drag handle can mutate this cell's order.
-	export let isManualOrder: boolean = false;
-	export let manualOrderEntries: ManualOrderKey[] | undefined = undefined;
-	export let reorderEnabled: boolean = false;
 	// Fill (SPEC 0066): the cell lays cards out in a grid, `cardsPerRow` wide.
 	// Computed by the grid from widths, not read back from CSS, so tests and
 	// the screen agree.
@@ -76,6 +41,21 @@
 	/** Platform mobile: add tasks through the floating action and composer sheet. */
 	export let mobileCreation: boolean = false;
 
+	const boardContext = getBoardContext();
+	$: ({
+		app,
+		taskActions,
+		propertySchemaOption,
+		excludedTags,
+		targetTaskFile,
+		targetFileIsDefault,
+		taskColors,
+		isManualOrder,
+		manualOrder,
+		reorderEnabled,
+	} = $boardContext);
+	$: manualOrderEntries = manualOrder[secondaryAxisBucket.id]?.[cell.primaryId];
+
 	$: column = cell.primaryId;
 	$: tasks = cell.tasks;
 	$: columnTitle = primaryAxisLabel;
@@ -91,7 +71,6 @@
 		: targetFileIsDefault;
 
 	// Selection state
-	$: isSelectMode = cardActionMode === "select";
 	$: columnTaskIds = primaryTasks.map((t) => t.id);
 	$: selectedIds = columnTaskIds.filter((id) =>
 		isTaskSelected(id, $taskSelectionStore),
@@ -239,7 +218,6 @@
 	<NewTaskControls
 		{taskActions}
 		{column}
-		{columnTagTableStore}
 		{columnTitle}
 		additionalTags={creationMetadata.additionalTags}
 		groupProperty={creationMetadata.groupProperty}
@@ -247,7 +225,6 @@
 		{fileGroupTargetFile}
 		targetTaskFile={effectiveTargetTaskFile}
 		targetFileIsDefault={effectiveTargetFileIsDefault}
-		{propertySchemaOption}
 		{isVerticalFlow}
 		mobileLayout={mobileCreation}
 		groupTitle={secondaryAxisBucket.meta?.source?.kind === "none" ? "" : secondaryAxisBucket.label}
@@ -264,30 +241,14 @@
 				use:dropZone={readonly ? undefined : reorderZone(task.id)}
 			>
 				<TaskComponent
-					{app}
-						{task}
-						{taskActions}
-						{onOpenCard}
-						{columnTagTableStore}
-						{showFilepath}
-						{propertyDisplay}
-						{propertySchemaOption}
-						{quickAction}
-						{consolidateTags}
-						{excludedTags}
-						{treatNestedTasksAsSubtasks}
-						displayColumn={column}
-						displaySecondaryId={cell.secondaryId}
-						isSelectionMode={isSelectMode}
-						{cardActionMode}
-						{workflowColumns}
+					{task}
+					displayColumn={column}
+					displaySecondaryId={cell.secondaryId}
 					isSelected={isTaskSelected(task.id, $taskSelectionStore)}
 					onToggleSelection={() => toggleTaskSelection(task.id)}
 					selectedTaskIds={selectedIds}
 					{taskSecondaryIds}
-					{doneColumnName}
 					accentColor={resolveTaskAccent(task, taskColors, propertySchemaOption, accentColor)}
-					{isManualOrder}
 					isPinned={pinnedIds.has(task.id)}
 					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}
 					dense={isCompactEmpty}

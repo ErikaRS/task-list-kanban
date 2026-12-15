@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { tick } from "svelte";
-import { writable } from "svelte/store";
+import { writable, type Writable } from "svelte/store";
 import moment from "moment";
-import type { App } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
-import type { ColumnTag } from "../../columns/columns";
+import { EMPTY_COLUMN_DATA, type ColumnTag, type ColumnTagTable } from "../../columns/columns";
 import type { BoardMatrix } from "../board_matrix";
+import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "../board_context";
 import { presentBoard, resolveBoardFilter, toggleBoardSectionCollapse } from "../board_presentation";
 import { defaultSettings } from "../../settings/settings_store";
 import { createNameModeColumns, parseTask as parseFixtureTask } from "../../tasks/tests/task_test_helpers";
@@ -35,7 +35,8 @@ beforeAll(() => {
 });
 
 let component: BoardList | undefined;
-afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
+let contextStore: Writable<BoardContext> | undefined;
+afterEach(() => { component?.$destroy(); component = undefined; contextStore = undefined; document.body.innerHTML = ""; });
 
 const doing = "doing" as ColumnTag;
 const matrix: BoardMatrix = {
@@ -44,25 +45,28 @@ const matrix: BoardMatrix = {
 	cells: { doing: { __default__: { primaryId: doing, secondaryId: "__default__", tasks: [], isEmpty: true } } },
 } as BoardMatrix;
 
-function mount(mobileCreation: boolean, props: Record<string, unknown> = {}) {
+function mount(
+	mobileCreation: boolean,
+	props: Record<string, unknown> = {},
+	contextOverrides: Partial<BoardContext> = {},
+) {
 	const host = document.createElement("div");
 	document.body.append(host);
-	const empty = writable({});
+	contextStore = writable(createBoardContext({
+		taskActions: { getTargetDestination: () => null } as unknown as TaskActions,
+		columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing" } as ColumnTagTable },
+		onToggleCollapse: vi.fn(),
+		onToggleGroupCollapse: vi.fn(),
+		...contextOverrides,
+	}));
 	component = new BoardList({
 		target: host,
-		context: new Map([[MOBILE_CREATION, writable(null)]]),
+		context: new Map<symbol, unknown>([
+			[MOBILE_CREATION, writable(null)],
+			[BOARD_CONTEXT, contextStore],
+		]),
 		props: {
-			app: {} as App,
 			matrix,
-			taskActions: { getTargetDestination: () => null } as unknown as TaskActions,
-			columnTagTableStore: writable({ doing: "Doing" }),
-			columnColourTableStore: empty,
-			columnMatchTagTableStore: empty,
-			columnSubtitleTableStore: empty,
-			showFilepath: false,
-			consolidateTags: false,
-			onToggleCollapse: vi.fn(),
-			onToggleGroupCollapse: vi.fn(),
 			mobileCreation,
 			...props,
 		},
@@ -101,7 +105,8 @@ it("folds a single cell from its inner header", async () => {
 	} as unknown as BoardMatrix;
 	const host = mount(false);
 	const onToggleCellCollapse = vi.fn();
-	component!.$set({ matrix: grouped, collapsedCells: [JSON.stringify(["home", todo])], onToggleCellCollapse, columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }) });
+	contextStore!.update((c) => ({ ...c, columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing", todo: "Todo" } as ColumnTagTable } }));
+	component!.$set({ matrix: grouped, collapsedCells: [JSON.stringify(["home", todo])], onToggleCellCollapse });
 	await tick();
 
 	expect(host.querySelector('[aria-label="Add new task to Doing"]')).not.toBeNull();
@@ -131,13 +136,15 @@ it.each([false, true])("updates card accents in List hierarchy (group dominant: 
 		primaryAxis: [{ ...matrix.primaryAxis[0]!, meta: { color: "#AA0000" } }],
 		cells: { doing: { __default__: { ...matrix.cells.doing!.__default__!, tasks: [task], isEmpty: false } } },
 	};
-	const host = mount(false, { matrix: colored, isVerticalFlow: groupDominant, taskActions: undefined,
-		taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] }) });
+	const host = mount(false, { matrix: colored, isVerticalFlow: groupDominant }, {
+		taskActions: undefined,
+		taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#123456" }] }),
+	});
 	await tick();
 	const card = () => host.querySelector<HTMLElement>(".task")!;
-	// The prop must cross BoardList -> BoardCell -> Task in both hierarchy branches.
+	// The context value must cross BoardList -> BoardCell -> Task in both hierarchy branches.
 	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#123456");
-	component!.$set({ taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#654321" }] }) });
+	contextStore!.update((c) => ({ ...c, taskColors: parseTaskColors({ source: "tag", tags: [{ tag: "urgent", color: "#654321" }] }) }));
 	await tick();
 	expect(card().style.getPropertyValue("--task-accent-color")).toBe("#654321");
 	expect(host.querySelector<HTMLElement>("[style*='--column-color']")!.style.getPropertyValue("--column-color")).toBe("#AA0000");
@@ -162,9 +169,8 @@ it("moves a card to another column with a touch long-press and drag", async () =
 			},
 		} as unknown as BoardMatrix;
 		const moveTasksToColumn = vi.fn(async () => {});
-		const host = mount(false, {
-			matrix: two,
-			columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }),
+		const host = mount(false, { matrix: two }, {
+			columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing", todo: "Todo" } as ColumnTagTable },
 			taskActions: { getTargetDestination: () => null, moveTasksToColumn } as unknown as TaskActions,
 		});
 		await tick();
@@ -212,12 +218,12 @@ it.each([false, true])("expands an automatically folded inner section (group dom
 	// exercise the independently folded inner column section.
 	settings = { ...settings, expandedSections: [JSON.stringify(["group", home])] };
 	const initial = render();
-	const host = mount(false, { matrix: initial, isVerticalFlow: groupDominant, onToggleCellCollapse, taskActions: undefined });
+	const host = mount(false, { matrix: initial, isVerticalFlow: groupDominant, onToggleCellCollapse }, { taskActions: undefined });
 	expect(host.querySelector(".task")).not.toBeNull();
 	const label = groupDominant ? "Expand Doing in home" : "Expand home in Doing";
 	// Read-only embeds show the folds but cannot toggle them.
 	expect(host.querySelector(`[aria-label="${label}"]`)).toBeNull();
-	component!.$set({ taskActions: { getTargetDestination: () => null } as unknown as TaskActions });
+	contextStore!.update((c) => ({ ...c, taskActions: { getTargetDestination: () => null } as unknown as TaskActions }));
 	await tick();
 	const expand = host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
 	expect(expand).not.toBeNull();
@@ -242,9 +248,8 @@ it("drops onto a collapsed inner cell header in another column and targets that 
 	const rendered = presentBoard({ tasks: [doingTask, todoTask], settings, filter: resolveBoardFilter("", []), today: new Date(2026, 11, 5) }).matrix;
 	const moveTasksToColumn = vi.fn(async () => {});
 	const updateSwimlaneText = vi.fn(async () => {});
-	const host = mount(false, {
-		matrix: rendered,
-		columnTagTableStore: writable({ doing: "Doing", todo: "Todo" }),
+	const host = mount(false, { matrix: rendered }, {
+		columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing", todo: "Todo" } as ColumnTagTable },
 		taskActions: { getTargetDestination: () => null, moveTasksToColumn, updateSwimlaneText } as unknown as TaskActions,
 	});
 	await tick();

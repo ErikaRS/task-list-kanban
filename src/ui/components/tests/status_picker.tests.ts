@@ -9,6 +9,7 @@ import TaskComponent from "../task.svelte";
 import TaskSourceStatusButton from "../TaskSourceStatusButton.svelte";
 import type { TaskNode } from "../../tasks/task_tree";
 import { SELECTED_CARDS, type SelectedCards } from "../../selection/task_selection_store";
+import { BOARD_CONTEXT, createBoardContext } from "../../board/board_context";
 import { parseTask } from "../../tasks/tests/task_test_helpers";
 import { cancelTouchDrag } from "../../dnd/touch_drag";
 import { closeStatusPicker, placeStatusPicker, STATUS_PICKER_LONG_PRESS_MS } from "../status_picker";
@@ -63,18 +64,22 @@ function mount(readonly = false, selection?: { isSelected: boolean; selectedCard
 	document.body.append(host);
 	const actions = createActions();
 	const task = parseTask("- [ ] Plan launch party");
-	component = new TaskComponent({ target: host, context: new Map([[SELECTED_CARDS, selection?.selectedCards]]), props: {
-		isSelectionMode: !!selection,
-		isSelected: selection?.isSelected ?? false,
-		app: {} as App,
-		task,
-		taskActions: readonly ? undefined : actions as unknown as TaskActions,
-		columnTagTableStore: writable({}),
-		showFilepath: false,
-		consolidateTags: false,
-		displayColumn: "uncategorised",
-		displaySecondaryId: "__default__",
-	} });
+	component = new TaskComponent({
+		target: host,
+		context: new Map<symbol, unknown>([
+			[SELECTED_CARDS, selection?.selectedCards],
+			[BOARD_CONTEXT, writable(createBoardContext({
+				cardActionMode: selection ? "select" : "done",
+				taskActions: readonly ? undefined : actions as unknown as TaskActions,
+			}))],
+		]),
+		props: {
+			isSelected: selection?.isSelected ?? false,
+			task,
+			displayColumn: "uncategorised",
+			displaySecondaryId: "__default__",
+		},
+	});
 	const marker = host.querySelector<HTMLElement>(".toggle-done-task, .select-task, .static-status-marker")!;
 	return { host, marker, actions, task };
 }

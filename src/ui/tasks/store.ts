@@ -2,7 +2,7 @@ import { TFile, Vault, type EventRef, Workspace } from "obsidian";
 import { getMarkerSettings, updateMapsFromFile, type Metadata } from "./tasks";
 import { Task } from "./task";
 import { get, writable, type Readable, type Writable } from "svelte/store";
-import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
+import type { ColumnData, ColumnDefinition } from "../columns/columns";
 import { createTaskActions, type TaskActions } from "./actions";
 import type { SettingValues } from "../settings/settings_store";
 import { shouldIncludeFilePath } from "./scope";
@@ -16,7 +16,7 @@ export function createTasksStore(
 	workspace: Workspace,
 	registerEvent: (eventRef: EventRef) => void,
 	columnDefinitionsStore: Readable<ColumnDefinition[]>,
-	columnPlacementTagTableStore: Readable<ColumnPlacementTagTable>,
+	columnDataStore: Readable<ColumnData>,
 	getFilenameFilter: () => string[] | null,
 	getExcludeFilter: () => string[] | null,
 	getBoardFolderPath: () => string | null,
@@ -179,7 +179,7 @@ export function createTasksStore(
 		getFilenameFilter,
 		getExcludeFilter,
 		getBoardFolderPath,
-		getPlacementTagsForColumn: (column) => get(columnPlacementTagTableStore)[column] ?? [column],
+		getPlacementTagsForColumn: (column) => get(columnDataStore).columnPlacementTagTable[column] ?? [column],
 		getColumnDefinitions: () => get(columnDefinitionsStore),
 		getTaskInsertionSettings: () => get(settingsStore),
 		getDefaultTaskFile: () => get(settingsStore).defaultTaskFile || null,

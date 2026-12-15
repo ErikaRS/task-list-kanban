@@ -113,6 +113,8 @@ export function boardDisplayProps(settings: SettingValues) {
 	};
 }
 
+export type BoardDisplayProps = ReturnType<typeof boardDisplayProps>;
+
 export interface BoardPresentationInput {
 	/** Every parsed task in the board's scope. */
 	tasks: Task[];

@@ -35,12 +35,8 @@ import {
 } from "./tasks/path_scope";
 import {
 	createColumnStores,
+	type ColumnData,
 	type ColumnDefinition,
-	type ColumnTagTable,
-	type ColumnColourTable,
-	type ColumnPlacementTagTable,
-	type ColumnMatchTagTable,
-	type ColumnSubtitleTable,
 } from "./columns/columns";
 import { applyChangedColumnTagUpdates } from "./settings/column_rename_migration";
 import type { SubtaskDeleteConfirmationForBoard } from "./settings/subtask_delete_confirmation";
@@ -84,11 +80,7 @@ export class KanbanView extends TextFileView {
 	private readonly destroySettingsStore: () => void;
 
 	private readonly columnDefinitionsStore: Readable<ColumnDefinition[]>;
-	private readonly columnTagTableStore: Readable<ColumnTagTable>;
-	private readonly columnColourTableStore: Readable<ColumnColourTable>;
-	private readonly columnPlacementTagTableStore: Readable<ColumnPlacementTagTable>;
-	private readonly columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
-	private readonly columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
+	private readonly columnDataStore: Readable<ColumnData>;
 
 	private filenameFilter: string[] | null = null;
 	private excludeFilter: string[] | null = null;
@@ -121,22 +113,9 @@ export class KanbanView extends TextFileView {
 			this.updateScopeFilters(settings);
 		});
 
-		const {
-			columnDefinitions,
-			columnTagTable,
-			columnColourTable,
-			columnPlacementTagTable,
-			columnMatchTagTable,
-			columnSubtitleTable,
-		} = createColumnStores(
-			this.settingsStore
-		);
+		const { columnDefinitions, columnData } = createColumnStores(this.settingsStore);
 		this.columnDefinitionsStore = columnDefinitions;
-		this.columnTagTableStore = columnTagTable;
-		this.columnColourTableStore = columnColourTable;
-		this.columnPlacementTagTableStore = columnPlacementTagTable;
-		this.columnMatchTagTableStore = columnMatchTagTable;
-		this.columnSubtitleTableStore = columnSubtitleTable;
+		this.columnDataStore = columnData;
 
 		this.archiveReader = new ArchivePageReader(this.app.vault, () => {
 			const markers = getMarkerSettings(get(this.settingsStore));
@@ -153,7 +132,7 @@ export class KanbanView extends TextFileView {
 			this.app.workspace,
 			this.registerEvent.bind(this),
 			this.columnDefinitionsStore,
-			this.columnPlacementTagTableStore,
+			this.columnDataStore,
 			() => this.filenameFilter,
 			() => this.excludeFilter,
 			() => this.scopeBoardFolderPath,
@@ -434,10 +413,7 @@ export class KanbanView extends TextFileView {
 				tasksReadyStore: this.tasksReadyStore,
 				archiveReader: this.archiveReader,
 				taskActions: this.taskActions,
-				columnTagTableStore: this.columnTagTableStore,
-				columnColourTableStore: this.columnColourTableStore,
-				columnMatchTagTableStore: this.columnMatchTagTableStore,
-				columnSubtitleTableStore: this.columnSubtitleTableStore,
+				columnDataStore: this.columnDataStore,
 				openSettings: () => this.openSettingsModal(),
 				settingsStore: this.settingsStore,
 				globalViewsStore: this.host.globalViewsStore,

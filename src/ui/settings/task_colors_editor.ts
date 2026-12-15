@@ -6,13 +6,33 @@ import {
 } from "../board/task_colors";
 import type { SettingValues } from "./settings_store";
 import { TagSuggest, TaskSourcePathSuggest } from "./suggest";
+import {
+	createHexColorField,
+	createListDragReorderController,
+	getKnownStatusMarkers,
+} from "./setting_controls";
 
 /** A draft editor shared by board settings and plugin-wide board defaults. */
 export class TaskColorsEditor {
 	private draft: TaskColorSettings;
 	private suggestions: Array<{ close(): void }> = [];
 	private errorEl: HTMLElement | undefined;
-	private draggedTag: TagColorRule | undefined;
+	private readonly tagDrag = createListDragReorderController<TagColorRule>({
+		getContainer: () => this.container,
+		rowSelector: ".task-color-reorderable",
+		getPayload: (rule) => rule.tag,
+		onDrop: (dragged, target, position) => {
+			const tags = this.draft.tags;
+			const from = tags.indexOf(dragged);
+			if (from < 0 || !tags.includes(target)) return;
+			tags.splice(from, 1);
+			const to = tags.indexOf(target) + (position === "after" ? 1 : 0);
+			tags.splice(to, 0, dragged);
+			this.changed();
+			this.render();
+			this.container.querySelector<HTMLButtonElement>(`[aria-label="Reorder tag color ${to + 1}"]`)?.focus();
+		},
+	});
 
 	constructor(
 		private app: App,
@@ -27,7 +47,7 @@ export class TaskColorsEditor {
 	}
 
 	destroy() {
-		this.clearTagDrag();
+		this.tagDrag.clear();
 		this.suggestions.forEach(suggest => suggest.close());
 		this.suggestions = [];
 	}
@@ -92,23 +112,21 @@ export class TaskColorsEditor {
 
 	private color(parent: HTMLElement, label: string, value: string | undefined, change: (value: string) => void, fallback?: string) {
 		const field = parent.createDiv({ cls: "task-color-input" });
-		const swatch = this.button(field, "", () => picker.click(), `Pick ${label.toLowerCase()}`);
-		swatch.addClass("column-editor-color-swatch");
-		const picker = field.createEl("input", { type: "color", attr: { tabindex: "-1", "aria-hidden": "true" } });
-		picker.addClass("column-editor-color-picker");
-		const text = this.input(field, label, value ?? fallback ?? "", value => { change(value); refresh(value); });
-		text.addClass("task-color-hex");
-		text.placeholder = "Hex color";
-		const refresh = (value: string | undefined) => {
-			const specified = taskColorHex(value);
-			const color = specified ?? fallback;
-			swatch.toggleClass("has-color", !!color);
-			swatch.style.setProperty("--column-editor-swatch-color", color ?? "var(--background-modifier-border-hover)");
-			picker.value = color ?? "#808080";
-			text.setAttribute("aria-invalid", String(!!value && !specified));
-		};
-		picker.addEventListener("input", () => { text.value = picker.value; change(picker.value); refresh(picker.value); this.changed(); });
-		refresh(value);
+		createHexColorField(field, {
+			value,
+			pickLabel: `Pick ${label.toLowerCase()}`,
+			inputLabel: label,
+			placeholder: "Hex color",
+			fallbackSwatch: "var(--background-modifier-border-hover)",
+			fallbackPicker: "#808080",
+			fallbackDisplay: fallback,
+			inputClasses: ["task-color-value", "task-color-hex"],
+			markInvalid: true,
+			onChange: (next) => {
+				change(next);
+				this.changed();
+			},
+		});
 	}
 
 	private render() {
@@ -206,7 +224,7 @@ export class TaskColorsEditor {
 			const handle = this.iconButton(row, "grip-vertical", `Reorder tag color ${index + 1}`, () => {});
 			handle.addClass("task-color-drag-handle");
 			row.insertBefore(handle, target);
-			this.wireTagDrag(row, handle, rule);
+			this.tagDrag.wire(row, handle, rule);
 			const input = this.input(target, `Tag ${index + 1}`, rule.tag, value => rule.tag = value);
 			input.placeholder = "Tag";
 			this.suggestions.push(new TagSuggest(this.app, input));
@@ -216,71 +234,9 @@ export class TaskColorsEditor {
 		});
 	}
 
-	private clearTagDropIndicators() {
-		this.container.querySelectorAll(".task-color-reorderable").forEach(row => {
-			row.classList.remove("is-drop-before", "is-drop-after");
-		});
-	}
-
-	private clearTagDrag() {
-		this.draggedTag = undefined;
-		this.clearTagDropIndicators();
-		this.container.querySelectorAll(".task-color-reorderable").forEach(row => row.classList.remove("is-dragging"));
-	}
-
-	private wireTagDrag(row: HTMLElement, handle: HTMLButtonElement, rule: TagColorRule) {
-		handle.draggable = true;
-		handle.addEventListener("dragstart", event => {
-			event.stopPropagation();
-			this.draggedTag = rule;
-			row.addClass("is-dragging");
-			if (event.dataTransfer) {
-				event.dataTransfer.effectAllowed = "move";
-				event.dataTransfer.setData("text/plain", rule.tag);
-			}
-		});
-		handle.addEventListener("dragend", () => this.clearTagDrag());
-		const after = (event: DragEvent) => {
-			const bounds = row.getBoundingClientRect();
-			return event.clientY > bounds.top + bounds.height / 2;
-		};
-		row.addEventListener("dragover", event => {
-			if (!this.draggedTag) return;
-			this.clearTagDropIndicators();
-			if (this.draggedTag === rule) return;
-			event.preventDefault();
-			event.stopPropagation();
-			const below = after(event);
-			row.classList.add(below ? "is-drop-after" : "is-drop-before");
-			if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-		});
-		row.addEventListener("dragleave", event => {
-			if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
-			row.classList.remove("is-drop-before", "is-drop-after");
-		});
-		row.addEventListener("drop", event => {
-			const dragged = this.draggedTag;
-			if (!dragged) return;
-			event.preventDefault();
-			event.stopPropagation();
-			const below = after(event);
-			this.clearTagDrag();
-			if (dragged === rule) return;
-			const tags = this.draft.tags;
-			const from = tags.indexOf(dragged);
-			if (from < 0 || !tags.includes(rule)) return;
-			tags.splice(from, 1);
-			const to = tags.indexOf(rule) + (below ? 1 : 0);
-			tags.splice(to, 0, dragged);
-			this.changed();
-			this.render();
-			this.container.querySelector<HTMLButtonElement>(`[aria-label="Reorder tag color ${to + 1}"]`)?.focus();
-		});
-	}
-
 	private renderStatuses(rules: HTMLElement, schema: "tasks" | "dataview") {
 		const entries = this.draft.status[schema] ?? [];
-		const markers = new Set(Array.from(` ${this.settings.statusMarkerOrder ?? ""}${this.settings.doneStatusMarkers ?? "xX"}${this.settings.cancelledStatusMarkers ?? "-"}`));
+		const markers = getKnownStatusMarkers(this.settings, { includeDone: true });
 		entries.forEach((rule, index) => {
 			const { row, target } = this.ruleRow(rules);
 			const options: Array<[string, string]> = [...markers].map(marker => [marker, marker === " " ? "Unchecked [ ]" : `[${marker}]`]);

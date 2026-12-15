@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { type TFile } from "obsidian";
 	import { getContext, tick } from "svelte";
-	import type { Readable } from "svelte/store";
-	import { type ColumnTagTable, isColumnTag } from "../columns/columns";
+	import { isColumnTag } from "../columns/columns";
 	import type { PrimaryBucketId } from "./board_matrix";
+	import { getBoardContext } from "./board_context";
 	import { isDailyNoteDestination, type NewTaskTarget, type TaskActions } from "../tasks/actions";
 	import type { GroupProperty } from "../tasks/task_line_builder";
 	import PropertyInputFields, { emptyPropertyFieldValues, type PropertyFieldValues } from "../components/PropertyInputFields.svelte";
@@ -19,7 +19,6 @@
 
 	export let taskActions: TaskActions;
 	export let column: PrimaryBucketId;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
 	export let columnTitle: string;
 	export let additionalTags: string[] = [];
 	export let additionalText: string[] = [];
@@ -30,12 +29,15 @@
 	/** The target shown in the "→ file" indicator. */
 	export let targetTaskFile: NewTaskTarget | null = null;
 	export let targetFileIsDefault: boolean = false;
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
 	export let isVerticalFlow: boolean = false;
 	/** Mobile creation is hosted by the board, with a section-bound floating trigger. */
 	export let mobileLayout: boolean = false;
 	export let groupTitle = "";
+
+	const boardContext = getBoardContext();
 	const mobileCreation = getContext<MobileCreationStore>(MOBILE_CREATION);
+	$: columnTagTable = $boardContext.columnData.columnTagTable;
+	$: propertySchemaOption = $boardContext.propertySchemaOption;
 	function openMobileCreation() {
 		mobileCreation.set(captureMobileCreation({ column, context: [columnTitle, groupTitle].filter(Boolean).join(" / "), file: fileGroupTargetFile ?? targetTaskFile ?? taskActions.getTargetDestination()?.target ?? null, fixedFile: !!fileGroupTargetFile, additionalTags, additionalText, groupProperty, propertySchemaOption, taskActions }));
 	}
@@ -49,7 +51,7 @@
 	const emptyDateValues: PropertyFieldValues = { ...emptyPropertyFieldValues };
 	let newTaskDateValues: PropertyFieldValues = { ...emptyDateValues };
 	$: canEditNewTaskDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
-	$: isColTag = isColumnTag(column, columnTagTableStore);
+	$: isColTag = isColumnTag(column, columnTagTable);
 	$: targetFileName = targetTaskFile ? targetTaskFile.path.split("/").pop() : "";
 
 	async function handleNewTaskSave(event?: FocusEvent) {
@@ -70,7 +72,7 @@
 		const file = pendingNewTask;
 		const targetColumn = column;
 
-		if (!content?.trim() || !file || !isColumnTag(targetColumn, columnTagTableStore)) {
+		if (!content?.trim() || !file || !isColumnTag(targetColumn, columnTagTable)) {
 			pendingNewTask = null;
 			newTaskDateValues = { ...emptyDateValues };
 			return;
@@ -114,7 +116,7 @@
 
 	function handleAddNewClick(e: MouseEvent | KeyboardEvent) {
 		const targetColumn = column;
-		if (!isColumnTag(targetColumn, columnTagTableStore)) {
+		if (!isColumnTag(targetColumn, columnTagTable)) {
 			return;
 		}
 
@@ -134,7 +136,7 @@
 	function handleChooseTaskFileClick(e: MouseEvent | KeyboardEvent) {
 		newTaskError = "";
 		const targetColumn = column;
-		if (!isColumnTag(targetColumn, columnTagTableStore)) {
+		if (!isColumnTag(targetColumn, columnTagTable)) {
 			return;
 		}
 

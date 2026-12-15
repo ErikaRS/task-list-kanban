@@ -4,7 +4,8 @@ import { tick } from "svelte";
 import { writable } from "svelte/store";
 import type { TFile } from "obsidian";
 import type { TaskActions } from "../../tasks/actions";
-import type { ColumnTag, ColumnTagTable } from "../../columns/columns";
+import { EMPTY_COLUMN_DATA, type ColumnTag, type ColumnTagTable } from "../../columns/columns";
+import { BOARD_CONTEXT, createBoardContext } from "../board_context";
 import NewTaskControls from "../NewTaskControls.svelte";
 import { PropertySchemaOption } from "../../../parsing/properties";
 
@@ -21,12 +22,18 @@ it("retains desktop text and dates after a failed write and prevents duplicate s
 	const file = { path: "tasks.md" } as TFile;
 	const host = document.createElement("div");
 	document.body.append(host);
-	component = new NewTaskControls({ target: host, props: {
-		taskActions: { createTask } as unknown as TaskActions,
-		column: "doing" as ColumnTag, columnTitle: "Doing",
-		columnTagTableStore: writable({ doing: "Doing" } as ColumnTagTable),
-		fileGroupTargetFile: file, propertySchemaOption: PropertySchemaOption.TasksPlugin,
-	} });
+	component = new NewTaskControls({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing" } as ColumnTagTable },
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+		}))]]),
+		props: {
+			taskActions: { createTask } as unknown as TaskActions,
+			column: "doing" as ColumnTag, columnTitle: "Doing",
+			fileGroupTargetFile: file,
+		},
+	});
 	(host.querySelector('[aria-label="Add new task to Doing"]') as HTMLElement).click();
 	await tick();
 	const textarea = host.querySelector("textarea")!;

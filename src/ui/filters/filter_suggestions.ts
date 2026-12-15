@@ -2,6 +2,7 @@ import { DATE_FILTER_OPERATORS, TODAY_FILTER_VALUE } from "./date_filter";
 import { TEXT_BY_OPERATOR } from "./filter_query";
 import { normalizePropertyKey } from "../../parsing/properties/normalization";
 import type { PropertyKeyMeta, TaskPropertyMap } from "../../parsing/properties/property_schema";
+import { NONE_PRIORITY_WEIGHT, TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
 
 /**
  * Typed text suggestions for the unified filter bar (SPEC 0029, Phase 3).
@@ -29,7 +30,11 @@ export interface FilterSuggestionContext {
 
 export type FilterSuggestionKind = "prefix" | "tag" | "file" | "date" | "saved" | "property";
 
-const PRIORITY_VALUE_SUGGESTIONS = ["highest", "high", "medium", "none", "low", "lowest"];
+const PRIORITY_VALUE_SUGGESTIONS: readonly string[] = [
+	...TASKS_PRIORITY_OPTIONS.filter((o) => o.weight > NONE_PRIORITY_WEIGHT).map((o) => o.value),
+	"none",
+	...TASKS_PRIORITY_OPTIONS.filter((o) => o.weight < NONE_PRIORITY_WEIGHT).map((o) => o.value),
+];
 const MAX_PROPERTY_VALUES = 50;
 
 /** Lowercase canonical form used to look up a key's suggested values. */
@@ -70,7 +75,7 @@ export function collectPropertySuggestions(
 	for (const [key, seen] of values) {
 		result.set(key, [...seen].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 	}
-	if (keys.has("priority")) result.set("priority", PRIORITY_VALUE_SUGGESTIONS);
+	if (keys.has("priority")) result.set("priority", [...PRIORITY_VALUE_SUGGESTIONS]);
 	return {
 		keys: [...keys.values()].sort((a, b) => a.key.localeCompare(b.key)),
 		values: result,
@@ -430,4 +435,40 @@ export function getFilterSuggestions(
 
 	// Unknown prefix past the colon: the token is a content-term fallback.
 	return [];
+}
+
+/**
+ * Shared ArrowUp/ArrowDown/Tab/Enter/Escape keydown handler for filter
+ * suggestion dropdowns. Returns true when the event was consumed.
+ */
+export function handleSuggestionKeydown(
+	event: KeyboardEvent,
+	options: {
+		suggestions: readonly FilterSuggestion[];
+		selectedIndex: number;
+		setIndex: (index: number) => void;
+		onAccept: (suggestion: FilterSuggestion) => void;
+		onDismiss: () => void;
+	},
+): boolean {
+	if (options.suggestions.length === 0) return false;
+	if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+		event.preventDefault();
+		options.setIndex(
+			stepSuggestionIndex(options.suggestions.length, options.selectedIndex, event.key === "ArrowDown" ? 1 : -1),
+		);
+		return true;
+	}
+	if (event.key === "Tab" || (event.key === "Enter" && options.selectedIndex >= 0)) {
+		event.preventDefault();
+		options.onAccept(options.suggestions[Math.max(options.selectedIndex, 0)]!);
+		return true;
+	}
+	if (event.key === "Escape") {
+		// Dismiss only the suggestions; a second Esc reaches higher handlers.
+		event.stopPropagation();
+		options.onDismiss();
+		return true;
+	}
+	return false;
 }

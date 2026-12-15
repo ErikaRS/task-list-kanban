@@ -1,4 +1,5 @@
 import { parseFrontmatter } from "../frontmatter";
+import { createTokenBoundaryRegex, editTaskLineContent, removeSpanCleanly } from "../text_literals/text_literals";
 import { isValidNonNumericTag } from "./tags";
 
 export const EMPTY_NOTE_TAGS: ReadonlySet<string> = new Set();
@@ -74,8 +75,7 @@ export interface OptOutMarkerMatch {
 export function findOptOutMarkerMatches(content: string, tag: string): OptOutMarkerMatch[] {
 	const trimmed = tag.trim().replace(/^#/, "");
 	if (!trimmed) return [];
-	const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-	const expression = new RegExp(`(?<![^\\s(\\["'])-#${escaped}(?![\\p{L}\\p{N}_/@-])`, "giu");
+	const expression = createTokenBoundaryRegex(`-#${trimmed}`, "giu");
 	return Array.from(content.matchAll(expression), (match) => ({
 		start: match.index,
 		end: match.index + match[0].length,
@@ -86,14 +86,8 @@ export function hasOptOutMarker(content: string, tag: string): boolean {
 	return findOptOutMarkerMatches(content, tag).length > 0;
 }
 
-/**
- * Removes `-#tag` markers for every tag in `tags` from a task content string
- * (or raw task line, keeping its list/checkbox prefix untouched).
- */
-export function removeOptOutMarkers(lineOrContent: string, tags: readonly string[]): string {
-	if (tags.length === 0) return lineOrContent;
-	const prefix = lineOrContent.match(/^(\s*[-*+]\s+\[[^[\]]*\]\s)/u)?.[0] ?? "";
-	let next = lineOrContent.slice(prefix.length);
+function stripOptOutSpans(text: string, tags: Iterable<string>): string {
+	let next = text;
 	for (const tag of tags) {
 		const matches = findOptOutMarkerMatches(next, tag);
 		for (let i = matches.length - 1; i >= 0; i -= 1) {
@@ -101,7 +95,16 @@ export function removeOptOutMarkers(lineOrContent: string, tags: readonly string
 			next = removeSpanCleanly(next, start, end);
 		}
 	}
-	return prefix + next;
+	return next;
+}
+
+/**
+ * Removes `-#tag` markers for every tag in `tags` from a task content string
+ * (or raw task line, keeping its list/checkbox prefix untouched).
+ */
+export function removeOptOutMarkers(lineOrContent: string, tags: readonly string[]): string {
+	if (tags.length === 0) return lineOrContent;
+	return editTaskLineContent(lineOrContent, (content) => stripOptOutSpans(content, tags));
 }
 
 /**
@@ -113,15 +116,7 @@ export function stripActiveOptOutMarkersFromContent(
 	noteTags: ReadonlySet<string>,
 ): string {
 	if (noteTags.size === 0) return content;
-	let next = content;
-	for (const noteTag of noteTags) {
-		const matches = findOptOutMarkerMatches(next, noteTag);
-		for (let i = matches.length - 1; i >= 0; i -= 1) {
-			const { start, end } = matches[i]!;
-			next = removeSpanCleanly(next, start, end);
-		}
-	}
-	return next.replace(/[ \t]{2,}/g, " ").trim();
+	return stripOptOutSpans(content, noteTags).replace(/[ \t]{2,}/g, " ").trim();
 }
 
 /**
@@ -160,14 +155,4 @@ export function computeEffectiveTags(
 	}
 
 	return { effectiveTags, cancelledNoteTags };
-}
-
-function removeSpanCleanly(value: string, start: number, end: number): string {
-	if (/\s/u.test(value[end] ?? "")) {
-		return value.slice(0, start) + value.slice(end + 1);
-	}
-	if (/\s/u.test(value[start - 1] ?? "")) {
-		return value.slice(0, start - 1) + value.slice(end);
-	}
-	return value.slice(0, start) + value.slice(end);
 }

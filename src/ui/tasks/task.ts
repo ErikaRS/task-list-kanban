@@ -13,6 +13,7 @@ import {
 } from "src/parsing/tags/note_tags";
 import { isPlacementTag } from "../columns/definitions";
 import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from "../../parsing/properties/property_schema";
+import { escapeRegExp } from "../../parsing/properties/value_parsers";
 import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
@@ -573,8 +574,4 @@ function createMobileTaskId(value: string): string {
 // excludes backlinks by ensuring brackets don't contain nested brackets
 const taskStringRegex = /^(\s*)[-*+]\s\[([^[\]]*)\]\s(.+)/;
 const blockLinkRegexp = /[ \t]\^([a-zA-Z0-9-]+)[ \t]*$/;
-
-function escapeRegExp(input: string): string {
-	return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 

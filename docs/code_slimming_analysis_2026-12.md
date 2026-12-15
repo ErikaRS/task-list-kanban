@@ -5,11 +5,11 @@
 > - ✅ **#2 (Dead / Test-Only Exports & Post-Refactor Leftovers)** — completed
 > - ✅ **#3 (Retire `delete_filter_modal.svelte`)** — completed
 > - ✅ **#4 (Deduplicate `suggest.ts` & Anchored Portal Popovers)** — completed
-> - ⬜ **#5 (Parsing & Properties Consolidation)** — planned
-> - ⬜ **#6 (Small Component & Schema Trims)** — planned
-> - ⬜ **#7 (`BOARD_CONTEXT` + Single `ColumnData` Store)** — planned
-> - ⬜ **#8 (Settings Editor Widgets & `QuickActionEditor`)** — planned
-> - ⬜ **#9 (Unify `FilterQuery` onto `clauses`-Only AST + Filter UI Trims)** — planned
+> - ✅ **#5 (Parsing & Properties Consolidation)** — completed
+> - ✅ **#6 (Small Component & Schema Trims)** — completed
+> - ✅ **#7 (`BOARD_CONTEXT` + Single `ColumnData` Store)** — completed
+> - ✅ **#8 (Settings Editor Widgets & `QuickActionEditor`)** — completed
+> - ✅ **#9 (Unify `FilterQuery` onto `clauses`-Only AST + Filter UI Trims)** — completed
 
 Following the Dec 2026 data-model and architecture cleanup (`54fa5c5`..`5a11364`), this document captures concrete opportunities to reduce total lines of code (~1,600–2,000 net LOC across TypeScript, Svelte, and CSS) **without reducing functionality or hurting readability**.
 

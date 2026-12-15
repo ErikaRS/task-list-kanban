@@ -1,38 +1,23 @@
 <script lang="ts">
-	import { TFile, type App } from "obsidian";
+	import { TFile } from "obsidian";
 	import type { AxisBucket, PrimaryBucketId, SecondaryBucketId } from "./board_matrix";
+	import { getBoardContext } from "./board_context";
 	import type { Task } from "../tasks/task";
-	import type { TaskActions } from "../tasks/actions";
-	import type { Readable } from "svelte/store";
-	import type { ColumnTagTable, ColumnColourTable, ColumnMatchTagTable, ColumnSubtitleTable } from "../columns/columns";
 	import ColumnHeader from "../components/ColumnHeader.svelte";
 	import GroupLabel from "./GroupLabel.svelte";
 	import { getBoardTaskCount } from "../board_counts";
 	import { isDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
-	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
+	import { getPropertyWriteAdapter } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
-	import type { CardActionMode } from "../selection/card_action_mode";
-	import type { QuickActionSettings } from "../tasks/quick_action";
+
 	export let bucket: AxisBucket;
 	export let role: "column" | "row";
-	export let app: App;
 	export let tasks: Task[];
-	/** Omitted, the header is read-only (embedded boards, SPEC 0057). */
-	export let taskActions: TaskActions | undefined = undefined;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let columnColourTableStore: Readable<ColumnColourTable>;
-	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
-	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
-	export let onToggleCollapse: (id: PrimaryBucketId) => void = () => {};
-	export let onToggleGroupCollapse: (id: SecondaryBucketId) => void = () => {};
-	export let uncategorizedColumnName: string | undefined = undefined;
-	export let doneColumnName: string | undefined = undefined;
-	export let cardActionMode: CardActionMode = "done";
-	export let excludedTags: string[] = [];
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let quickAction: QuickActionSettings | undefined = undefined;
+
+	const boardContext = getBoardContext();
+	$: ({ app, taskActions, excludedTags, propertySchemaOption, onToggleCollapse, onToggleGroupCollapse } = $boardContext);
 
 	$: isCollapsibleGroup = bucket.kind === "group" && bucket.meta?.source !== undefined &&
 		bucket.meta.source.kind !== "none";
@@ -93,11 +78,7 @@
 </script>
 
 {#if bucket.kind === "column"}
-	<ColumnHeader column={bucket.id as PrimaryBucketId} {tasks} {taskActions}
-		{columnTagTableStore} {columnColourTableStore} {columnMatchTagTableStore} {columnSubtitleTableStore}
-		{uncategorizedColumnName} {doneColumnName}
-		{cardActionMode}
-		{propertySchemaOption} {quickAction}
+	<ColumnHeader column={bucket.id as PrimaryBucketId} {tasks}
 		isCollapsed={bucket.collapsed} desktopAxis={role}
 		onToggleCollapse={() => onToggleCollapse(bucket.id as PrimaryBucketId)} />
 {:else}

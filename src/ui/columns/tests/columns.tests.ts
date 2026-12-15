@@ -48,11 +48,12 @@ describe("createColumnStores", () => {
 	it("keeps user columns whose labels match the built-in sections", () => {
 		const settingsStore = createSettingsStore();
 		settingsStore.set({ ...defaultSettings, columns: migrateColumnDefinitions(["Done(#ff0000)", "Uncategorised", "In Progress"]) });
-		const { columnTagTable, columnColourTable, columnPlacementTagTable } = createColumnStores(settingsStore);
+		const { columnData } = createColumnStores(settingsStore);
+		const data = get(columnData);
 
-		expect(Object.values(get(columnTagTable))).toEqual(["Done", "Uncategorised", "In Progress"]);
-		expect(Object.values(get(columnColourTable))).toEqual(["#ff0000"]);
-		expect(Object.values(get(columnPlacementTagTable)).flat()).toEqual(["done", "uncategorised", "in-progress"]);
+		expect(Object.values(data.columnTagTable)).toEqual(["Done", "Uncategorised", "In Progress"]);
+		expect(Object.values(data.columnColourTable)).toEqual(["#ff0000"]);
+		expect(Object.values(data.columnPlacementTagTable).flat()).toEqual(["done", "uncategorised", "in-progress"]);
 	});
 
 	it("stores explicit match tags separately from labels", () => {
@@ -64,11 +65,12 @@ describe("createColumnStores", () => {
 				{ id: columnId, label: "Doing", matchMode: "tags", matchTags: ["status/now"] },
 			],
 		});
-		const { columnTagTable, columnPlacementTagTable, columnMatchTagTable } = createColumnStores(settingsStore);
+		const { columnData } = createColumnStores(settingsStore);
+		const data = get(columnData);
 
-		expect(get(columnTagTable)[columnId]).toBe("Doing");
-		expect(get(columnPlacementTagTable)[columnId]).toEqual(["status/now"]);
-		expect(get(columnMatchTagTable)[columnId]).toEqual(["status/now"]);
+		expect(data.columnTagTable[columnId]).toBe("Doing");
+		expect(data.columnPlacementTagTable[columnId]).toEqual(["status/now"]);
+		expect(data.columnMatchTagTable[columnId]).toEqual(["status/now"]);
 	});
 
 	it("stores status columns without placement tags and with a header status marker", () => {
@@ -80,13 +82,13 @@ describe("createColumnStores", () => {
 				{ id: columnId, label: "Doing", matchMode: "status", matchTags: [], matchStatus: "/" },
 			],
 		});
-		const { columnTagTable, columnPlacementTagTable, columnMatchTagTable, columnSubtitleTable } =
-			createColumnStores(settingsStore);
+		const { columnData } = createColumnStores(settingsStore);
+		const data = get(columnData);
 
-		expect(get(columnTagTable)[columnId]).toBe("Doing");
-		expect(get(columnPlacementTagTable)[columnId]).toEqual([]);
-		expect(get(columnMatchTagTable)[columnId]).toEqual([]);
-		expect(get(columnSubtitleTable)[columnId]).toEqual({ kind: "status", value: "/", label: "/" });
+		expect(data.columnTagTable[columnId]).toBe("Doing");
+		expect(data.columnPlacementTagTable[columnId]).toEqual([]);
+		expect(data.columnMatchTagTable[columnId]).toEqual([]);
+		expect(data.columnSubtitleTable[columnId]).toEqual({ kind: "status", value: "/", label: "/" });
 	});
 
 	it("stores priority columns without placement tags and with a header priority subtitle", () => {
@@ -98,13 +100,13 @@ describe("createColumnStores", () => {
 				{ id: columnId, label: "High", matchMode: "priority", matchTags: [], matchPriority: "high" },
 			],
 		});
-		const { columnTagTable, columnPlacementTagTable, columnMatchTagTable, columnSubtitleTable } =
-			createColumnStores(settingsStore);
+		const { columnData } = createColumnStores(settingsStore);
+		const data = get(columnData);
 
-		expect(get(columnTagTable)[columnId]).toBe("High");
-		expect(get(columnPlacementTagTable)[columnId]).toEqual([]);
-		expect(get(columnMatchTagTable)[columnId]).toEqual([]);
-		expect(get(columnSubtitleTable)[columnId]).toEqual({
+		expect(data.columnTagTable[columnId]).toBe("High");
+		expect(data.columnPlacementTagTable[columnId]).toEqual([]);
+		expect(data.columnMatchTagTable[columnId]).toEqual([]);
+		expect(data.columnSubtitleTable[columnId]).toEqual({
 			kind: "priority",
 			value: "high",
 			label: "High",

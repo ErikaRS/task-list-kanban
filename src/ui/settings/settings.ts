@@ -178,8 +178,7 @@ export class SettingsModal extends Modal {
 	}
 
 	private baseSettingsRecord(): Record<string, unknown> {
-		return (this.options.overrideContext?.baseSettings ??
-			defaultSettings) as unknown as Record<string, unknown>;
+		return this.options.overrideContext?.baseSettings ?? defaultSettings;
 	}
 
 	/**

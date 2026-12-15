@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { formatListTaskCount } from "./list_layout";
 	import type { AxisBucket, PrimaryBucketId } from "./board_matrix";
+	import { getBoardContext } from "./board_context";
 	import GroupLabel from "./GroupLabel.svelte";
-	import { TFile, type App } from "obsidian";
-	import type { TaskActions } from "../tasks/actions";
+	import { TFile } from "obsidian";
 	import { isDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
 	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
-	import { getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
+	import { getPropertyWriteAdapter } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
 
 	export let bucket: AxisBucket;
@@ -19,13 +19,11 @@
 	export let onToggleCollapse: (() => void) | undefined = undefined;
 	/** Overrides the toggle's accessible name, e.g. for a single List cell. */
 	export let toggleLabel: string | undefined = undefined;
-	export let app: App | undefined = undefined;
-	/** Omitted, the header is read-only (embedded boards, SPEC 0057). */
-	export let taskActions: TaskActions | undefined = undefined;
-	export let excludedTags: string[] = [];
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
 	/** Set when this header belongs to a specific column's cell in column-dominant List layout. */
 	export let column: PrimaryBucketId | undefined = undefined;
+
+	const boardContext = getBoardContext();
+	$: ({ app, taskActions, excludedTags, propertySchemaOption } = $boardContext);
 
 	$: fileGroupTargetFile = (() => {
 		if (!app || bucket.meta?.source?.kind !== "file" || typeof bucket.meta.value !== "string") return null;

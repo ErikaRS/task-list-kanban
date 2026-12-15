@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { Menu } from "obsidian";
-	import { type ColumnTag, type ColumnTagTable, resolveDefaultColumnName } from "../columns/columns";
+	import { type ColumnTag, resolveDefaultColumnName } from "../columns/columns";
+	import { getBoardContext } from "../board/board_context";
 	import type { Task } from "../tasks/task";
 	import type { TaskActions } from "../tasks/actions";
 	import IconButton from "./icon_button.svelte";
-	import type { Readable } from "svelte/store";
 
 	export let task: Task;
 	export let taskActions: TaskActions;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let doneColumnName: string | undefined = undefined;
 	/** Opens the status picker (SPEC 0063); focus returns to the ⋯ button. */
 	export let onChooseStatus: ((returnFocus: HTMLElement) => void) | undefined = undefined;
+
+	const boardContext = getBoardContext();
+	$: columnTagTable = $boardContext.columnData.columnTagTable;
+	$: doneColumnName = $boardContext.doneColumnName;
 
 	function showMenu(e: MouseEvent) {
 		const menu = new Menu();
@@ -45,7 +47,7 @@
 
 		menu.addSeparator();
 
-		for (const [tag, label] of Object.entries($columnTagTableStore)) {
+		for (const [tag, label] of Object.entries(columnTagTable)) {
 			menu.addItem((i) => {
 				i.setTitle(`Move to ${label}`).onClick(() =>
 					taskActions.changeColumn(task.id, tag as ColumnTag),

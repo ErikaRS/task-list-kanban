@@ -10,9 +10,11 @@
 -->
 <script lang="ts">
 	import { Platform, type App } from "obsidian";
-	import { readable, type Readable } from "svelte/store";
+	import { setContext } from "svelte";
+	import { writable, type Readable } from "svelte/store";
 	import BoardMatrixDesktop from "../board/board_matrix_desktop.svelte";
 	import BoardList from "../board/board_list.svelte";
+	import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "../board/board_context";
 	import { shouldEmbedUseListRenderer } from "../board/list_layout";
 	import { boardDisplayProps } from "../board/board_presentation";
 	import { createColumnData } from "../columns/columns";
@@ -22,15 +24,21 @@
 	export let stateStore: Readable<EmbedState>;
 	export let onOpenBoard: (e: MouseEvent | KeyboardEvent) => void = () => {};
 
+	const boardContextStore = writable<BoardContext>(createBoardContext({ app, onOpenCard: onOpenBoard }));
+	setContext<Readable<BoardContext>>(BOARD_CONTEXT, boardContextStore);
+
 	$: state = $stateStore;
 	$: ready = state.kind === "ready" ? state : undefined;
 	$: settings = ready?.settings;
 	$: height = ready?.height ?? 420;
-	$: columnData = createColumnData(settings?.columns ?? []);
-	$: columnTagTableStore = readable(columnData.columnTagTable);
-	$: columnColourTableStore = readable(columnData.columnColourTable);
-	$: columnMatchTagTableStore = readable(columnData.columnMatchTagTable);
-	$: columnSubtitleTableStore = readable(columnData.columnSubtitleTable);
+	$: if (settings) {
+		boardContextStore.set(createBoardContext({
+			app,
+			onOpenCard: onOpenBoard,
+			columnData: createColumnData(settings.columns ?? []),
+			...boardDisplayProps(settings),
+		}));
+	}
 	let viewportWidth = 0;
 	let containerWidth = 0;
 	$: listRenderer = !!ready && shouldEmbedUseListRenderer(
@@ -80,35 +88,20 @@
 			{#if listRenderer}
 				<!-- The board's List takes the full matrix, as main.svelte does. -->
 				<BoardList
-					{app}
 					matrix={ready.presentation.matrix}
 					isVerticalFlow={ready.presentation.isVerticalFlow}
 					taskCountLabel={ready.presentation.countLabel}
 					collapsedCells={settings.collapsedCells ?? []}
 					mobileCreation={false}
-					{columnTagTableStore}
-					{columnColourTableStore}
-					{columnMatchTagTableStore}
-					{columnSubtitleTableStore}
-					{...boardDisplayProps(settings)}
-					onOpenCard={onOpenBoard}
-				>
-					<svelte:fragment slot="summary-action">{@render title()}</svelte:fragment>
-				</BoardList>
+					summaryAction={title}
+				/>
 			{:else}
 				<BoardMatrixDesktop
-					{app}
 					matrix={ready.presentation.renderedMatrix}
 					isVerticalFlow={ready.presentation.isVerticalFlow}
 					taskCountLabel={ready.presentation.countLabel}
-					{columnTagTableStore}
-					{columnColourTableStore}
-					{columnMatchTagTableStore}
-					{columnSubtitleTableStore}
-					{...boardDisplayProps(settings)}
 					cardWidth={settings.columnWidth ?? 300}
 					{viewportWidth}
-					onOpenCard={onOpenBoard}
 				>
 					<svelte:fragment slot="summary-action">{@render title()}</svelte:fragment>
 				</BoardMatrixDesktop>

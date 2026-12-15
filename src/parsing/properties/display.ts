@@ -1,17 +1,10 @@
 import { UNIVERSAL_STATUS_PROPERTY_KEY, type TaskProperty } from "./property_schema";
-import { TASKS_PROPERTY_ICONS, getTasksPriorityEmoji, getTasksPriorityOption } from "./tasks_schema";
-
-/**
- * Human-readable labels for the numeric Tasks-plugin priority weights
- * (see PRIORITY_VALUES in tasks_schema.ts: 🔺=5 … ⏬=1).
- */
-const PRIORITY_LABELS: Record<number, string> = {
-	5: "Highest",
-	4: "High",
-	3: "Medium",
-	2: "Low",
-	1: "Lowest",
-};
+import {
+	TASKS_PROPERTY_ICONS,
+	getTasksPriorityByWeight,
+	getTasksPriorityEmoji,
+	getTasksPriorityOption,
+} from "./tasks_schema";
 
 export function formatPriorityColumnLabel(value: string | undefined): string {
 	return getTasksPriorityOption(value)?.label ?? (value ? formatPropertyLabel(value) : "");
@@ -57,7 +50,7 @@ export function formatPropertyValue(prop: TaskProperty): string {
 	}
 
 	if (prop.key === "priority" && typeof prop.value === "number") {
-		return PRIORITY_LABELS[prop.value] ?? String(prop.value);
+		return getTasksPriorityByWeight(prop.value)?.label ?? String(prop.value);
 	}
 
 	if (prop.value === null) {

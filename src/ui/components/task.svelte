@@ -1,7 +1,7 @@
 <script lang="ts">
-	import type { ColumnTag, ColumnTagTable, DefaultColumns } from "../columns/columns";
+	import type { ColumnTag, DefaultColumns } from "../columns/columns";
+	import { getBoardContext } from "../board/board_context";
 	import { isDraggingStore } from "../dnd/store";
-	import type { TaskActions } from "../tasks/actions";
 	import type { Task } from "../tasks/task";
 	import type { BoardColumn } from "../tasks/task_reading";
 	import { withoutSeparateCards } from "../tasks/task_cards";
@@ -15,14 +15,13 @@
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
 	import Icon from "./icon.svelte";
-	import { Component, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
+	import { Component, MarkdownRenderer, Notice, Platform } from "obsidian";
 	import {
 		eventHasInteractiveTarget,
 		PRIMARY_TASK_CHECKBOX_SELECTOR,
 		stripHeavyEmbeds,
 		wireRenderedMarkdownLinks,
 	} from "./card_markdown_dom";
-	import type { Readable } from "svelte/store";
 	import { getContext, onDestroy } from "svelte";
 	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
 	import { PropertyDisplayMode } from "../settings/settings_store";
@@ -41,7 +40,6 @@
 		getQuickActionLabel,
 		getQuickActionMetadataSummary,
 		isQuickActionConfigured,
-		type QuickActionSettings,
 	} from "../tasks/quick_action";
 	import {
 		advanceCard,
@@ -49,43 +47,44 @@
 		type CardActionMode,
 	} from "../selection/card_action_mode";
 
-	export let app: App;
 	export let task: Task;
-	/**
-	 * Omitted, the card is read-only (embedded boards, SPEC 0057): it only
-	 * displays, and a click calls `onOpenCard`.
-	 */
-	export let taskActions: TaskActions | undefined = undefined;
-	export let onOpenCard: (e: MouseEvent | KeyboardEvent) => void = () => {};
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let showFilepath: boolean;
-	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let quickAction: QuickActionSettings | undefined = undefined;
-	export let consolidateTags: boolean;
-	export let excludedTags: string[] = [];
 	export let displayColumn: ColumnTag | DefaultColumns;
 	export let displaySecondaryId: string;
-	export let isSelectionMode: boolean = false;
-	export let cardActionMode: CardActionMode = "done";
-	export let workflowColumns: ColumnTag[] = [];
 	export let isSelected: boolean = false;
 	export let onToggleSelection: () => void = () => {};
 	export let selectedTaskIds: string[] = [];
 	export let taskSecondaryIds: Record<string, string> = {};
-	export let doneColumnName: string | undefined = undefined;
 	export let accentColor: string | undefined = undefined;
 	// Manual ordering (SPEC 0020 Phase 4).
-	export let isManualOrder: boolean = false;
 	export let isPinned: boolean = false;
 	export let onUnpin: () => void = () => {};
-	export let treatNestedTasksAsSubtasks: boolean = false;
 	/**
 	 * Dense list card (SPEC 0055): one line with the card actions, go to file
 	 * and menu as an always-visible toolbar (SPEC 0060). Table cards put the
 	 * card actions on their own row instead.
 	 */
 	export let dense = false;
+
+	const boardContext = getBoardContext();
+	$: ({
+		app,
+		taskActions,
+		onOpenCard,
+		columnData,
+		showFilepath,
+		propertyDisplay,
+		propertySchemaOption,
+		quickAction,
+		consolidateTags,
+		excludedTags,
+		cardActionMode,
+		workflowColumns,
+		doneColumnName,
+		isManualOrder,
+		treatNestedTasksAsSubtasks,
+	} = $boardContext);
+	$: columnTagTable = columnData.columnTagTable;
+	$: isSelectionMode = cardActionMode === "select";
 	const toolbarAlwaysVisible = Platform.isMobile;
 	$: readonly = taskActions === undefined;
 	let dateFields: TaskDateFields | undefined;
@@ -170,7 +169,7 @@
 			: advanceDestination === "uncategorised"
 				? "Advance to Uncategorized"
 				: advanceDestination
-					? `Advance to ${$columnTagTableStore[advanceDestination] ?? advanceDestination}`
+					? `Advance to ${columnTagTable[advanceDestination] ?? advanceDestination}`
 					: "Next column unavailable";
 
 	// SPEC 0063: right-click or long-press the leading control, or ⋯ → Choose status….
@@ -539,7 +538,7 @@
 	function columnLabel(column: BoardColumn): string {
 		if (column === "done") return doneColumnName || "Done";
 		if (column === "uncategorised") return "Uncategorized";
-		return $columnTagTableStore[column] ?? column;
+		return columnTagTable[column] ?? column;
 	}
 
 	$: shownChildren = hidingMoved
@@ -578,8 +577,8 @@
 	</button>
 {/snippet}
 
-{#snippet propertyChip(prop: DisplayProperty)}
-	<span class="task-property" class:dataview-property={propertySchemaOption === PropertySchemaOption.Dataview}>
+{#snippet propertyChip(prop: DisplayProperty, preserveCase = false)}
+	<span class="task-property" class:dataview-property={preserveCase && propertySchemaOption === PropertySchemaOption.Dataview}>
 		{#if prop.icon}
 			<span class="task-property-icon" title={prop.label} aria-label={prop.label}>{prop.icon}</span>
 		{:else}
@@ -589,11 +588,7 @@
 	</span>
 {/snippet}
 
-{#snippet cardActions()}
-	{#if dateEditingEnabled}
-		{@render dateAction("card-action", 16)}
-		{@render priorityAction("card-action", 16)}
-	{/if}
+{#snippet secondaryCardActions()}
 	{#if treatNestedTasksAsSubtasks}
 		<button
 			type="button"
@@ -620,6 +615,14 @@
 	{/if}
 {/snippet}
 
+{#snippet cardActions()}
+	{#if dateEditingEnabled}
+		{@render dateAction("card-action", 16)}
+		{@render priorityAction("card-action", 16)}
+	{/if}
+	{@render secondaryCardActions()}
+{/snippet}
+
 	<!-- Read-only cards are links (role is dynamic, which the check can't see). -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
@@ -638,11 +641,11 @@
 		style:--task-accent-color={accentColor}
 		style:--subtask-fade-hold="{FADE_HOLD_MS}ms"
 		style:--subtask-fade-duration="{FADE_OUT_MS}ms"
-		on:click={(e) => { if (readonly) onOpenCard(e); }}
+		on:click={(e) => { if (readonly) onOpenCard?.(e); }}
 		on:keydown={(e) => {
 			if (readonly && e.key === "Enter") {
 				e.preventDefault();
-				onOpenCard(e);
+				onOpenCard?.(e);
 			}
 		}}
 >
@@ -805,10 +808,10 @@
 							<Icon name="lucide-arrow-up-right" size={16} />
 						</button>
 					{/if}
-					<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
+					<TaskMenu {task} {taskActions} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 				</div>
 			{:else}
-				<TaskMenu {task} {taskActions} {columnTagTableStore} {doneColumnName} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
+				<TaskMenu {task} {taskActions} onChooseStatus={pickerAnchorEl ? openCardStatusPicker : undefined} />
 			{/if}
 			{/if}
 		</svelte:fragment>
@@ -833,30 +836,7 @@
 
 	{#if taskActions && !dense && (treatNestedTasksAsSubtasks || showQuickAction)}
 		<div class="card-action-row">
-			{#if treatNestedTasksAsSubtasks}
-				<button
-					type="button"
-					class="card-action add-subtask-action"
-					aria-label="Add subtask"
-					title="Add subtask"
-					on:click|stopPropagation={addSubtask}
-				>
-					<Icon name="lucide-list-plus" size={16} />
-				</button>
-			{/if}
-			{#if showQuickAction}
-				<button
-					type="button"
-					class="card-action quick-action-button"
-					aria-label={quickActionLabel}
-					title={quickActionTooltip}
-					aria-haspopup={quickActionHasDates ? "menu" : undefined}
-					bind:this={quickActionButtonEl}
-					on:click|stopPropagation={openCardQuickAction}
-				>
-					<Icon name="lucide-zap" size={16} />
-				</button>
-			{/if}
+			{@render secondaryCardActions()}
 		</div>
 	{/if}
 
@@ -880,14 +860,7 @@
 		{#if otherDisplayProperties.length > 0}
 			<div class="task-properties">
 				{#each otherDisplayProperties as prop (prop.key)}
-					<span class="task-property">
-						{#if prop.icon}
-							<span class="task-property-icon" title={prop.label} aria-label={prop.label}>{prop.icon}</span>
-						{:else}
-							<span class="task-property-label">{prop.label}</span>
-						{/if}
-						<span class="task-property-value">{prop.value}</span>
-					</span>
+					{@render propertyChip(prop)}
 				{/each}
 			</div>
 		{/if}
@@ -897,7 +870,7 @@
 		<div class="task-properties task-priority-row has-row-action">
 			{@render priorityAction("row-action", 14)}
 			<div class="row-action-content">
-				{#if priorityDisplayProperty}{@render propertyChip(priorityDisplayProperty)}{/if}
+				{#if priorityDisplayProperty}{@render propertyChip(priorityDisplayProperty, true)}{/if}
 			</div>
 		</div>
 	{/if}
@@ -924,7 +897,7 @@
 			{/if}
 			{#if !isEditingDates}
 				{#each dateDisplayProperties as prop (prop.key)}
-					{@render propertyChip(prop)}
+					{@render propertyChip(prop, true)}
 				{/each}
 			{/if}
 			</div>

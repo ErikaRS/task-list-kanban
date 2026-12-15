@@ -1,5 +1,6 @@
 import type { Task } from "../../ui/tasks/task";
 import { PropertySchemaOption, UNIVERSAL_STATUS_PROPERTY_KEY } from "./property_schema";
+import { getTasksPriorityOption, NONE_PRIORITY_WEIGHT } from "./tasks_schema";
 
 export enum ColumnOrderMode {
 	FileOrder = "file",
@@ -43,19 +44,7 @@ export function getPriorityWeight(value: string | number | Date): number | null 
 		return value;
 	}
 	if (typeof value === "string") {
-		const lower = value.toLowerCase().trim();
-		switch (lower) {
-			case "highest":
-				return 5;
-			case "high":
-				return 4;
-			case "medium":
-				return 3;
-			case "low":
-				return 2;
-			case "lowest":
-				return 1;
-		}
+		return getTasksPriorityOption(value.toLowerCase().trim())?.weight ?? null;
 	}
 	return null;
 }
@@ -110,15 +99,9 @@ function comparePriorityValues(
 	if (schema === PropertySchemaOption.Dataview) {
 		if (a === null) return 1;
 		if (b === null) return -1;
-	} else {
-		const aWeight = a === null ? 2.5 : getPriorityWeight(a) ?? 0;
-		const bWeight = b === null ? 2.5 : getPriorityWeight(b) ?? 0;
-		const result = aWeight - bWeight;
-		return direction === "desc" ? -result : result;
 	}
-
-	const aWeight = getPriorityWeight(a) ?? 0;
-	const bWeight = getPriorityWeight(b) ?? 0;
+	const aWeight = a === null ? NONE_PRIORITY_WEIGHT : getPriorityWeight(a) ?? 0;
+	const bWeight = b === null ? NONE_PRIORITY_WEIGHT : getPriorityWeight(b) ?? 0;
 	const result = aWeight - bWeight;
 	return direction === "desc" ? -result : result;
 }

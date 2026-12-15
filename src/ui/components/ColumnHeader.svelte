@@ -1,56 +1,37 @@
 <script lang="ts">
 	import { Menu } from "obsidian";
 	import { onDestroy } from "svelte";
-	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import {
 		getEnabledQuickActionDateKeys,
 		getQuickActionLabel,
 		isQuickActionConfigured,
-		type QuickActionSettings,
 	} from "../tasks/quick_action";
 	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
 	import {
 		type ColumnTag,
 		type DefaultColumns,
 		type ColumnTagTable,
-		type ColumnColourTable,
-		type ColumnMatchTagTable,
-		type ColumnSubtitleTable,
 		isColumnTag,
 		resolveDefaultColumnName,
 	} from "../columns/columns";
-	import type { TaskActions } from "../tasks/actions";
+	import { getBoardContext } from "../board/board_context";
 	import type { Task } from "../tasks/task";
 	import IconButton from "./icon_button.svelte";
-	import type { CardActionMode } from "../selection/card_action_mode";
 	import {
 		taskSelectionStore,
 		getSelectedTaskCount,
 		isTaskSelected,
 		clearColumnSelections,
 	} from "../selection/task_selection_store";
-	import type { Readable } from "svelte/store";
 	import type { ColumnHeaderSubtitle } from "../columns/definitions";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 
 	export let column: ColumnTag | DefaultColumns;
 	export let tasks: Task[];
-	/** Omitted, the header is read-only (embedded boards, SPEC 0057): no
-	 *  collapse toggle, menu, or selection actions. */
-	export let taskActions: TaskActions | undefined = undefined;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let columnColourTableStore: Readable<ColumnColourTable>;
-	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
-	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
 	export let isCollapsed: boolean = false;
 	export let onToggleCollapse: () => void = () => {};
 	/** Overrides the toggle's accessible name, e.g. for a single List cell. */
 	export let collapseLabel: string | undefined = undefined;
-	export let uncategorizedColumnName: string | undefined = undefined;
-	export let doneColumnName: string | undefined = undefined;
-	export let cardActionMode: CardActionMode = "done";
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let quickAction: QuickActionSettings | undefined = undefined;
 	// A nested renderer can retain this header's column actions while showing a
 	// count scoped to one matrix cell instead of the whole column.
 	export let taskCountOverride: number | undefined = undefined;
@@ -63,9 +44,23 @@
 	export let desktopAxis: "column" | "row" | undefined = undefined;
 	let columnSubtitle: ColumnHeaderSubtitle | undefined;
 
+	const boardContext = getBoardContext();
+	$: ({
+		taskActions,
+		columnData,
+		uncategorizedColumnName,
+		doneColumnName,
+		cardActionMode,
+		propertySchemaOption,
+		quickAction,
+	} = $boardContext);
+	$: columnTagTable = columnData.columnTagTable;
+
 	function getColumnTitle(
 		col: ColumnTag | DefaultColumns,
-		columnTagTable: ColumnTagTable,
+		tagTable: ColumnTagTable,
+		uncategorizedName: string | undefined,
+		doneName: string | undefined,
 	) {
 		switch (col) {
 			case "done":
@@ -74,24 +69,19 @@
 				// but only the default-column literals reach this branch.
 				return resolveDefaultColumnName(
 					col as DefaultColumns,
-					uncategorizedColumnName,
-					doneColumnName,
+					uncategorizedName,
+					doneName,
 				);
 			default:
-				return columnTagTable[col];
+				return tagTable[col];
 		}
 	}
 
-	$: columnTitle = (() => {
-		// Reference name props so Svelte re-derives when they change
-		void uncategorizedColumnName;
-		void doneColumnName;
-		return getColumnTitle(column, $columnTagTableStore);
-	})();
+	$: columnTitle = getColumnTitle(column, columnTagTable, uncategorizedColumnName, doneColumnName);
 
-	$: columnColor = isColumnTag(column, columnTagTableStore) ? $columnColourTableStore[column] : undefined;
-	$: columnMatchTags = isColumnTag(column, columnTagTableStore) ? ($columnMatchTagTableStore[column] ?? []) : [];
-	$: columnSubtitle = isColumnTag(column, columnTagTableStore) ? $columnSubtitleTableStore[column] : undefined;
+	$: columnColor = isColumnTag(column, columnTagTable) ? columnData.columnColourTable[column] : undefined;
+	$: columnMatchTags = isColumnTag(column, columnTagTable) ? (columnData.columnMatchTagTable[column] ?? []) : [];
+	$: columnSubtitle = isColumnTag(column, columnTagTable) ? columnData.columnSubtitleTable[column] : undefined;
 	$: columnStatusMarker = columnSubtitle?.kind === "status" ? columnSubtitle.value : undefined;
 	$: columnStatusLabel = columnSubtitle?.kind === "status" ? columnSubtitle.label : "";
 	$: columnPriorityLabel = columnSubtitle?.kind === "priority" ? columnSubtitle.label : "";
@@ -149,7 +139,7 @@
 			}
 
 			// Move to column options
-			for (const [tag, label] of Object.entries($columnTagTableStore)) {
+			for (const [tag, label] of Object.entries(columnTagTable)) {
 				const tagAsColumn = tag as ColumnTag;
 				if (tagAsColumn === column) continue;
 				menu.addItem((i) => {

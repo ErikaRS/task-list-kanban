@@ -78,6 +78,13 @@ function task(overrides: {
 
 const today = parseDateOnly("2026-07-03")!;
 
+const contentClause = (value: string, negative = false) => ({ atoms: [{ kind: "content" as const, value, negative }] });
+const tagClause = (values: string[], negative = false) => ({ atoms: values.map((value) => ({ kind: "tag" as const, value, negative })) });
+const fileClause = (values: string[], negative = false) => ({ atoms: values.map((value) => ({ kind: "file" as const, value, negative })) });
+const dateClause = (property: string, operator: "before" | "on-or-before" | "on" | "on-or-after" | "after", value: string) => ({
+	atoms: [{ kind: "date" as const, condition: { property, operator, value }, negative: false as const }],
+});
+
 describe("parseFilterQuery", () => {
 	it("returns an empty query for empty and whitespace-only text", () => {
 		expect(isEmptyFilterQuery(parseFilterQuery("", DATE_KEYS))).toBe(true);
@@ -85,15 +92,15 @@ describe("parseFilterQuery", () => {
 	});
 
 	it("parses bare words as content terms", () => {
-		expect(parseFilterQuery("fix bug", DATE_KEYS).contentTerms).toEqual([
-			"fix",
-			"bug",
+		expect(parseFilterQuery("fix bug", DATE_KEYS).clauses).toEqual([
+			contentClause("fix"),
+			contentClause("bug"),
 		]);
 	});
 
 	it("parses quoted phrases as single content terms", () => {
 		const query = parseFilterQuery('"big rocks" other', DATE_KEYS);
-		expect(query.contentTerms).toEqual(["big rocks", "other"]);
+		expect(query.clauses).toEqual([contentClause("big rocks"), contentClause("other")]);
 	});
 
 	it("parses the #128 example as two independent content terms", () => {
@@ -101,15 +108,15 @@ describe("parseFilterQuery", () => {
 			'"[[•project name]]" "[[+concept name]]"',
 			DATE_KEYS,
 		);
-		expect(query.contentTerms).toEqual([
-			"[[•project name]]",
-			"[[+concept name]]",
+		expect(query.clauses).toEqual([
+			contentClause("[[•project name]]"),
+			contentClause("[[+concept name]]"),
 		]);
 	});
 
 	it("runs an unterminated quote to the end of the input", () => {
-		expect(parseFilterQuery('"a b c', DATE_KEYS).contentTerms).toEqual([
-			"a b c",
+		expect(parseFilterQuery('"a b c', DATE_KEYS).clauses).toEqual([
+			contentClause("a b c"),
 		]);
 	});
 
@@ -118,61 +125,60 @@ describe("parseFilterQuery", () => {
 	});
 
 	it("parses tag tokens into single-tag groups", () => {
-		expect(parseFilterQuery("tag:home", DATE_KEYS).tagGroups).toEqual([
-			["home"],
+		expect(parseFilterQuery("tag:home", DATE_KEYS).clauses).toEqual([
+			tagClause(["home"]),
 		]);
 	});
 
 	it("splits comma tag values into one OR-group", () => {
-		expect(parseFilterQuery("tag:home,errand", DATE_KEYS).tagGroups).toEqual([
-			["home", "errand"],
+		expect(parseFilterQuery("tag:home,errand", DATE_KEYS).clauses).toEqual([
+			tagClause(["home", "errand"]),
 		]);
 	});
 
 	it("keeps repeated tag tokens as separate AND-ed groups", () => {
 		expect(
-			parseFilterQuery("tag:home tag:errand", DATE_KEYS).tagGroups,
-		).toEqual([["home"], ["errand"]]);
+			parseFilterQuery("tag:home tag:errand", DATE_KEYS).clauses,
+		).toEqual([tagClause(["home"]), tagClause(["errand"])]);
 	});
 
 	it("drops empty comma entries and empty tag tokens", () => {
-		expect(parseFilterQuery("tag:a,,b,", DATE_KEYS).tagGroups).toEqual([
-			["a", "b"],
+		expect(parseFilterQuery("tag:a,,b,", DATE_KEYS).clauses).toEqual([
+			tagClause(["a", "b"]),
 		]);
-		expect(parseFilterQuery("tag:", DATE_KEYS).tagGroups).toEqual([]);
+		expect(parseFilterQuery("tag:", DATE_KEYS).clauses).toEqual([]);
 	});
 
 	it("matches the tag prefix case-insensitively and preserves tag case", () => {
-		expect(parseFilterQuery("TAG:Home", DATE_KEYS).tagGroups).toEqual([
-			["Home"],
+		expect(parseFilterQuery("TAG:Home", DATE_KEYS).clauses).toEqual([
+			tagClause(["Home"]),
 		]);
 	});
 
 	it("parses file tokens, including quoted values with spaces", () => {
-		expect(parseFilterQuery("file:projects", DATE_KEYS).filePaths).toEqual([
-			"projects",
+		expect(parseFilterQuery("file:projects", DATE_KEYS).clauses).toEqual([
+			fileClause(["projects"]),
 		]);
-		expect(parseFilterQuery('FILE:"a b"', DATE_KEYS).filePaths).toEqual([
-			"a b",
+		expect(parseFilterQuery('FILE:"a b"', DATE_KEYS).clauses).toEqual([
+			fileClause(["a b"]),
 		]);
-		expect(parseFilterQuery("file:", DATE_KEYS).filePaths).toEqual([]);
+		expect(parseFilterQuery("file:", DATE_KEYS).clauses).toEqual([]);
 	});
 
 	it("splits comma file values and merges repeated file tokens into one any-of list", () => {
-		expect(parseFilterQuery("file:a,b,", DATE_KEYS).filePaths).toEqual([
-			"a",
-			"b",
+		expect(parseFilterQuery("file:a,b,", DATE_KEYS).clauses).toEqual([
+			fileClause(["a", "b"]),
 		]);
 		expect(
-			parseFilterQuery("file:projects file:archive", DATE_KEYS).filePaths,
-		).toEqual(["projects", "archive"]);
+			parseFilterQuery("file:projects file:archive", DATE_KEYS).clauses,
+		).toEqual([fileClause(["projects", "archive"])]);
 		expect(
-			parseFilterQuery('file:"a b",projects', DATE_KEYS).filePaths,
-		).toEqual(["a b", "projects"]);
+			parseFilterQuery('file:"a b",projects', DATE_KEYS).clauses,
+		).toEqual([fileClause(["a b", "projects"])]);
 	});
 
 	it("parses each date operator", () => {
-		const cases: Array<[string, string]> = [
+		const cases: Array<[string, "before" | "on-or-before" | "on" | "on-or-after" | "after"]> = [
 			["due:<2026-07-01", "before"],
 			["due:<=2026-07-01", "on-or-before"],
 			["due:=2026-07-01", "on"],
@@ -180,8 +186,8 @@ describe("parseFilterQuery", () => {
 			["due:>2026-07-01", "after"],
 		];
 		for (const [text, operator] of cases) {
-			expect(parseFilterQuery(text, DATE_KEYS).dateConditions).toEqual([
-				{ property: "due", operator, value: "2026-07-01" },
+			expect(parseFilterQuery(text, DATE_KEYS).clauses).toEqual([
+				dateClause("due", operator, "2026-07-01"),
 			]);
 		}
 	});
@@ -189,21 +195,20 @@ describe("parseFilterQuery", () => {
 	it("canonicalizes today aliases to $TODAY", () => {
 		for (const value of ["$TODAY", "$today", "today", "TODAY", "Today"]) {
 			expect(
-				parseFilterQuery(`due:<${value}`, DATE_KEYS).dateConditions,
-			).toEqual([{ property: "due", operator: "before", value: "$TODAY" }]);
+				parseFilterQuery(`due:<${value}`, DATE_KEYS).clauses,
+			).toEqual([dateClause("due", "before", "$TODAY")]);
 		}
 	});
 
 	it("canonicalizes a case-insensitive date key to the schema key", () => {
-		expect(parseFilterQuery("Due:<$TODAY", DATE_KEYS).dateConditions).toEqual([
-			{ property: "due", operator: "before", value: "$TODAY" },
+		expect(parseFilterQuery("Due:<$TODAY", DATE_KEYS).clauses).toEqual([
+			dateClause("due", "before", "$TODAY"),
 		]);
 	});
 
 	it("falls back to a content term for unknown prefixes", () => {
 		const query = parseFilterQuery("tga:home note:x", DATE_KEYS);
-		expect(query.contentTerms).toEqual(["tga:home", "note:x"]);
-		expect(query.tagGroups).toEqual([]);
+		expect(query.clauses).toEqual([contentClause("tga:home"), contentClause("note:x")]);
 	});
 
 	it("falls back to a content term for date tokens with bad op or value", () => {
@@ -214,25 +219,22 @@ describe("parseFilterQuery", () => {
 			"due:<",
 		]) {
 			const query = parseFilterQuery(text, DATE_KEYS);
-			expect(query.dateConditions).toEqual([]);
-			expect(query.contentTerms).toEqual([text]);
+			expect(query.clauses).toEqual([contentClause(text)]);
 		}
 	});
 
 	it("treats date-shaped tokens as content when the key is not date-typed", () => {
 		const query = parseFilterQuery("due:<$TODAY", []);
-		expect(query.dateConditions).toEqual([]);
-		expect(query.contentTerms).toEqual(["due:<$TODAY"]);
+		expect(query.clauses).toEqual([contentClause("due:<$TODAY")]);
 	});
 
 	it("treats a leading-colon token as content", () => {
-		expect(parseFilterQuery(":foo", DATE_KEYS).contentTerms).toEqual([":foo"]);
+		expect(parseFilterQuery(":foo", DATE_KEYS).clauses).toEqual([contentClause(":foo")]);
 	});
 
 	it("does not treat a colon inside a quoted term as a prefix", () => {
 		expect(parseFilterQuery('"tag:home"', DATE_KEYS)).toEqual({
-			...emptyFilterQuery(),
-			contentTerms: ["tag:home"],
+			clauses: [contentClause("tag:home")],
 		});
 	});
 
@@ -243,11 +245,12 @@ describe("parseFilterQuery", () => {
 				DATE_KEYS,
 			),
 		).toEqual({
-			contentTerms: ["fix", "big rocks"],
-			tagGroups: [["home", "errand"]],
-			filePaths: ["projects"],
-			dateConditions: [
-				{ property: "due", operator: "before", value: "$TODAY" },
+			clauses: [
+				contentClause("fix"),
+				contentClause("big rocks"),
+				tagClause(["home", "errand"]),
+				fileClause(["projects"]),
+				dateClause("due", "before", "$TODAY"),
 			],
 		});
 	});
@@ -340,8 +343,12 @@ describe("limited CNF queries", () => {
 	});
 
 	it("keeps unparenthesized OR as a literal content term", () => {
-		expect(parseFilterQueryResult("foo OR bar", DATE_KEYS).query.contentTerms).toEqual(["foo", "OR", "bar"]);
-		expect(parseFilterQueryResult("(foo) OR bar", DATE_KEYS).query.contentTerms).toEqual(["(foo)", "OR", "bar"]);
+		expect(parseFilterQueryResult("foo OR bar", DATE_KEYS).query.clauses).toEqual([
+			contentClause("foo"), contentClause("OR"), contentClause("bar"),
+		]);
+		expect(parseFilterQueryResult("(foo) OR bar", DATE_KEYS).query.clauses).toEqual([
+			contentClause("(foo)"), contentClause("OR"), contentClause("bar"),
+		]);
 		expect(parseFilterQueryResult("tag: -foo", DATE_KEYS).error).toBeUndefined();
 	});
 
@@ -373,8 +380,7 @@ describe("serializeFilterQuery", () => {
 	it("quotes content terms with whitespace or a prefix-shaped colon", () => {
 		expect(
 			serializeFilterQuery({
-				...emptyFilterQuery(),
-				contentTerms: ["fix", "big rocks", "tag:home", "due:tomorrow", ":foo"],
+				clauses: ["fix", "big rocks", "tag:home", "due:tomorrow", ":foo"].map((value) => contentClause(value)),
 			}),
 		).toBe('fix "big rocks" "tag:home" "due:tomorrow" :foo');
 	});
@@ -382,12 +388,13 @@ describe("serializeFilterQuery", () => {
 	it("serializes every token kind, files as one comma list", () => {
 		expect(
 			serializeFilterQuery({
-				contentTerms: ["fix"],
-				tagGroups: [["home", "errand"], ["work"]],
-				filePaths: ["projects", "a b"],
-				dateConditions: [
-					{ property: "due", operator: "before", value: "$TODAY" },
-					{ property: "scheduled", operator: "on-or-after", value: "2026-07-01" },
+				clauses: [
+					contentClause("fix"),
+					tagClause(["home", "errand"]),
+					tagClause(["work"]),
+					fileClause(["projects", "a b"]),
+					dateClause("due", "before", "$TODAY"),
+					dateClause("scheduled", "on-or-after", "2026-07-01"),
 				],
 			}),
 		).toBe(
@@ -397,12 +404,16 @@ describe("serializeFilterQuery", () => {
 
 	it("round-trips parse(serialize(query)) for a query of every kind", () => {
 		const query: FilterQuery = {
-			contentTerms: ["fix", "big rocks", "due:tomorrow", "https://x.test/a"],
-			tagGroups: [["home", "errand"], ["work"]],
-			filePaths: ["projects", "a b"],
-			dateConditions: [
-				{ property: "due", operator: "before", value: "$TODAY" },
-				{ property: "done", operator: "on", value: "2026-07-01" },
+			clauses: [
+				contentClause("fix"),
+				contentClause("big rocks"),
+				contentClause("due:tomorrow"),
+				contentClause("https://x.test/a"),
+				tagClause(["home", "errand"]),
+				tagClause(["work"]),
+				fileClause(["projects", "a b"]),
+				dateClause("due", "before", "$TODAY"),
+				dateClause("done", "on", "2026-07-01"),
 			],
 		};
 		expect(parseFilterQuery(serializeFilterQuery(query), DATE_KEYS)).toEqual(
@@ -603,8 +614,8 @@ describe("property filters", () => {
 		});
 
 		it("leaves single-colon and quoted tokens as content", () => {
-			expect(parseFilterQuery("note:x", DATE_KEYS)).toMatchObject({ contentTerms: ["note:x"] });
-			expect(parseFilterQuery('"project::x"', DATE_KEYS)).toMatchObject({ contentTerms: ["project::x"] });
+			expect(parseFilterQuery("note:x", DATE_KEYS).clauses).toEqual([contentClause("note:x")]);
+			expect(parseFilterQuery('"project::x"', DATE_KEYS).clauses).toEqual([contentClause("project::x")]);
 		});
 
 		it("reports invalid property terms", () => {

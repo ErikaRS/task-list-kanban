@@ -5,6 +5,7 @@ import { tick } from "svelte";
 import { writable } from "svelte/store";
 import { MarkdownRenderer } from "obsidian";
 import TaskComponent from "../task.svelte";
+import { BOARD_CONTEXT, createBoardContext } from "../../board/board_context";
 import TaskSourceRow from "../TaskSourceRow.svelte";
 import TaskSourceRows from "../TaskSourceRows.svelte";
 import MobileTaskEditor from "../MobileTaskEditor.svelte";
@@ -75,9 +76,14 @@ async function fixture(initial: string, nested = true) {
 async function mountTask(h: Awaited<ReturnType<typeof fixture>>, task = h.task) {
 	component?.$destroy();
 	h.host.replaceChildren();
-	component = new TaskComponent({ target: h.host, props: { task, app: {} as never, taskActions: h.actions,
-		columnTagTableStore: writable({}), showFilepath: false, consolidateTags: false,
-		displayColumn: "uncategorised", displaySecondaryId: "", treatNestedTasksAsSubtasks: h.nested } });
+	component = new TaskComponent({
+		target: h.host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			taskActions: h.actions,
+			treatNestedTasksAsSubtasks: h.nested,
+		}))]]),
+		props: { task, displayColumn: "uncategorised", displaySecondaryId: "" },
+	});
 	await tick();
 }
 async function openDesktop(h: Awaited<ReturnType<typeof fixture>>, task = h.task) {
@@ -499,11 +505,13 @@ it("displays note tags like line tags and never writes them back when editing", 
 
 	// Inline (consolidateTags: false): #hass renders inline, -#doing is hidden in preview.
 	const inlineTask = await parse(false);
+	const inlineContext = writable(createBoardContext({ taskActions: actions, consolidateTags: false, excludedTags: [] }));
 	component = new TaskComponent({
-		target: host, props: {
-			task: inlineTask, app: {} as never, taskActions: actions, columnTagTableStore: writable({}),
-			showFilepath: false, consolidateTags: false, excludedTags: [],
-			displayColumn: "uncategorised", displaySecondaryId: "", treatNestedTasksAsSubtasks: false,
+		target: host,
+		context: new Map([[BOARD_CONTEXT, inlineContext]]),
+		props: {
+			task: inlineTask,
+			displayColumn: "uncategorised", displaySecondaryId: "",
 		},
 	});
 	await tick();
@@ -512,7 +520,7 @@ it("displays note tags like line tags and never writes them back when editing", 
 	expect(host.querySelector(".task-tags")).toBeNull();
 
 	// Excluded display tags hide note tags inline too.
-	(component as unknown as { $set(props: object): void }).$set({ excludedTags: ["hass"] });
+	inlineContext.update((c) => ({ ...c, excludedTags: ["hass"] }));
 	await tick();
 	expect(vi.mocked(MarkdownRenderer.render).mock.calls.at(-1)?.[1]).toBe("- [ ] Fix sensor");
 
@@ -522,10 +530,11 @@ it("displays note tags like line tags and never writes them back when editing", 
 	host.replaceChildren();
 	const consolidatedTask = await parse(true);
 	component = new TaskComponent({
-		target: host, props: {
-			task: consolidatedTask, app: {} as never, taskActions: actions, columnTagTableStore: writable({}),
-			showFilepath: false, consolidateTags: true, excludedTags: [],
-			displayColumn: "uncategorised", displaySecondaryId: "", treatNestedTasksAsSubtasks: false,
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({ taskActions: actions, consolidateTags: true, excludedTags: [] }))]]),
+		props: {
+			task: consolidatedTask,
+			displayColumn: "uncategorised", displaySecondaryId: "",
 		},
 	});
 	await tick();

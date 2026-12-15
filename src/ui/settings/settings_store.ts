@@ -10,7 +10,7 @@ import {
 } from "../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID, type GroupSource } from "../tasks/task_grouping";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-import { ColumnOrderMode, type SortDirection } from "../../parsing/properties/comparators";
+import { ColumnOrderMode } from "../../parsing/properties/comparators";
 import type { ManualOrderStore } from "../tasks/manual_order";
 // Runtime-safe despite the module pair: filter_state imports only types
 // from this module.
@@ -18,34 +18,6 @@ import { savedFilterToQuery } from "../filters/filter_state";
 import type { SourceFileOpenMode } from "../tasks/source_file_opener";
 import { emptyTaskColors, parseTaskColors, type TaskColorSettings } from "../board/task_colors";
 import { parseQuickAction, type QuickActionSettings } from "../tasks/quick_action";
-
-export interface SavedGrouping {
-	id: string;
-	name: string;
-	source: GroupSource;
-}
-
-export interface SavedView {
-	id: string;
-	name: string;
-	query?: string;
-	sort?: {
-		mode: ColumnOrderMode;
-		property?: string | null;
-		direction: SortDirection;
-	};
-	group?: {
-		source: GroupSource;
-		direction: SortDirection;
-	};
-	flowDirection?: FlowDirection;
-	layout?: BoardLayout;
-	columnWidth?: number;
-	columnSizing?: ColumnSizing;
-	showArchivedColumn?: boolean;
-}
-
-export type SavedViewProperties = Omit<SavedView, "id" | "name">;
 
 export enum VisibilityOption {
 	Auto = "auto",
@@ -85,51 +57,6 @@ export enum PropertyDisplayMode {
 	Debug = "debug",
 }
 
-export interface ContentValue {
-	text: string;
-}
-
-export interface TagValue {
-	tags: string[];
-}
-
-export interface FileValue {
-	filepaths: string[];
-}
-
-export interface DateValue {
-	conditions: DateFilterCondition[];
-}
-
-export interface SavedFilter {
-	id: string;
-	// Optional user-chosen display name (e.g. "overdue"); the saved list
-	// falls back to the query text when absent.
-	name?: string;
-	// The unified filter query string (SPEC 0029). New saves write only
-	// this; the per-type slots below are legacy shapes, still parsed so old
-	// frontmatter validates and converted at read time by
-	// savedFilterToQuery.
-	query?: string;
-	content?: ContentValue;
-	tag?: TagValue;
-	file?: FileValue;
-	date?: DateValue;
-}
-
-export type DateFilterOperator =
-	| "before"
-	| "on-or-before"
-	| "on"
-	| "on-or-after"
-	| "after";
-
-export interface DateFilterCondition {
-	property: string; // a date-typed key of the active schema, e.g. "scheduled"
-	operator: DateFilterOperator;
-	value: string; // "$TODAY" or "YYYY-MM-DD"
-}
-
 const contentValueSchema = z.object({
 	text: z.string(),
 });
@@ -142,9 +69,17 @@ const fileValueSchema = z.object({
 	filepaths: z.array(z.string()),
 });
 
+const dateFilterOperatorSchema = z.enum([
+	"before",
+	"on-or-before",
+	"on",
+	"on-or-after",
+	"after",
+]);
+
 const dateFilterConditionSchema = z.object({
 	property: z.string(),
-	operator: z.enum(["before", "on-or-before", "on", "on-or-after", "after"]),
+	operator: dateFilterOperatorSchema,
 	value: z.string(),
 });
 
@@ -161,6 +96,14 @@ const savedFilterSchema = z.object({
 	file: fileValueSchema.optional(),
 	date: dateValueSchema.optional(),
 });
+
+export type ContentValue = z.infer<typeof contentValueSchema>;
+export type TagValue = z.infer<typeof tagValueSchema>;
+export type FileValue = z.infer<typeof fileValueSchema>;
+export type DateFilterOperator = z.infer<typeof dateFilterOperatorSchema>;
+export type DateFilterCondition = z.infer<typeof dateFilterConditionSchema>;
+export type DateValue = z.infer<typeof dateValueSchema>;
+export type SavedFilter = z.infer<typeof savedFilterSchema>;
 
 const groupSourceSchema = z
 	.union([
@@ -211,6 +154,10 @@ const savedViewSchema = z.object({
 });
 
 const savedViewPropertiesSchema = savedViewSchema.omit({ id: true, name: true });
+
+export type SavedGrouping = z.infer<typeof savedGroupingSchema>;
+export type SavedView = z.infer<typeof savedViewSchema>;
+export type SavedViewProperties = Omit<SavedView, "id" | "name">;
 
 const columnDefinitionSchema = z.object({
 	id: z.string(),
@@ -336,70 +283,17 @@ const settingsObject = z.object({
 	intent: z.string().optional().catch(undefined),
 });
 
-export interface SettingValues {
+export type SettingValues = Omit<
+	z.infer<typeof settingsObject>,
+	"columns" | "groupSource" | "manualOrder" | "openSourceFileOpenMode" | "taskColors" | "quickAction"
+> & {
+	columns: ColumnDefinition[];
+	groupSource?: GroupSource;
+	manualOrder?: ManualOrderStore;
+	openSourceFileOpenMode?: SourceFileOpenMode;
 	taskColors?: TaskColorSettings;
 	quickAction?: QuickActionSettings;
-	columns: ColumnDefinition[];
-	scope: ScopeOption;
-	showFilepath?: boolean;
-	consolidateTags?: boolean;
-	inheritNoteTags?: boolean;
-	uncategorizedVisibility?: VisibilityOption;
-	doneVisibility?: VisibilityOption;
-	doneStatusMarkers?: string;
-	cancelledStatusMarkers?: string;
-	ignoredStatusMarkers?: string;
-	replaceArchiveTagWithStatus?: boolean;
-	archiveStatusMarkers?: string;
-	keepColumnTagOnCompletion?: boolean;
-	statusMarkerOrder?: string;
-	savedFilters?: SavedFilter[];
-	savedGroupings?: SavedGrouping[];
-	savedViews?: SavedView[];
-	lastFilter?: string;
-	lastContentFilter?: string;
-	lastTagFilter?: string[];
-	lastFileFilter?: string[];
-	lastDateFilter?: DateFilterCondition[];
-	columnWidth?: number;
-	columnSizing?: ColumnSizing;
-	showArchivedColumn?: boolean;
-	flowDirection?: FlowDirection;
-	layout?: BoardLayout;
-	collapseEmptySections?: boolean;
-	collapsedColumns?: string[];
-	collapsedGroups?: string[];
-	/** List-only folds of single cells (SPEC 0055); keys from listCellKey(). */
-	collapsedCells?: string[];
-	/** Manual expanded exceptions, keyed by boardSectionKey (SPEC 0065). */
-	expandedSections?: string[];
-	newTaskHeading?: string;
-	newTaskPosition?: "top" | "bottom";
-	defaultTaskFile?: string;
-	lastUsedTaskFile?: string;
-	/** Moment path for Today's daily note; blank uses core Daily notes. */
-	dailyNotePath?: string;
-	scopeFolders?: string[];
-	excludePaths?: string[];
-	excludedTags?: string[];
-	excludedTaskTags?: string[];
-	uncategorizedColumnName?: string;
-	doneColumnName?: string;
-	groupSource?: GroupSource;
-	propertySchema?: PropertySchemaOption;
-	propertyDisplay?: PropertyDisplayMode;
-	treatNestedTasksAsSubtasks?: boolean;
-	columnOrderMode?: ColumnOrderMode;
-	sortProperty?: string | null;
-	sortDirection?: SortDirection;
-	groupDirection?: SortDirection;
-	manualOrder?: ManualOrderStore;
-	openSourceFileSelection?: Record<string, boolean>;
-	openSourceFileOpenMode?: SourceFileOpenMode;
-	cardActionMode?: "done" | "advance" | "select";
-	/** Board intent shown in a banner above the toolbar (SPEC 0068). */
-	intent?: string;
-}
+};
 
 export const defaultSettings: SettingValues = {
 	taskColors: emptyTaskColors(),

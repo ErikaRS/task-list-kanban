@@ -8,10 +8,7 @@ import {
 	VisibilityOption,
 	type SettingValues,
 } from "./settings_store";
-import {
-	DEFAULT_CANCELLED_STATUS_MARKERS,
-	DEFAULT_IGNORED_STATUS_MARKERS,
-} from "../tasks/status_markers";
+import { DEFAULT_IGNORED_STATUS_MARKERS } from "../tasks/status_markers";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
 import { shouldIncludeFilePath } from "../tasks/scope";
@@ -30,19 +27,18 @@ import {
 	usesTagMatching,
 } from "../columns/definitions";
 import { moveColumnRelativeTo, type DropPosition } from "./column_reorder";
-import type { OverrideChipDecorator } from "./setting_controls";
+import { taskColorHex } from "../board/task_colors";
+import {
+	createHexColorField,
+	createListDragReorderController,
+	getKnownStatusMarkers,
+	type OverrideChipDecorator,
+} from "./setting_controls";
 
 const VisibilityOptionSchema = z.enum(VisibilityOption);
-const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 function isStringArray(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-/** The trimmed color when it is a valid #RRGGBB value, else null. */
-function validHexColor(color: string | undefined): string | null {
-	const trimmed = color?.trim();
-	return trimmed && HEX_COLOR_PATTERN.test(trimmed) ? trimmed : null;
 }
 
 export interface ColumnsSettingsEditorHost {
@@ -66,9 +62,16 @@ export class ColumnsSettingsEditor {
 	private mountedColumnControls: Array<() => void> = [];
 	private readonly updateExistingTaskTagsByColumnId = new Map<string, boolean>();
 	private activeColumnPopover: { columnId: string; kind: "color" | "match" } | null = null;
-	private draggedColumnId: string | null = null;
-	private dragPreviewTarget: { columnId: string; position: DropPosition } | null = null;
 	private focusTagEditorColumnId: string | null = null;
+	private readonly columnDrag = createListDragReorderController<string>({
+		getContainer: () => this.containerEl,
+		rowSelector: ".column-editor-row",
+		getPayload: (columnId) => columnId,
+		dropTargetClass: "is-drop-target",
+		onDrop: (draggedColumnId, targetColumnId, position) => {
+			this.reorderColumns(draggedColumnId, targetColumnId, position);
+		},
+	});
 
 	constructor(private readonly host: ColumnsSettingsEditorHost) {}
 
@@ -78,6 +81,7 @@ export class ColumnsSettingsEditor {
 	}
 
 	destroy(): void {
+		this.columnDrag.clear();
 		for (const cleanup of this.mountedColumnControls) {
 			cleanup();
 		}
@@ -210,26 +214,6 @@ export class ColumnsSettingsEditor {
 		this.settings.columns = reordered;
 		this.render();
 		this.host.onChanged();
-	}
-
-	private setDragPreview(columnId: string, position: DropPosition) {
-		this.dragPreviewTarget = { columnId, position };
-	}
-
-	private clearDragPreview() {
-		this.dragPreviewTarget = null;
-	}
-
-	private clearDragState(container?: HTMLDivElement) {
-		this.draggedColumnId = null;
-		this.clearDragPreview();
-		if (!container) return;
-		container.querySelectorAll(".column-editor-row").forEach((candidate) => {
-			candidate.removeClass("is-drop-target");
-			candidate.removeClass("is-drop-before");
-			candidate.removeClass("is-drop-after");
-			candidate.removeClass("is-dragging");
-		});
 	}
 
 	render(): void {
@@ -399,15 +383,7 @@ export class ColumnsSettingsEditor {
 	}
 
 	private getStatusMarkerOptions(): Array<{ value: string; label: string }> {
-		const values = new Set<string>([" "]);
-		for (const marker of Array.from(this.settings.statusMarkerOrder ?? "")) {
-			values.add(marker);
-		}
-		for (const marker of Array.from(this.settings.cancelledStatusMarkers ?? DEFAULT_CANCELLED_STATUS_MARKERS)) {
-			values.add(marker);
-		}
-
-		return [...values].map((value) => ({
+		return [...getKnownStatusMarkers(this.settings)].map((value) => ({
 			value,
 			label: value === " " ? "Unchecked" : value,
 		}));
@@ -441,59 +417,6 @@ export class ColumnsSettingsEditor {
 		});
 	}
 
-	private wireColumnDragAndDrop(
-		container: HTMLDivElement,
-		row: HTMLDivElement,
-		dragHandle: HTMLButtonElement,
-		column: ColumnDefinition,
-	) {
-		dragHandle.draggable = true;
-		dragHandle.addEventListener("dragstart", (event) => {
-			this.draggedColumnId = column.id;
-			this.clearDragPreview();
-			row.addClass("is-dragging");
-			if (event.dataTransfer) {
-				event.dataTransfer.effectAllowed = "move";
-				event.dataTransfer.setData("text/plain", column.id);
-			}
-		});
-		dragHandle.addEventListener("dragend", () => {
-			this.clearDragState(container);
-		});
-		row.addEventListener("dragover", (event) => {
-			if (!this.draggedColumnId || this.draggedColumnId === column.id) {
-				return;
-			}
-			event.preventDefault();
-			const rowRect = row.getBoundingClientRect();
-			const position: DropPosition = event.clientY > rowRect.top + rowRect.height / 2 ? "after" : "before";
-			this.setDragPreview(column.id, position);
-			row.addClass("is-drop-target");
-			row.classList.toggle("is-drop-before", position === "before");
-			row.classList.toggle("is-drop-after", position === "after");
-			if (event.dataTransfer) {
-				event.dataTransfer.dropEffect = "move";
-			}
-		});
-		row.addEventListener("dragleave", () => {
-			if (this.dragPreviewTarget?.columnId === column.id) {
-				this.clearDragPreview();
-			}
-			row.removeClass("is-drop-target");
-			row.removeClass("is-drop-before");
-			row.removeClass("is-drop-after");
-		});
-		row.addEventListener("drop", (event) => {
-			event.preventDefault();
-			const position = this.dragPreviewTarget?.columnId === column.id
-				? this.dragPreviewTarget.position
-				: "before";
-			const draggedColumnId = this.draggedColumnId ?? event.dataTransfer?.getData("text/plain") ?? "";
-			this.clearDragState(container);
-			this.reorderColumns(draggedColumnId, column.id, position);
-		});
-	}
-
 	private renderCustomColumnRow(container: HTMLDivElement, column: ColumnDefinition) {
 		const activePopover = this.activeColumnPopover?.columnId === column.id
 			? this.activeColumnPopover.kind
@@ -507,7 +430,7 @@ export class ColumnsSettingsEditor {
 			cls: "column-editor-handle clickable-icon",
 		});
 		dragHandle.setAttribute("aria-label", `Reorder ${column.label} column`);
-		this.wireColumnDragAndDrop(container, row, dragHandle, column);
+		this.columnDrag.wire(row, dragHandle, column.id);
 
 		const content = row.createDiv({ cls: "column-editor-row-content" });
 		const summary = content.createDiv({ cls: "column-editor-summary" });
@@ -544,7 +467,7 @@ export class ColumnsSettingsEditor {
 		matchSummary.addEventListener("click", () => openPopover("match"));
 
 		const updateSummarySwatch = () => {
-			const hexColor = validHexColor(column.color);
+			const hexColor = taskColorHex(column.color);
 			colorSummary.toggleClass("has-color", !!hexColor);
 			colorSummary.style.setProperty("--column-editor-swatch-color", hexColor ?? "transparent");
 			colorSummary.title = hexColor ?? "No color";
@@ -588,46 +511,17 @@ export class ColumnsSettingsEditor {
 		popover.addEventListener("click", (event) => event.stopPropagation());
 		const colorField = popover.createDiv({ cls: "column-editor-popover-field column-editor-field-color" });
 		colorField.createDiv({ cls: "column-editor-inline-label", text: "Color" });
-		const swatchButton = colorField.createEl("button", {
-			cls: "column-editor-color-swatch",
-		});
-		swatchButton.type = "button";
-		swatchButton.setAttribute("aria-label", `Pick color for ${column.label}`);
-		const pickerInput = colorField.createEl("input", {
-			type: "color",
-			value: validHexColor(column.color) ?? "#000000",
-		});
-		pickerInput.addClass("column-editor-color-picker");
-		const textInput = colorField.createEl("input", {
-			type: "text",
-			value: column.color ?? "",
+		createHexColorField(colorField, {
+			value: column.color,
+			pickLabel: `Pick color for ${column.label}`,
+			inputLabel: `${column.label} color`,
 			placeholder: "#RRGGBB",
+			onChange: (value) => {
+				column.color = value.trim() || undefined;
+				this.host.onChanged();
+			},
+			onRefresh: refreshSummarySwatch,
 		});
-		textInput.addClass("setting-input");
-		textInput.setAttribute("aria-label", `${column.label} color`);
-
-		const refreshControls = () => {
-			const hexColor = validHexColor(column.color);
-			swatchButton.toggleClass("has-color", !!hexColor);
-			swatchButton.style.setProperty("--column-editor-swatch-color", hexColor ?? "transparent");
-			pickerInput.value = hexColor ?? "#000000";
-			textInput.value = column.color ?? "";
-			refreshSummarySwatch();
-		};
-		textInput.addEventListener("input", () => {
-			column.color = textInput.value.trim() || undefined;
-			refreshControls();
-			this.host.onChanged();
-		});
-		swatchButton.addEventListener("click", () => {
-			pickerInput.click();
-		});
-		pickerInput.addEventListener("input", () => {
-			column.color = pickerInput.value;
-			refreshControls();
-			this.host.onChanged();
-		});
-		refreshControls();
 		this.mountColumnPopoverDismiss(popover, summaryButton);
 	}
 

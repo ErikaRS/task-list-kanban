@@ -1,27 +1,20 @@
 import { DataviewSchema } from "./dataview_schema";
 import { getPropertyByKey } from "./normalization";
 import { PropertySchemaOption, type PropertySchema, type TaskProperty, type TaskPropertyMap } from "./property_schema";
-import { TasksPluginSchema, getTasksPriorityOption, getTasksPriorityValueFromWeight } from "./tasks_schema";
-
-export type WritableDatePropertyKey = "due" | "scheduled" | "start" | "completion";
-export type EditableDatePropertyKey = Exclude<WritableDatePropertyKey, "completion">;
-
-// Record keys force this set to stay in sync with EditableDatePropertyKey:
-// adding a key to the type without listing it here (or vice versa) is a
-// compile error.
-const EDITABLE_DATE_PROPERTY_KEY_SET: Record<EditableDatePropertyKey, true> = {
-	due: true,
-	scheduled: true,
-	start: true,
-};
+import {
+	TASKS_PROPERTY_ICONS,
+	TasksPluginSchema,
+	getTasksPriorityOption,
+	getTasksPriorityValueFromWeight,
+} from "./tasks_schema";
 
 /**
- * Canonical ordered list of the editable date keys. Declaration order above
+ * Canonical ordered list of the editable date keys. Declaration order
  * is the order the UI renders date fields in.
  */
-export const EDITABLE_DATE_PROPERTY_KEYS = Object.keys(
-	EDITABLE_DATE_PROPERTY_KEY_SET,
-) as readonly EditableDatePropertyKey[];
+export const EDITABLE_DATE_PROPERTY_KEYS = ["due", "scheduled", "start"] as const;
+export type EditableDatePropertyKey = (typeof EDITABLE_DATE_PROPERTY_KEYS)[number];
+export type WritableDatePropertyKey = EditableDatePropertyKey | "completion";
 
 /** Properties the date/priority editor fields can set (issue #244). */
 export type EditablePropertyKey = EditableDatePropertyKey | "priority";
@@ -106,7 +99,7 @@ export type WritablePropertyTarget =
  * (which adapter method applies).
  */
 export function getWritablePropertyTarget(key: string): WritablePropertyTarget | null {
-	if (key in EDITABLE_DATE_PROPERTY_KEY_SET) {
+	if ((EDITABLE_DATE_PROPERTY_KEYS as readonly string[]).includes(key)) {
 		return { kind: "date", key: key as EditableDatePropertyKey };
 	}
 	if (key === "priority") {
@@ -124,102 +117,69 @@ export interface PropertyWriteAdapter {
 	removePriority(rawLine: string): string;
 }
 
-const TASKS_WRITERS: Record<EditableDatePropertyKey | "done", string> = {
-	due: "📅",
-	scheduled: "⏳",
-	start: "🛫",
-	done: "✅",
-};
-
-const DATAVIEW_WRITERS: Record<WritableDatePropertyKey, string> = {
-	due: "due",
-	scheduled: "scheduled",
-	start: "start",
-	completion: "completion",
-};
-
-const DATAVIEW_PRIORITY_KEY = "priority";
-
 const TRAILING_BLOCK_LINK_REGEX = /(\s\^[a-zA-Z0-9-]+)$/;
 
-class TasksPluginWriteAdapter implements PropertyWriteAdapter {
-	schema = PropertySchemaOption.TasksPlugin as const;
-	private readonly propertySchema: PropertySchema = new TasksPluginSchema();
-
-	addCompletionDateIfMissing(rawLine: string, date: string): string {
-		if (this.propertySchema.parseProperties(rawLine).has("done")) {
-			return rawLine;
-		}
-		return appendBeforeBlockLink(rawLine, `${TASKS_WRITERS.done} ${date}`);
-	}
-
-	upsertDate(rawLine: string, key: EditableDatePropertyKey, date: string): string {
-		const marker = markerForExistingTasksProperty(rawLine, key) ?? TASKS_WRITERS[key];
-		const property = this.propertySchema.parseProperties(rawLine).get(key);
-		return upsertProperty(rawLine, property, `${marker} ${date}`);
-	}
-
-	removeDate(rawLine: string, key: WritableDatePropertyKey): string {
-		if (key === "completion") return removeCompletionDates(rawLine, this.propertySchema);
-		const property = this.propertySchema.parseProperties(rawLine).get(key);
-		return property ? removeProperty(rawLine, property) : rawLine;
-	}
-
-	upsertPriority(rawLine: string, priority: string): string {
-		const option = getTasksPriorityOption(priority);
-		if (!option) {
-			return rawLine;
-		}
-		const property = this.propertySchema.parseProperties(rawLine).get("priority");
-		return upsertProperty(rawLine, property, option.emoji);
-	}
-
-	removePriority(rawLine: string): string {
-		const property = this.propertySchema.parseProperties(rawLine).get("priority");
-		return property ? removeProperty(rawLine, property) : rawLine;
-	}
-}
-
-class DataviewWriteAdapter implements PropertyWriteAdapter {
-	schema = PropertySchemaOption.Dataview as const;
-	private readonly propertySchema: PropertySchema = new DataviewSchema();
-
-	addCompletionDateIfMissing(rawLine: string, date: string): string {
-		if (hasDataviewCompletionProperty(rawLine, this.propertySchema)) {
-			return rawLine;
-		}
-		return appendBeforeBlockLink(rawLine, formatDataviewField("completion", date));
-	}
-
-	upsertDate(rawLine: string, key: EditableDatePropertyKey, date: string): string {
-		const property = this.propertySchema.parseProperties(rawLine).get(key);
-		return upsertProperty(rawLine, property, formatDataviewField(DATAVIEW_WRITERS[key], date));
-	}
-
-	removeDate(rawLine: string, key: WritableDatePropertyKey): string {
-		if (key === "completion") return removeCompletionDates(rawLine, this.propertySchema);
-		const property = this.propertySchema.parseProperties(rawLine).get(key);
-		return property ? removeProperty(rawLine, property) : rawLine;
-	}
-
-	upsertPriority(rawLine: string, priority: string): string {
-		const normalizedPriority = priority.trim();
-		if (!normalizedPriority) {
-			return rawLine;
-		}
-		const property = this.propertySchema.parseProperties(rawLine).get(DATAVIEW_PRIORITY_KEY);
-		return upsertProperty(rawLine, property, formatDataviewField(DATAVIEW_PRIORITY_KEY, normalizedPriority));
-	}
-
-	removePriority(rawLine: string): string {
-		const property = this.propertySchema.parseProperties(rawLine).get(DATAVIEW_PRIORITY_KEY);
-		return property ? removeProperty(rawLine, property) : rawLine;
-	}
+function createWriteAdapter(config: {
+	schema: PropertySchemaOption.TasksPlugin | PropertySchemaOption.Dataview;
+	propertySchema: PropertySchema;
+	completionKeys: readonly string[];
+	formatCompletion: (date: string) => string;
+	formatDate: (key: EditableDatePropertyKey, date: string, existing: TaskProperty | undefined) => string;
+	formatPriority: (priority: string) => string | null;
+}): PropertyWriteAdapter {
+	const { schema, propertySchema, completionKeys, formatCompletion, formatDate, formatPriority } = config;
+	return {
+		schema,
+		addCompletionDateIfMissing(rawLine, date) {
+			const properties = propertySchema.parseProperties(rawLine);
+			if (completionKeys.some((key) => properties.has(key))) return rawLine;
+			return appendBeforeBlockLink(rawLine, formatCompletion(date));
+		},
+		upsertDate(rawLine, key, date) {
+			const property = propertySchema.parseProperties(rawLine).get(key);
+			return upsertProperty(rawLine, property, formatDate(key, date, property));
+		},
+		removeDate(rawLine, key) {
+			if (key === "completion") return removeCompletionDates(rawLine, propertySchema);
+			const property = propertySchema.parseProperties(rawLine).get(key);
+			return property ? removeProperty(rawLine, property) : rawLine;
+		},
+		upsertPriority(rawLine, priority) {
+			const formatted = formatPriority(priority);
+			if (!formatted) return rawLine;
+			const property = propertySchema.parseProperties(rawLine).get("priority");
+			return upsertProperty(rawLine, property, formatted);
+		},
+		removePriority(rawLine) {
+			const property = propertySchema.parseProperties(rawLine).get("priority");
+			return property ? removeProperty(rawLine, property) : rawLine;
+		},
+	};
 }
 
 const WRITE_ADAPTERS = {
-	[PropertySchemaOption.TasksPlugin]: new TasksPluginWriteAdapter(),
-	[PropertySchemaOption.Dataview]: new DataviewWriteAdapter(),
+	[PropertySchemaOption.TasksPlugin]: createWriteAdapter({
+		schema: PropertySchemaOption.TasksPlugin,
+		propertySchema: new TasksPluginSchema(),
+		completionKeys: ["done"],
+		formatCompletion: (date) => `${TASKS_PROPERTY_ICONS.done} ${date}`,
+		formatDate: (key, date, existing) => {
+			const marker = (existing && Array.from(existing.rawValue.trim())[0]) ?? TASKS_PROPERTY_ICONS[key]!;
+			return `${marker} ${date}`;
+		},
+		formatPriority: (priority) => getTasksPriorityOption(priority)?.emoji ?? null,
+	}),
+	[PropertySchemaOption.Dataview]: createWriteAdapter({
+		schema: PropertySchemaOption.Dataview,
+		propertySchema: new DataviewSchema(),
+		completionKeys: ["completion", "done"],
+		formatCompletion: (date) => formatDataviewField("completion", date),
+		formatDate: (key, date) => formatDataviewField(key, date),
+		formatPriority: (priority) => {
+			const normalized = priority.trim();
+			return normalized ? formatDataviewField("priority", normalized) : null;
+		},
+	}),
 } as const;
 
 export function getPropertyWriteAdapter(
@@ -273,10 +233,6 @@ function upsertProperty(rawLine: string, property: TaskProperty | undefined, rep
 	if (!property) {
 		return appendBeforeBlockLink(rawLine, replacement);
 	}
-	return replaceProperty(rawLine, property, replacement);
-}
-
-function replaceProperty(rawLine: string, property: TaskProperty, replacement: string): string {
 	return `${rawLine.slice(0, property.startIndex)}${replacement}${rawLine.slice(property.endIndex)}`;
 }
 
@@ -310,16 +266,4 @@ function normalizeWhitespaceAroundIndex(rawLine: string, index: number): string 
 	const after = rawLine.slice(end);
 	const separator = before && after ? " " : "";
 	return `${before}${separator}${after}`.trimEnd();
-}
-
-function markerForExistingTasksProperty(rawLine: string, key: EditableDatePropertyKey): string | undefined {
-	const property = new TasksPluginSchema().parseProperties(rawLine).get(key);
-	if (!property) return undefined;
-	const marker = Array.from(property.rawValue.trim())[0];
-	return marker;
-}
-
-function hasDataviewCompletionProperty(rawLine: string, schema: PropertySchema): boolean {
-	const properties = schema.parseProperties(rawLine);
-	return properties.has("completion") || properties.has("done");
 }

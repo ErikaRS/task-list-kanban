@@ -1,4 +1,5 @@
-import { addTextLiteral, removeTextLiteral, replaceTextLiteral } from "../../parsing/text_literals/text_literals";
+import { addTextLiteral, removeSpanCleanly, removeTextLiteral, replaceTextLiteral } from "../../parsing/text_literals/text_literals";
+import { escapeRegExp } from "../../parsing/properties/value_parsers";
 import {
 	EMPTY_NOTE_TAGS,
 	findMatchingNoteTag,
@@ -266,7 +267,7 @@ export function replacePlacementTags(
 			next = `${next.slice(0, match.start)}${tokensToInsert.join(" ")}${next.slice(match.end)}`;
 			continue;
 		}
-		next = removeTagAt(next, match.start, match.end);
+		next = removeSpanCleanly(next, match.start, match.end);
 	}
 	return next;
 }
@@ -303,21 +304,7 @@ function hasTag(rawLine: string, tag: string): boolean {
 	return findTagMatches(rawLine, [tag]).length > 0;
 }
 
-function removeTagAt(rawLine: string, start: number, end: number): string {
-	if (/\s/u.test(rawLine[end] ?? "")) {
-		return `${rawLine.slice(0, start)}${rawLine.slice(end + 1)}`;
-	}
-	if (/\s/u.test(rawLine[start - 1] ?? "")) {
-		return `${rawLine.slice(0, start - 1)}${rawLine.slice(end)}`;
-	}
-	return `${rawLine.slice(0, start)}${rawLine.slice(end)}`;
-}
-
 function appendBeforeBlockLink(rawLine: string, tokens: string[]): string {
 	const suffix = rawLine.match(/(?:\s+\^[a-zA-Z0-9-]+\s*|\s*)$/u)!;
 	return `${rawLine.slice(0, suffix.index)} ${tokens.join(" ")}${suffix[0]}`;
-}
-
-function escapeRegExp(value: string): string {
-	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

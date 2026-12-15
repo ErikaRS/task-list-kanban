@@ -4,28 +4,12 @@
 	and cell renders read-only, and `onOpenCard` is the cards' only action.
 -->
 <script lang="ts">
-	import type { App } from "obsidian";
-	import type { NewTaskTarget } from "../tasks/actions";
-	import type { Readable } from "svelte/store";
+	import type { Snippet } from "svelte";
 	import { getBoardCell, type AxisBucket, type BoardMatrix, type PrimaryBucketId } from "./board_matrix";
-	import type {
-		ColumnTagTable,
-		ColumnColourTable,
-		ColumnMatchTagTable,
-		ColumnSubtitleTable,
-	} from "../columns/columns";
-	import type { TaskActions } from "../tasks/actions";
+	import { getBoardContext } from "./board_context";
 	import ColumnHeader from "../components/ColumnHeader.svelte";
 	import BoardCell from "./BoardCell.svelte";
-	import type { TaskColorSettings } from "./task_colors";
-	import type { QuickActionSettings } from "../tasks/quick_action";
-	import { PropertyDisplayMode } from "../settings/settings_store";
-	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-	import type { ManualOrderStore } from "../tasks/manual_order";
-	import type { CardActionMode } from "../selection/card_action_mode";
-	import type { ColumnTag } from "../columns/columns";
 	import ListSectionHeader from "./ListSectionHeader.svelte";
-	import type { ColumnSizing } from "../settings/settings_store";
 	import { getBoardTaskCount } from "../board_counts";
 	import {
 		deriveListHierarchyMode,
@@ -37,43 +21,17 @@
 		resolveListCellFold,
 	} from "./list_layout";
 
-	export let app: App;
-	export let taskColors: TaskColorSettings | undefined = undefined;
-	export let quickAction: QuickActionSettings | undefined = undefined;
 	export let matrix: BoardMatrix;
-	export let taskActions: TaskActions | undefined = undefined;
-	/** Read-only boards only: a card click (outside links) opens the board. */
-	export let onOpenCard: ((e: MouseEvent | KeyboardEvent) => void) | undefined = undefined;
-	export let columnTagTableStore: Readable<ColumnTagTable>;
-	export let columnColourTableStore: Readable<ColumnColourTable>;
-	export let columnMatchTagTableStore: Readable<ColumnMatchTagTable>;
-	export let columnSubtitleTableStore: Readable<ColumnSubtitleTable>;
-	export let showFilepath: boolean;
-	export let propertyDisplay: PropertyDisplayMode = PropertyDisplayMode.None;
-	export let propertySchemaOption: PropertySchemaOption = PropertySchemaOption.None;
-	export let consolidateTags: boolean;
-	export let excludedTags: string[] = [];
-	export let targetTaskFile: NewTaskTarget | null = null;
-	export let targetFileIsDefault = false;
-	export let onToggleCollapse: (columnId: PrimaryBucketId) => void = () => {};
-	export let onToggleGroupCollapse: (groupId: string) => void = () => {};
-	export let uncategorizedColumnName: string | undefined = undefined;
-	export let doneColumnName: string | undefined = undefined;
-	export let cardActionMode: CardActionMode = "done";
-	export let workflowColumns: ColumnTag[] = [];
-	export let isManualOrder = false;
-	export let manualOrder: ManualOrderStore = {};
-	export let reorderEnabled = false;
-	export let treatNestedTasksAsSubtasks = false;
 	export let taskCountLabel = "";
 	export let isVerticalFlow = false;
 	/** Platform mobile uses the floating add action; desktop List uses the inline composer (SPEC 0055). */
 	export let mobileCreation = true;
-	/** Table-only (SPEC 0066); arrives with boardDisplayProps and is ignored here. */
-	export const columnSizing: ColumnSizing | undefined = undefined;
 	/** List-only single-cell folds (SPEC 0055); see listCellKey(). */
 	export let collapsedCells: string[] = [];
 	export let onToggleCellCollapse: (primaryId: PrimaryBucketId, secondaryId: string) => void = () => {};
+	export let summaryAction: Snippet | undefined = undefined;
+
+	const boardContext = getBoardContext();
 
 	$: tasksByPrimary = Object.fromEntries(
 		matrix.primaryAxis.map((bucket) => [bucket.id, getPrimaryBucketTasks(matrix, bucket.id)]),
@@ -95,7 +53,7 @@
 	$: tasksBySecondary = Object.fromEntries(
 		matrix.secondaryAxis.map((bucket) => [bucket.id, getSecondaryBucketTasks(matrix, bucket.id)]),
 	);
-	function isCollapsibleGroup(bucket: import("./board_matrix").AxisBucket) {
+	function isCollapsibleGroup(bucket: AxisBucket) {
 		return bucket.meta?.source?.kind !== "none" && bucket.meta?.source !== undefined;
 	}
 
@@ -111,10 +69,25 @@
 	}
 </script>
 
+{#snippet renderCell(pBucket: AxisBucket<PrimaryBucketId>, sBucket: AxisBucket)}
+	{#if !isCellFolded(pBucket, sBucket)}
+		<BoardCell
+			cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
+			primaryTasks={tasksByPrimary[pBucket.id] ?? []}
+			secondaryAxisBucket={sBucket}
+			primaryAxisLabel={pBucket.label}
+			isVerticalFlow={false}
+			accentColor={pBucket.meta?.color}
+			isCompactEmpty={true}
+			{mobileCreation}
+		/>
+	{/if}
+{/snippet}
+
 <div class="mobile-board-list">
 	{#if taskCountLabel}
 		<div class="mobile-task-summary">
-			<slot name="summary-action" />
+			{@render summaryAction?.()}
 			<span class="mobile-task-count" aria-live="polite">{taskCountLabel}</span>
 		</div>
 	{/if}
@@ -125,18 +98,8 @@
 				<ColumnHeader
 					column={pBucket.id}
 					tasks={tasksByPrimary[pBucket.id] ?? []}
-					{taskActions}
-					{columnTagTableStore}
-					{columnColourTableStore}
-					{columnMatchTagTableStore}
-					{columnSubtitleTableStore}
 					isCollapsed={pBucket.collapsed}
-					onToggleCollapse={() => onToggleCollapse(pBucket.id)}
-					{uncategorizedColumnName}
-					{doneColumnName}
-					{cardActionMode}
-					{propertySchemaOption}
-					{quickAction}
+					onToggleCollapse={() => $boardContext.onToggleCollapse(pBucket.id)}
 					compactMobileHeader={true}
 					headingId={`mobile-column-${pBucket.id}`}
 				/>
@@ -156,45 +119,10 @@
 								isCollapsed={isCellFolded(pBucket, sBucket)}
 								onToggleCollapse={() => onToggleCellCollapse(pBucket.id, sBucket.id)}
 								toggleLabel={cellToggleLabel(isCellFolded(pBucket, sBucket), sBucket.label, pBucket.label)}
-								{app}
-								{taskActions}
-								{excludedTags}
-								{propertySchemaOption}
 								column={pBucket.id}
 							/>
 						{/if}
-						{#if !isCellFolded(pBucket, sBucket)}
-							<BoardCell
-							{taskColors}
-							{quickAction}
-							{app}
-							cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
-							primaryTasks={tasksByPrimary[pBucket.id] ?? []}
-							secondaryAxisBucket={sBucket}
-							primaryAxisLabel={pBucket.label}
-							{taskActions}
-							{columnTagTableStore}
-							{showFilepath}
-							{propertyDisplay}
-							{propertySchemaOption}
-							{consolidateTags}
-							{excludedTags}
-							{treatNestedTasksAsSubtasks}
-							isVerticalFlow={false}
-							{targetTaskFile}
-							{targetFileIsDefault}
-							{doneColumnName}
-							{cardActionMode}
-							{workflowColumns}
-							accentColor={pBucket.meta?.color}
-							{isManualOrder}
-							manualOrderEntries={manualOrder[sBucket.id]?.[pBucket.id]}
-							{reorderEnabled}
-							isCompactEmpty={true}
-								{mobileCreation}
-								{onOpenCard}
-							/>
-						{/if}
+						{@render renderCell(pBucket, sBucket)}
 					</div>
 				{/each}
 			{/if}
@@ -211,11 +139,7 @@
 						className="mobile-outer-heading"
 						collapsible={isCollapsibleGroup(sBucket)}
 						isCollapsed={sBucket.collapsed}
-						onToggleCollapse={() => onToggleGroupCollapse(sBucket.id)}
-						{app}
-						{taskActions}
-						{excludedTags}
-						{propertySchemaOption}
+						onToggleCollapse={() => $boardContext.onToggleGroupCollapse(sBucket.id)}
 					/>
 				</header>
 				{#if !sBucket.collapsed}
@@ -226,57 +150,16 @@
 							<ColumnHeader
 								column={pBucket.id}
 								tasks={tasksByPrimary[pBucket.id] ?? []}
-								{taskActions}
-								{columnTagTableStore}
-								{columnColourTableStore}
-								{columnMatchTagTableStore}
-								{columnSubtitleTableStore}
 								isCollapsed={isCellFolded(pBucket, sBucket)}
 								onToggleCollapse={() => onToggleCellCollapse(pBucket.id, sBucket.id)}
 								collapseLabel={cellToggleLabel(isCellFolded(pBucket, sBucket), pBucket.label, sBucket.label)}
-								{uncategorizedColumnName}
-								{doneColumnName}
-								{cardActionMode}
-								{propertySchemaOption}
-								{quickAction}
 								taskCountOverride={getListCellTaskCount(matrix, pBucket.id, sBucket.id)}
 								compactMobileHeader={true}
 								headingId={`mobile-cell-${sBucket.id}-${pBucket.id}`}
 								headingLevel={3}
 							/>
 						</header>
-						{#if !isCellFolded(pBucket, sBucket)}
-							<BoardCell
-								{taskColors}
-								{quickAction}
-								{app}
-								cell={getBoardCell(matrix, pBucket.id, sBucket.id)}
-								primaryTasks={tasksByPrimary[pBucket.id] ?? []}
-								secondaryAxisBucket={sBucket}
-								primaryAxisLabel={pBucket.label}
-								{taskActions}
-								{columnTagTableStore}
-								{showFilepath}
-								{propertyDisplay}
-								{propertySchemaOption}
-								{consolidateTags}
-								{excludedTags}
-								{treatNestedTasksAsSubtasks}
-								isVerticalFlow={false}
-								{targetTaskFile}
-								{targetFileIsDefault}
-								{doneColumnName}
-								{cardActionMode}
-								{workflowColumns}
-								accentColor={pBucket.meta?.color}
-								{isManualOrder}
-								manualOrderEntries={manualOrder[sBucket.id]?.[pBucket.id]}
-								{reorderEnabled}
-								isCompactEmpty={true}
-								{mobileCreation}
-								{onOpenCard}
-							/>
-						{/if}
+						{@render renderCell(pBucket, sBucket)}
 					</div>
 					{/each}
 				{/if}

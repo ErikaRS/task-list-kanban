@@ -7,7 +7,8 @@ import TaskComponent from "../task.svelte";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
-import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
+import { EMPTY_COLUMN_DATA, type ColumnDefinition, type ColumnTag, type ColumnTagTable } from "../../columns/columns";
+import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "../../board/board_context";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
 
@@ -37,21 +38,23 @@ async function parseRoot(contents: string, nested: boolean, columns: ColumnDefin
 }
 
 async function mount(contents: string,
-	{ nested = true, readonly = false, columns = [] as ColumnDefinition[], props = {} as Record<string, unknown> } = {}) {
+	{ nested = true, readonly = false, columns = [] as ColumnDefinition[], props = {} as Record<string, unknown>, context = {} as Partial<BoardContext> } = {}) {
 	const host = document.createElement("div");
 	document.body.append(host);
-	component = new TaskComponent({ target: host, props: {
-		app: {} as never,
-		task: await parseRoot(contents, nested, columns),
-		taskActions: readonly ? undefined : { addSourceBlockRow: vi.fn(async () => {}) } as unknown as TaskActions,
-		columnTagTableStore: writable({}),
-		showFilepath: false,
-		consolidateTags: false,
-		displayColumn: "uncategorised",
-		displaySecondaryId: "",
-		treatNestedTasksAsSubtasks: nested,
-		...props,
-	} });
+	component = new TaskComponent({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			taskActions: readonly ? undefined : { addSourceBlockRow: vi.fn(async () => {}) } as unknown as TaskActions,
+			treatNestedTasksAsSubtasks: nested,
+			...context,
+		}))]]),
+		props: {
+			task: await parseRoot(contents, nested, columns),
+			displayColumn: "uncategorised",
+			displaySecondaryId: "",
+			...props,
+		},
+	});
 	await tick();
 	return host;
 }
@@ -111,9 +114,10 @@ it("drags the card and each subtask row only from its grip, except on read-only 
 });
 
 it("drags every selected card from a selected card's grip, and one subtask from its grip", async () => {
-	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue", { props: {
-		isSelectionMode: true, isSelected: true, selectedTaskIds: ["a", "b"], displayColumn: "todo",
-	} });
+	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue", {
+		props: { isSelected: true, selectedTaskIds: ["a", "b"], displayColumn: "todo" },
+		context: { cardActionMode: "select" },
+	});
 	const [cardGrip, rowGrip] = Array.from(host.querySelectorAll(".task-line-drag-handle"));
 	cardGrip!.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
 	expect(get(isDraggingStore)).toMatchObject({ fromColumn: "todo", draggedTaskIds: ["a", "b"] });
@@ -204,7 +208,7 @@ it("offers both Hide toggles on every editable card with a progress bar", async 
 
 it("hides moved subtasks' pointer rows without changing progress", async () => {
 	const host = await mount("- [ ] Plan launch\n  - [ ] Book venue #later\n    - [ ] Call venue\n  - [x] Draft post\n  - note",
-		{ columns: [laterColumn], props: { columnTagTableStore: writable({ later: "Later" }) } });
+		{ columns: [laterColumn], context: { columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { later: "Later" } as ColumnTagTable } } });
 	const pointers = () => host.querySelectorAll(".source-row.is-pointer").length;
 	expect(nestedRows(host)).toBe(3);
 	expect(pointers()).toBe(1);

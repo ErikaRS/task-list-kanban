@@ -1,4 +1,4 @@
-import { derived, get, type Readable, type Writable } from "svelte/store";
+import { derived, type Readable, type Writable } from "svelte/store";
 import type { SettingValues } from "../settings/settings_store";
 import {
 	type ColumnDefinition,
@@ -25,39 +25,42 @@ export {
 	parseColumnSpec,
 } from "./definitions";
 
+export interface ColumnData {
+	columnTagTable: ColumnTagTable;
+	columnColourTable: ColumnColourTable;
+	columnPlacementTagTable: ColumnPlacementTagTable;
+	columnMatchTagTable: ColumnMatchTagTable;
+	columnSubtitleTable: ColumnSubtitleTable;
+}
+
+export const EMPTY_COLUMN_DATA: ColumnData = {
+	columnTagTable: {},
+	columnColourTable: {},
+	columnPlacementTagTable: {},
+	columnMatchTagTable: {},
+	columnSubtitleTable: {},
+};
+
 export const createColumnStores = (
 	settingsStore: Writable<SettingValues>,
 ): {
 	columnDefinitions: Readable<ColumnDefinition[]>;
-	columnTagTable: Readable<ColumnTagTable>;
-	columnColourTable: Readable<ColumnColourTable>;
-	columnPlacementTagTable: Readable<ColumnPlacementTagTable>;
-	columnMatchTagTable: Readable<ColumnMatchTagTable>;
-	columnSubtitleTable: Readable<ColumnSubtitleTable>;
+	columnData: Readable<ColumnData>;
 } => {
 	const columnDefinitions = derived([settingsStore], ([settings]) => settings.columns ?? []);
 	const columnData = derived([columnDefinitions], ([columns]) => createColumnData(columns));
-	const columnTagTable = derived([columnData], ([data]) => data.columnTagTable);
-	const columnColourTable = derived([columnData], ([data]) => data.columnColourTable);
-	const columnPlacementTagTable = derived([columnData], ([data]) => data.columnPlacementTagTable);
-	const columnMatchTagTable = derived([columnData], ([data]) => data.columnMatchTagTable);
-	const columnSubtitleTable = derived([columnData], ([data]) => data.columnSubtitleTable);
 
 	return {
 		columnDefinitions,
-		columnTagTable,
-		columnColourTable,
-		columnPlacementTagTable,
-		columnMatchTagTable,
-		columnSubtitleTable,
+		columnData,
 	};
 };
 
 export function isColumnTag(
 	input: ColumnTag | DefaultColumns,
-	columnTagTableStore: Readable<ColumnTagTable>,
+	columnTagTable: ColumnTagTable,
 ): input is ColumnTag {
-	return input in get(columnTagTableStore);
+	return input in columnTagTable;
 }
 
 const DEFAULT_UNCATEGORIZED_LABEL = "Uncategorized";
@@ -84,13 +87,7 @@ export const createCollapsedColumnsStore = (
 	});
 };
 
-export function createColumnData(columns: ColumnDefinition[]): {
-	columnTagTable: ColumnTagTable;
-	columnColourTable: ColumnColourTable;
-	columnPlacementTagTable: ColumnPlacementTagTable;
-	columnMatchTagTable: ColumnMatchTagTable;
-	columnSubtitleTable: ColumnSubtitleTable;
-} {
+export function createColumnData(columns: ColumnDefinition[]): ColumnData {
 	const columnTagTable: ColumnTagTable = {};
 	const columnColourTable: ColumnColourTable = {};
 	const columnPlacementTagTable: ColumnPlacementTagTable = {};

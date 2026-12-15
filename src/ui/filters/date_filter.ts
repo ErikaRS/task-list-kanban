@@ -10,12 +10,13 @@ export const TODAY_FILTER_VALUE = "$TODAY";
 export const DATE_FILTER_OPERATORS: ReadonlyArray<{
 	value: DateFilterOperator;
 	label: string;
+	symbol: string;
 }> = [
-	{ value: "before", label: "before" },
-	{ value: "on-or-before", label: "on or before" },
-	{ value: "on", label: "on" },
-	{ value: "on-or-after", label: "on or after" },
-	{ value: "after", label: "after" },
+	{ value: "before", label: "before", symbol: "<" },
+	{ value: "on-or-before", label: "on or before", symbol: "<=" },
+	{ value: "on", label: "on", symbol: "=" },
+	{ value: "on-or-after", label: "on or after", symbol: ">=" },
+	{ value: "after", label: "after", symbol: ">" },
 ];
 
 /**
@@ -61,22 +62,22 @@ export function toCalendarDay(value: Date): Date {
 	return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
 }
 
-function matchesOperator(
-	taskDay: number,
-	conditionDay: number,
+export function matchesOperator(
+	actual: number,
+	expected: number,
 	operator: DateFilterOperator,
 ): boolean {
 	switch (operator) {
 		case "before":
-			return taskDay < conditionDay;
+			return actual < expected;
 		case "on-or-before":
-			return taskDay <= conditionDay;
+			return actual <= expected;
 		case "on":
-			return taskDay === conditionDay;
+			return actual === expected;
 		case "on-or-after":
-			return taskDay >= conditionDay;
+			return actual >= expected;
 		case "after":
-			return taskDay > conditionDay;
+			return actual > expected;
 	}
 }
 

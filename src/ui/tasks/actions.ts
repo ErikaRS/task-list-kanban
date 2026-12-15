@@ -528,7 +528,10 @@ export function createTaskActions({
 		return editableMarkdownSource(source);
 	}
 
-	async function deleteTasks(ids: string[]) {
+	async function editTaskBlocks(
+		ids: string[],
+		mutateBlocks: (rows: string[], blocks: ReturnType<typeof coalesceTopLevelBlocks>) => boolean,
+	) {
 		const uniqueIds = [...new Set(ids)];
 		const entriesByFile = collectTaskEntriesByFile(uniqueIds);
 		notifyMissingTasks(
@@ -537,43 +540,37 @@ export function createTaskActions({
 		);
 
 		for (const [fileHandle, entries] of entriesByFile) {
-			await processFileRows(vault, fileHandle, (rows) => {
-				const blocks = coalesceTopLevelBlocks(entries, rows);
-				if (blocks.length === 0) return false;
-				for (const { block } of blocks) {
-					rows.splice(block.start, block.end - block.start);
-				}
-				return true;
-			}, prepareFileContentsForWrite);
+			await processFileRows(
+				vault,
+				fileHandle,
+				(rows) => mutateBlocks(rows, coalesceTopLevelBlocks(entries, rows)),
+				prepareFileContentsForWrite,
+			);
 		}
 	}
 
-	async function duplicateTasks(ids: string[]) {
-		const uniqueIds = [...new Set(ids)];
-		const entriesByFile = collectTaskEntriesByFile(uniqueIds);
-		notifyMissingTasks(
-			uniqueIds.length,
-			Array.from(entriesByFile.values()).reduce((sum, entries) => sum + entries.length, 0),
-		);
+	async function deleteTasks(ids: string[]) {
+		await editTaskBlocks(ids, (rows, blocks) => {
+			if (blocks.length === 0) return false;
+			for (const { block } of blocks) {
+				rows.splice(block.start, block.end - block.start);
+			}
+			return true;
+		});
+	}
 
-		for (const [fileHandle, entries] of entriesByFile) {
-			await processFileRows(vault, fileHandle, (rows) => {
-				const blocks = coalesceTopLevelBlocks(entries, rows);
-				let changed = false;
-				for (const { block } of blocks) {
-					const sourceBlockRows = rows.slice(block.start, block.end);
-					const originalLine = sourceBlockRows[0];
-					if (!originalLine) continue;
-					const duplicatedRows = [
-						createDuplicateLine(originalLine),
-						...sourceBlockRows.slice(1),
-					];
-					rows.splice(block.end, 0, ...duplicatedRows);
-					changed = true;
-				}
-				return changed;
-			}, prepareFileContentsForWrite);
-		}
+	async function duplicateTasks(ids: string[]) {
+		await editTaskBlocks(ids, (rows, blocks) => {
+			let changed = false;
+			for (const { block } of blocks) {
+				const sourceBlockRows = rows.slice(block.start, block.end);
+				const originalLine = sourceBlockRows[0];
+				if (!originalLine) continue;
+				rows.splice(block.end, 0, createDuplicateLine(originalLine), ...sourceBlockRows.slice(1));
+				changed = true;
+			}
+			return changed;
+		});
 	}
 
 	return {

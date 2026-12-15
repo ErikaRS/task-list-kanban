@@ -20,6 +20,7 @@ import {
 import { validateTextLiteral } from "../../parsing/text_literals/text_literals";
 import type { SettingValues } from "./settings_store";
 import { TagSuggest } from "./suggest";
+import { getKnownStatusMarkers } from "./setting_controls";
 
 const DATE_LABELS: Record<EditableDatePropertyKey, string> = {
 	due: "Due date",
@@ -61,8 +62,7 @@ export class QuickActionEditor {
 	private suggestions: Array<{ close(): void }> = [];
 	private errorEl: HTMLElement | undefined;
 	private editing: EditingTarget | null = null;
-	private customStatusActive = false;
-	private customDataviewPriorityActive = false;
+	private customModes = new Set<"status" | "priority">();
 
 	constructor(
 		private app: App,
@@ -90,20 +90,18 @@ export class QuickActionEditor {
 	}
 
 	private syncCustomModes() {
-		const markers = this.knownStatusMarkers();
-		this.customStatusActive =
-			this.draft.status !== undefined && !markers.has(this.draft.status);
+		this.customModes.clear();
+		if (this.draft.status !== undefined && !this.knownStatusMarkers().has(this.draft.status)) {
+			this.customModes.add("status");
+		}
 		const dvPriority = this.draft.priority?.dataview;
-		this.customDataviewPriorityActive =
-			dvPriority !== undefined && !STANDARD_PRIORITY_VALUES.has(dvPriority);
+		if (dvPriority !== undefined && !STANDARD_PRIORITY_VALUES.has(dvPriority)) {
+			this.customModes.add("priority");
+		}
 	}
 
 	private knownStatusMarkers(): Set<string> {
-		return new Set(
-			Array.from(
-				` ${this.settings.statusMarkerOrder ?? ""}${this.settings.doneStatusMarkers ?? "xX"}${this.settings.cancelledStatusMarkers ?? "-"}`,
-			),
-		);
+		return getKnownStatusMarkers(this.settings, { includeDone: true });
 	}
 
 	private changed() {
@@ -115,14 +113,8 @@ export class QuickActionEditor {
 	}
 
 	private isEditing(target: EditingTarget): boolean {
-		if (!this.editing || this.editing.kind !== target.kind) return false;
-		if (target.kind === "tag" && this.editing.kind === "tag") {
-			return this.editing.index === target.index;
-		}
-		if (target.kind === "text" && this.editing.kind === "text") {
-			return this.editing.index === target.index;
-		}
-		return true;
+		return !!this.editing && this.editing.kind === target.kind
+			&& (!("index" in target) || ("index" in this.editing && this.editing.index === target.index));
 	}
 
 	private isEditingTargetValid(schema: QuickActionSchema | undefined): boolean {
@@ -261,14 +253,14 @@ export class QuickActionEditor {
 			}
 			case "priority": {
 				if (!schema) return;
-				this.customDataviewPriorityActive = false;
+				this.customModes.delete("priority");
 				this.draft.priority = { ...this.draft.priority, [schema]: "medium" };
 				this.editing = { kind: "priority" };
 				focusSelector = ".quick-action-priority-select";
 				break;
 			}
 			case "status": {
-				this.customStatusActive = true;
+				this.customModes.add("status");
 				this.draft.status = "";
 				this.editing = { kind: "status" };
 				focusSelector = ".quick-action-custom-status";
@@ -343,8 +335,28 @@ export class QuickActionEditor {
 					this.renderStatusChip(chips, schema);
 				}
 
-				this.renderTagChips(chips, schema);
-				this.renderTextLiteralChips(chips, schema);
+				this.renderTextListChips(chips, schema, {
+					kind: "tag",
+					items: this.draft.tags ?? [],
+					itemLabel: "tag",
+					placeholder: "Tag",
+					renderText: (trigger, tag) => {
+						trigger.createSpan({ cls: "quick-action-chip-text", text: `#${normalizeQuickActionTag(tag)}` });
+					},
+					onClearEmpty: () => { this.draft.tags = undefined; },
+					attachSuggest: (input) => new TagSuggest(this.app, input, () => this.finishEditingIfValid(schema)),
+				});
+				this.renderTextListChips(chips, schema, {
+					kind: "text",
+					items: this.draft.textLiterals ?? [],
+					itemLabel: "text",
+					placeholder: "@later",
+					renderText: (trigger, literal) => {
+						trigger.createSpan({ cls: "quick-action-chip-prefix", text: "Text" });
+						trigger.createSpan({ cls: "quick-action-chip-text", text: literal });
+					},
+					onClearEmpty: () => { this.draft.textLiterals = undefined; },
+				});
 			}
 		}
 
@@ -396,321 +408,251 @@ export class QuickActionEditor {
 		return value;
 	}
 
-	private renderPriorityChip(parent: HTMLElement, schema: QuickActionSchema) {
-		const editing = this.isEditing({ kind: "priority" });
+	private wireCommitKeydown(el: HTMLElement, schema: QuickActionSchema | undefined) {
+		el.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" || e.key === "Escape") {
+				e.preventDefault();
+				this.finishEditingIfValid(schema);
+			}
+		});
+	}
+
+	private renderEditableChip(
+		parent: HTMLElement,
+		options: {
+			target: EditingTarget;
+			schema: QuickActionSchema | undefined;
+			triggerLabel: string;
+			triggerTitle: string;
+			renderTriggerContent: (trigger: HTMLButtonElement) => void;
+			onOpenEditor: () => void;
+			renderEditor: (chip: HTMLElement) => void;
+			removeLabel: string;
+			onRemove: () => void;
+		},
+	) {
+		const editing = this.isEditing(options.target);
 		const chip = parent.createDiv({
 			cls: editing ? "quick-action-chip is-editing" : "quick-action-chip is-editable",
 		});
 
 		if (!editing) {
 			const trigger = chip.createEl("button", {
-				attr: { type: "button", "aria-label": "Edit quick action priority" },
+				cls: "quick-action-chip-trigger",
+				attr: { type: "button", "aria-label": options.triggerLabel },
 			});
-			trigger.addClass("quick-action-chip-trigger");
-			trigger.title = "Click to change priority";
-			const iconEl = trigger.createSpan({ cls: "quick-action-chip-icon" });
-			setIcon(iconEl, "flag");
-			trigger.createSpan({
-				cls: "quick-action-chip-text",
-				text: this.priorityDisplayLabel(schema),
-			});
+			trigger.title = options.triggerTitle;
+			options.renderTriggerContent(trigger);
 			trigger.addEventListener("click", () => {
-				this.editing = { kind: "priority" };
+				this.editing = options.target;
 				this.render();
-				this.container.querySelector<HTMLElement>(".quick-action-priority-select")?.focus();
+				options.onOpenEditor();
 			});
 		} else {
-			this.attachChipFocusOut(chip, schema);
-			const select = chip.createEl("select", {
-				attr: { "aria-label": "Quick action priority" },
-			});
-			select.addClass("dropdown");
-			select.addClass("quick-action-chip-select");
-			select.addClass("quick-action-priority-select");
-
-			if (schema === "tasks") {
-				for (const option of TASKS_PRIORITY_OPTIONS) {
-					select.createEl("option", { value: option.value, text: `${option.emoji} ${option.label}` });
-				}
-				select.value = this.draft.priority?.tasks ?? "medium";
-				select.addEventListener("change", () => {
-					this.draft.priority = { ...this.draft.priority, tasks: select.value };
-					this.editing = null;
-					this.changed();
-					this.render();
-				});
-				select.addEventListener("keydown", (e) => {
-					if (e.key === "Escape" || e.key === "Enter") {
-						e.preventDefault();
-						this.finishEditingIfValid(schema);
-					}
-				});
-			} else {
-				const current = this.draft.priority?.dataview ?? "";
-				const dropdownValue = this.customDataviewPriorityActive
-					? "custom"
-					: STANDARD_PRIORITY_VALUES.has(current)
-						? current
-						: "custom";
-
-				for (const option of TASKS_PRIORITY_OPTIONS) {
-					select.createEl("option", { value: option.value, text: option.label });
-				}
-				select.createEl("option", { value: "custom", text: "Custom value" });
-				select.value = dropdownValue;
-				select.addEventListener("change", () => {
-					if (select.value === "custom") {
-						this.customDataviewPriorityActive = true;
-						if (STANDARD_PRIORITY_VALUES.has(this.draft.priority?.dataview ?? "")) {
-							this.draft.priority = { ...this.draft.priority, dataview: "" };
-						}
-						this.changed();
-						this.render();
-						this.container.querySelector<HTMLInputElement>(".quick-action-custom-priority")?.focus();
-						return;
-					}
-					this.customDataviewPriorityActive = false;
-					this.draft.priority = { ...this.draft.priority, dataview: select.value };
-					this.editing = null;
-					this.changed();
-					this.render();
-				});
-
-				if (dropdownValue === "custom") {
-					const input = chip.createEl("input", {
-						type: "text",
-						value: current,
-						attr: { "aria-label": "Custom dataview priority", placeholder: "Priority" },
-					});
-					input.addClass("setting-input");
-					input.addClass("quick-action-chip-input");
-					input.addClass("quick-action-custom-priority");
-					input.addEventListener("input", () => {
-						this.draft.priority = { ...this.draft.priority, dataview: input.value };
-						this.changed();
-					});
-					input.addEventListener("keydown", (e) => {
-						if (e.key === "Enter" || e.key === "Escape") {
-							e.preventDefault();
-							this.finishEditingIfValid(schema);
-						}
-					});
-				}
-			}
+			this.attachChipFocusOut(chip, options.schema);
+			options.renderEditor(chip);
 		}
 
-		this.removeChipButton(chip, "Remove priority", () => {
-			if (!this.draft.priority) return;
-			const next = { ...this.draft.priority };
-			delete next[schema];
-			this.draft.priority = Object.keys(next).length > 0 ? next : undefined;
-			if (schema === "dataview") this.customDataviewPriorityActive = false;
+		this.removeChipButton(chip, options.removeLabel, options.onRemove);
+	}
+
+	private renderSelectWithCustomEditor(
+		chip: HTMLElement,
+		options: {
+			modeKey: "status" | "priority";
+			schema: QuickActionSchema | undefined;
+			entries: Array<[string, string]>;
+			known: Set<string>;
+			value: string;
+			setValue: (value: string) => void;
+			selectLabel: string;
+			selectClass: string;
+			customOptionLabel: string;
+			customInputLabel: string;
+			customPlaceholder: string;
+			customInputClass: string;
+		},
+	) {
+		const isCustom = this.customModes.has(options.modeKey) || !options.known.has(options.value);
+		const select = chip.createEl("select", {
+			cls: `dropdown quick-action-chip-select ${options.selectClass}`,
+			attr: { "aria-label": options.selectLabel },
+		});
+		for (const [value, text] of options.entries) select.createEl("option", { value, text });
+		select.createEl("option", { value: "custom", text: options.customOptionLabel });
+		select.value = isCustom ? "custom" : options.value;
+		select.addEventListener("change", () => {
+			if (select.value === "custom") {
+				this.customModes.add(options.modeKey);
+				if (options.known.has(options.value)) options.setValue("");
+				this.changed();
+				this.render();
+				this.container.querySelector<HTMLInputElement>(`.${options.customInputClass}`)?.focus();
+				return;
+			}
+			this.customModes.delete(options.modeKey);
+			options.setValue(select.value);
+			this.editing = null;
+			this.changed();
+			this.render();
+		});
+
+		if (isCustom) {
+			const input = chip.createEl("input", {
+				type: "text",
+				value: options.value,
+				cls: `setting-input quick-action-chip-input ${options.customInputClass}`,
+				attr: { "aria-label": options.customInputLabel, placeholder: options.customPlaceholder },
+			});
+			input.addEventListener("input", () => {
+				options.setValue(input.value);
+				this.changed();
+			});
+			this.wireCommitKeydown(input, options.schema);
+		}
+	}
+
+	private renderPriorityChip(parent: HTMLElement, schema: QuickActionSchema) {
+		this.renderEditableChip(parent, {
+			target: { kind: "priority" },
+			schema,
+			triggerLabel: "Edit quick action priority",
+			triggerTitle: "Click to change priority",
+			renderTriggerContent: (trigger) => {
+				setIcon(trigger.createSpan({ cls: "quick-action-chip-icon" }), "flag");
+				trigger.createSpan({ cls: "quick-action-chip-text", text: this.priorityDisplayLabel(schema) });
+			},
+			onOpenEditor: () => this.container.querySelector<HTMLElement>(".quick-action-priority-select")?.focus(),
+			renderEditor: (chip) => {
+				if (schema === "tasks") {
+					const select = chip.createEl("select", {
+						cls: "dropdown quick-action-chip-select quick-action-priority-select",
+						attr: { "aria-label": "Quick action priority" },
+					});
+					for (const option of TASKS_PRIORITY_OPTIONS) {
+						select.createEl("option", { value: option.value, text: `${option.emoji} ${option.label}` });
+					}
+					select.value = this.draft.priority?.tasks ?? "medium";
+					select.addEventListener("change", () => {
+						this.draft.priority = { ...this.draft.priority, tasks: select.value };
+						this.editing = null;
+						this.changed();
+						this.render();
+					});
+					this.wireCommitKeydown(select, schema);
+					return;
+				}
+				this.renderSelectWithCustomEditor(chip, {
+					modeKey: "priority",
+					schema,
+					entries: TASKS_PRIORITY_OPTIONS.map((option) => [option.value, option.label]),
+					known: STANDARD_PRIORITY_VALUES,
+					value: this.draft.priority?.dataview ?? "",
+					setValue: (value) => { this.draft.priority = { ...this.draft.priority, dataview: value }; },
+					selectLabel: "Quick action priority",
+					selectClass: "quick-action-priority-select",
+					customOptionLabel: "Custom value",
+					customInputLabel: "Custom dataview priority",
+					customPlaceholder: "Priority",
+					customInputClass: "quick-action-custom-priority",
+				});
+			},
+			removeLabel: "Remove priority",
+			onRemove: () => {
+				if (!this.draft.priority) return;
+				const next = { ...this.draft.priority };
+				delete next[schema];
+				this.draft.priority = Object.keys(next).length > 0 ? next : undefined;
+				if (schema === "dataview") this.customModes.delete("priority");
+			},
 		});
 	}
 
 	private renderStatusChip(parent: HTMLElement, schema: QuickActionSchema | undefined) {
-		const editing = this.isEditing({ kind: "status" });
-		const chip = parent.createDiv({
-			cls: editing ? "quick-action-chip is-editing" : "quick-action-chip is-editable",
-		});
-
-		if (!editing) {
-			const status = this.draft.status ?? "";
-			const trigger = chip.createEl("button", {
-				attr: { type: "button", "aria-label": "Edit quick action status marker" },
-			});
-			trigger.addClass("quick-action-chip-trigger");
-			trigger.title = "Click to change status marker";
-			trigger.createSpan({ cls: "quick-action-chip-prefix", text: "Status" });
-			trigger.createSpan({
-				cls: "quick-action-chip-code",
-				text: `[${status}]`,
-			});
-			trigger.addEventListener("click", () => {
-				this.editing = { kind: "status" };
-				this.render();
-				const target = this.container.querySelector<HTMLElement>(
-					this.customStatusActive ? ".quick-action-custom-status" : ".quick-action-status-select",
-				);
-				target?.focus();
-			});
-		} else {
-			this.attachChipFocusOut(chip, schema);
-			const markers = this.knownStatusMarkers();
-			const current = this.draft.status ?? "";
-			const dropdownValue = this.customStatusActive
-				? "custom"
-				: markers.has(current)
-					? current
-					: "custom";
-
-			const select = chip.createEl("select", {
-				attr: { "aria-label": "Quick action status marker" },
-			});
-			select.addClass("dropdown");
-			select.addClass("quick-action-chip-select");
-			select.addClass("quick-action-status-select");
-			for (const marker of markers) {
-				select.createEl("option", {
-					value: marker,
-					text: marker === " " ? "Unchecked [ ]" : `[${marker}]`,
+		this.renderEditableChip(parent, {
+			target: { kind: "status" },
+			schema,
+			triggerLabel: "Edit quick action status marker",
+			triggerTitle: "Click to change status marker",
+			renderTriggerContent: (trigger) => {
+				trigger.createSpan({ cls: "quick-action-chip-prefix", text: "Status" });
+				trigger.createSpan({ cls: "quick-action-chip-code", text: `[${this.draft.status ?? ""}]` });
+			},
+			onOpenEditor: () => this.container.querySelector<HTMLElement>(
+				this.customModes.has("status") ? ".quick-action-custom-status" : ".quick-action-status-select",
+			)?.focus(),
+			renderEditor: (chip) => {
+				const markers = this.knownStatusMarkers();
+				this.renderSelectWithCustomEditor(chip, {
+					modeKey: "status",
+					schema,
+					entries: [...markers].map((marker) => [marker, marker === " " ? "Unchecked [ ]" : `[${marker}]`]),
+					known: markers,
+					value: this.draft.status ?? "",
+					setValue: (value) => { this.draft.status = value; },
+					selectLabel: "Quick action status marker",
+					selectClass: "quick-action-status-select",
+					customOptionLabel: "Custom",
+					customInputLabel: "Custom status marker",
+					customPlaceholder: "Char",
+					customInputClass: "quick-action-custom-status",
 				});
-			}
-			select.createEl("option", { value: "custom", text: "Custom" });
-			select.value = dropdownValue;
-			select.addEventListener("change", () => {
-				if (select.value === "custom") {
-					this.customStatusActive = true;
-					if (markers.has(this.draft.status ?? "")) {
-						this.draft.status = "";
-					}
-					this.changed();
-					this.render();
-					this.container.querySelector<HTMLInputElement>(".quick-action-custom-status")?.focus();
-					return;
-				}
-				this.customStatusActive = false;
-				this.draft.status = select.value;
-				this.editing = null;
-				this.changed();
-				this.render();
-			});
-
-			if (dropdownValue === "custom") {
-				const input = chip.createEl("input", {
-					type: "text",
-					value: current,
-					attr: { "aria-label": "Custom status marker", placeholder: "Char" },
-				});
-				input.addClass("setting-input");
-				input.addClass("quick-action-chip-input");
-				input.addClass("quick-action-custom-status");
-				input.addEventListener("input", () => {
-					this.draft.status = input.value;
-					this.changed();
-				});
-				input.addEventListener("keydown", (e) => {
-					if (e.key === "Enter" || e.key === "Escape") {
-						e.preventDefault();
-						this.finishEditingIfValid(schema);
-					}
-				});
-			}
-		}
-
-		this.removeChipButton(chip, "Remove status marker", () => {
-			this.customStatusActive = false;
-			this.draft.status = undefined;
+			},
+			removeLabel: "Remove status marker",
+			onRemove: () => {
+				this.customModes.delete("status");
+				this.draft.status = undefined;
+			},
 		});
 	}
 
-	private renderTagChips(parent: HTMLElement, schema: QuickActionSchema | undefined) {
-		const tags = this.draft.tags ?? [];
-		tags.forEach((tag, index) => {
-			const editing = this.isEditing({ kind: "tag", index });
-			const chip = parent.createDiv({
-				cls: editing ? "quick-action-chip is-editing" : "quick-action-chip is-editable",
-			});
-
-			if (!editing) {
-				const trigger = chip.createEl("button", {
-					attr: { type: "button", "aria-label": `Edit quick action tag ${index + 1}` },
-				});
-				trigger.addClass("quick-action-chip-trigger");
-				trigger.title = "Click to edit tag";
-				trigger.createSpan({
-					cls: "quick-action-chip-text",
-					text: `#${normalizeQuickActionTag(tag)}`,
-				});
-				trigger.addEventListener("click", () => {
-					this.editing = { kind: "tag", index };
-					this.render();
-					const input = this.container.querySelector<HTMLInputElement>(
-						`[aria-label="Quick action tag ${index + 1}"]`,
-					);
+	private renderTextListChips(
+		parent: HTMLElement,
+		schema: QuickActionSchema | undefined,
+		options: {
+			kind: "tag" | "text";
+			items: string[];
+			itemLabel: string;
+			placeholder: string;
+			renderText: (trigger: HTMLButtonElement, value: string) => void;
+			onClearEmpty: () => void;
+			attachSuggest?: (input: HTMLInputElement) => { close(): void };
+		},
+	) {
+		options.items.forEach((value, index) => {
+			const inputLabel = `Quick action ${options.itemLabel} ${index + 1}`;
+			this.renderEditableChip(parent, {
+				target: { kind: options.kind, index },
+				schema,
+				triggerLabel: `Edit quick action ${options.itemLabel} ${index + 1}`,
+				triggerTitle: `Click to edit ${options.itemLabel}`,
+				renderTriggerContent: (trigger) => options.renderText(trigger, value),
+				onOpenEditor: () => {
+					const input = this.container.querySelector<HTMLInputElement>(`[aria-label="${inputLabel}"]`);
 					input?.focus();
 					input?.select();
-				});
-			} else {
-				this.attachChipFocusOut(chip, schema);
-				const input = chip.createEl("input", {
-					type: "text",
-					value: tag,
-					attr: { "aria-label": `Quick action tag ${index + 1}`, placeholder: "Tag" },
-				});
-				input.addClass("setting-input");
-				input.addClass("quick-action-chip-input");
-				input.addEventListener("input", () => {
-					tags[index] = input.value;
-					this.changed();
-				});
-				input.addEventListener("keydown", (e) => {
-					if (e.key === "Enter" || e.key === "Escape") {
-						e.preventDefault();
-						this.finishEditingIfValid(schema);
+				},
+				renderEditor: (chip) => {
+					const input = chip.createEl("input", {
+						type: "text",
+						value,
+						cls: "setting-input quick-action-chip-input",
+						attr: { "aria-label": inputLabel, placeholder: options.placeholder },
+					});
+					input.addEventListener("input", () => {
+						options.items[index] = input.value;
+						this.changed();
+					});
+					this.wireCommitKeydown(input, schema);
+					if (options.attachSuggest) {
+						this.suggestions.push(options.attachSuggest(input));
 					}
-				});
-				this.suggestions.push(
-					new TagSuggest(this.app, input, () => this.finishEditingIfValid(schema)),
-				);
-			}
-
-			this.removeChipButton(chip, `Remove quick action tag ${index + 1}`, () => {
-				tags.splice(index, 1);
-				if (tags.length === 0) this.draft.tags = undefined;
-			});
-		});
-	}
-
-	private renderTextLiteralChips(parent: HTMLElement, schema: QuickActionSchema | undefined) {
-		const literals = this.draft.textLiterals ?? [];
-		literals.forEach((literal, index) => {
-			const editing = this.isEditing({ kind: "text", index });
-			const chip = parent.createDiv({
-				cls: editing ? "quick-action-chip is-editing" : "quick-action-chip is-editable",
-			});
-
-			if (!editing) {
-				const trigger = chip.createEl("button", {
-					attr: { type: "button", "aria-label": `Edit quick action text ${index + 1}` },
-				});
-				trigger.addClass("quick-action-chip-trigger");
-				trigger.title = "Click to edit text";
-				trigger.createSpan({ cls: "quick-action-chip-prefix", text: "Text" });
-				trigger.createSpan({ cls: "quick-action-chip-text", text: literal });
-				trigger.addEventListener("click", () => {
-					this.editing = { kind: "text", index };
-					this.render();
-					const input = this.container.querySelector<HTMLInputElement>(
-						`[aria-label="Quick action text ${index + 1}"]`,
-					);
-					input?.focus();
-					input?.select();
-				});
-			} else {
-				this.attachChipFocusOut(chip, schema);
-				const input = chip.createEl("input", {
-					type: "text",
-					value: literal,
-					attr: { "aria-label": `Quick action text ${index + 1}`, placeholder: "@later" },
-				});
-				input.addClass("setting-input");
-				input.addClass("quick-action-chip-input");
-				input.addEventListener("input", () => {
-					literals[index] = input.value;
-					this.changed();
-				});
-				input.addEventListener("keydown", (e) => {
-					if (e.key === "Enter" || e.key === "Escape") {
-						e.preventDefault();
-						this.finishEditingIfValid(schema);
-					}
-				});
-			}
-
-			this.removeChipButton(chip, `Remove quick action text ${index + 1}`, () => {
-				literals.splice(index, 1);
-				if (literals.length === 0) this.draft.textLiterals = undefined;
+				},
+				removeLabel: `Remove quick action ${options.itemLabel} ${index + 1}`,
+				onRemove: () => {
+					options.items.splice(index, 1);
+					if (options.items.length === 0) options.onClearEmpty();
+				},
 			});
 		});
 	}

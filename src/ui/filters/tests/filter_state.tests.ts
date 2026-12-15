@@ -68,8 +68,8 @@ describe("legacy filter migration", () => {
 			lastTagFilter: ["work", "urgent"],
 		});
 		expect(query).toBe("tag:work,urgent");
-		expect(parseFilterQuery(query, DATE_KEYS).tagGroups).toEqual([
-			["work", "urgent"],
+		expect(parseFilterQuery(query, DATE_KEYS).clauses).toEqual([
+			{ atoms: [{ kind: "tag", value: "work", negative: false }, { kind: "tag", value: "urgent", negative: false }] },
 		]);
 	});
 
@@ -106,11 +106,11 @@ describe("legacy filter migration", () => {
 		});
 		expect(query).toBe("fix tag:home,errand file:projects due:<$TODAY");
 		expect(parseFilterQuery(query, DATE_KEYS)).toEqual({
-			contentTerms: ["fix"],
-			tagGroups: [["home", "errand"]],
-			filePaths: ["projects"],
-			dateConditions: [
-				{ property: "due", operator: "before", value: "$TODAY" },
+			clauses: [
+				{ atoms: [{ kind: "content", value: "fix", negative: false }] },
+				{ atoms: [{ kind: "tag", value: "home", negative: false }, { kind: "tag", value: "errand", negative: false }] },
+				{ atoms: [{ kind: "file", value: "projects", negative: false }] },
+				{ atoms: [{ kind: "date", condition: { property: "due", operator: "before", value: "$TODAY" }, negative: false }] },
 			],
 		});
 	});
@@ -143,8 +143,8 @@ describe("savedFilterToQuery", () => {
 			tag: { tags: ["home", "errand"] },
 		});
 		expect(query).toBe("tag:home,errand");
-		expect(parseFilterQuery(query, []).tagGroups).toEqual([
-			["home", "errand"],
+		expect(parseFilterQuery(query, []).clauses).toEqual([
+			{ atoms: [{ kind: "tag", value: "home", negative: false }, { kind: "tag", value: "errand", negative: false }] },
 		]);
 	});
 
@@ -184,11 +184,11 @@ describe("savedFilterToQuery", () => {
 		});
 		expect(query).toBe("fix tag:home file:projects due:<$TODAY");
 		expect(parseFilterQuery(query, ["due"])).toEqual({
-			contentTerms: ["fix"],
-			tagGroups: [["home"]],
-			filePaths: ["projects"],
-			dateConditions: [
-				{ property: "due", operator: "before", value: "$TODAY" },
+			clauses: [
+				{ atoms: [{ kind: "content", value: "fix", negative: false }] },
+				{ atoms: [{ kind: "tag", value: "home", negative: false }] },
+				{ atoms: [{ kind: "file", value: "projects", negative: false }] },
+				{ atoms: [{ kind: "date", condition: { property: "due", operator: "before", value: "$TODAY" }, negative: false }] },
 			],
 		});
 	});
