@@ -7,7 +7,7 @@ import { computeEffectiveTags, EMPTY_NOTE_TAGS } from "../../parsing/tags/note_t
 import { getSchemaImpl } from "../../parsing/properties";
 import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from "../../parsing/properties/property_schema";
 import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
-import type { ColumnDefinition, ColumnTag } from "../columns/columns";
+import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
 import {
 	getColumnPrioritySchema,
 	isPlacementTag,
@@ -189,6 +189,27 @@ export function placeTaskLine(
 
 /** The board column a task shows in: Done when done, else where its line places it. */
 export type BoardColumn = ColumnTag | "done" | "uncategorised";
+
+/**
+ * Resolves the board column bucket for a parsed task, or `null` for an
+ * unchecked archived task (which is excluded from active board buckets).
+ */
+export function resolveBoardColumn(task: {
+	done: boolean;
+	column: ColumnTag | DefaultColumns | "archived" | undefined;
+}): BoardColumn | null;
+export function resolveBoardColumn(task: {
+	done: boolean;
+	column: string | undefined;
+}): string | null;
+export function resolveBoardColumn(task: {
+	done: boolean;
+	column: string | undefined;
+}): string | null {
+	if (task.done || task.column === "done") return "done";
+	if (task.column === "archived") return null;
+	return task.column ?? "uncategorised";
+}
 
 /** Whether a subtask's status places it (SPEC 0070): open (`[ ]`) can't be told from unset, so it never does. */
 export function subtaskStatusPlaces(status: string): boolean {

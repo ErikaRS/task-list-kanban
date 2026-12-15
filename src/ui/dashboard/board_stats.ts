@@ -12,6 +12,7 @@ import {
 } from "../boards/board_snapshot";
 import { getBoardTaskCount } from "../board_counts";
 import type { Task } from "../tasks/task";
+import { resolveBoardColumn } from "../tasks/task_reading";
 import { toCalendarDay } from "../filters/date_filter";
 
 export interface BoardColumnCount {
@@ -131,9 +132,9 @@ export function createBoardStatsService(
 			? { overdue: 0, dueToday: 0 }
 			: undefined;
 
-		// The same bucketing as main.svelte's groupByColumnTag: the done
-		// check comes first, unchecked archived tasks land nowhere, and
-		// anything without a known column is uncategorized.
+		// Uses the same bucketing rule as buildBoardMatrix: done comes first,
+		// unchecked archived tasks land nowhere, and anything without a known
+		// column is uncategorized.
 		const countsByColumnId = new Map<string, number>(
 			settings.columns
 				.filter((column) => !RESERVED_COLUMN_KEYS.has(column.id))
@@ -142,12 +143,12 @@ export function createBoardStatsService(
 		let uncategorized = 0;
 		let done = 0;
 		for (const task of tasks) {
-			if (task.done || task.column === "done") {
+			const bucket = resolveBoardColumn(task);
+			if (!bucket) continue;
+			if (bucket === "done") {
 				done += 1;
-			} else if (task.column === "archived") {
-				// ignored
-			} else if (task.column !== undefined && countsByColumnId.has(task.column)) {
-				countsByColumnId.set(task.column, (countsByColumnId.get(task.column) ?? 0) + 1);
+			} else if (bucket !== "uncategorised" && countsByColumnId.has(bucket)) {
+				countsByColumnId.set(bucket, (countsByColumnId.get(bucket) ?? 0) + 1);
 				countAttention(task, today, attention);
 			} else {
 				uncategorized += 1;

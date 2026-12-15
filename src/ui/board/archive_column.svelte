@@ -4,7 +4,7 @@
 	import { type App, Component, MarkdownRenderer, Notice } from "obsidian";
 	import type { ArchivePageReader, ArchiveCard } from "../tasks/archive_reader";
 	import type { Task } from "../tasks/task";
-	import { flattenSourceBlockNodes } from "../tasks/source_block";
+	import { flattenTreeItems } from "../tasks/task_tree";
 
 	export let app: App;
 	export let reader: ArchivePageReader;
@@ -31,7 +31,7 @@
 		const component = new Component();
 		component.load();
 		const indentation = card.raw.match(/^\s*/)?.[0].length ?? 0;
-		const markdown = [card.raw, ...flattenSourceBlockNodes(card.task.previewSourceChildren).map(child => child.rawLine)]
+		const markdown = [card.raw, ...flattenTreeItems(card.task.previewSourceChildren).map(child => child.rawLine)]
 			.map(line => line.slice(indentation)).join("\n");
 		void MarkdownRenderer.render(app, markdown,
 			node, card.file.path, component).then(() => {

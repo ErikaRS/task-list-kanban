@@ -2006,7 +2006,6 @@ async function parseNestedFileIntoMaps({
 			read: vi.fn(async (file: { path: string }) => fileContents.get(file.path) ?? ""),
 		} as never,
 		columnDefinitionsStore: writable([]),
-		columnPlacementTagTableStore: writable({}),
 		consolidateTags: false,
 		doneStatusMarkers: doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,

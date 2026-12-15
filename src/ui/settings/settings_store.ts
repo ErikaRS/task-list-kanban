@@ -1,7 +1,7 @@
 import { getNewTaskHeadingError } from "../tasks/task_insertion";
 import { writable, type Readable, type Writable } from "svelte/store";
 import { z } from "zod";
-import { DEFAULT_DONE_STATUS_MARKERS, DEFAULT_IGNORED_STATUS_MARKERS, DEFAULT_CANCELLED_STATUS_MARKERS } from "../tasks/task";
+import { DEFAULT_DONE_STATUS_MARKERS, DEFAULT_IGNORED_STATUS_MARKERS, DEFAULT_CANCELLED_STATUS_MARKERS } from "../tasks/status_markers";
 import {
 	type ColumnDefinition,
 	createColumnId,

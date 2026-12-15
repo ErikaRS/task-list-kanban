@@ -17,7 +17,7 @@ import { shouldIncludeFilePath } from "./scope";
 import { resolveDateTemplate } from "./path_scope";
 import { createDailyNote, DAILY_NOTE_TARGET, resolveDailyNotePath, type DailyNoteSource } from "./daily_note";
 import { createDuplicateLine } from "./duplicate";
-import { flattenSourceBlockNodes, type SourceBlockNode } from "./source_block";
+import { flattenTreeItems, type TreeItem } from "./task_tree";
 import { movedCardDrop } from "./subtask_drops";
 import { getTaskTagGroupValue } from "./task_grouping";
 import {
@@ -525,7 +525,7 @@ export function createTaskActions({
 	}
 
 	/** Writes a subtask row's first line, keeping the rest of its block (continuations and nested rows). */
-	async function writeSourceTaskRowLine(fileHandle: TFile, original: SourceBlockNode, nextRow: string, changed: string) {
+	async function writeSourceTaskRowLine(fileHandle: TFile, original: TreeItem, nextRow: string, changed: string) {
 		if (original.source) {
 			const source = original.source;
 			await replaceSourceRanges(vault, fileHandle, [{ start: source.start, end: source.end, expected: source.raw,
@@ -547,7 +547,7 @@ export function createTaskActions({
 		const entry = getTaskWithMetadata(id);
 		if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
 		const { task } = entry;
-		const original = flattenSourceBlockNodes(task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		const original = flattenTreeItems(task.sourceChildren).find(node => node.rowIndex === rowIndex);
 		if (!original || original.kind !== "task") throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
 		if (!task.acceptsSubtaskRowDrop(rowIndex, column)) return;
 		// The row rides in its card's column, so it leaves that column. A done
@@ -567,7 +567,7 @@ export function createTaskActions({
 
 		let nextRow = entry.task.setSourceTaskRowStatus(rowIndex, status);
 		if (nextRow == null) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
-		const original = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
+		const original = flattenTreeItems(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
 		if (!original) throw new Error(`Row ${rowIndex + 1} is not a subtask of this task; refresh the board and try again.`);
 		if (original.kind === "task") {
 			if (entry.task.sourceTaskRowStatus(rowIndex) === status) return;
@@ -918,7 +918,7 @@ export function createTaskActions({
 		async updateSourceBlockRow(id, rowIndex, content, expectedSource, bodyMode = false) {
 			const entry = getTaskWithMetadata(id);
 			if (!entry) throw new Error("Task changed. Reopen the editor and try again.");
-			const node = flattenSourceBlockNodes(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
+			const node = flattenTreeItems(entry.task.sourceChildren).find(node => node.rowIndex === rowIndex);
 			if (!node) throw new Error("Note changed. Reopen the editor and try again.");
 			const source = editableMarkdownSource(expectedSource ?? node.source ?? await editableSource(entry.task, entry.metadata, rowIndex));
 			let replacement = source.raw;

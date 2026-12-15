@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createColumnData, type ColumnTag } from "src/ui/columns/columns";
+import { type ColumnTag } from "src/ui/columns/columns";
 import { kebab } from "src/parsing/kebab/kebab";
 import {
 	createCancelledStatusMarkers,
@@ -19,7 +19,6 @@ import {
 	createPriorityModeColumns,
 	createStatusModeColumns,
 	createTagModeColumns,
-	defaultPlacementTags,
 	parseTask,
 	parseTaskWithColumns,
 } from "./task_test_helpers";
@@ -28,7 +27,7 @@ import { DataviewSchema } from "src/parsing/properties/dataview_schema";
 import { PropertySchemaOption } from "src/parsing/properties/property_schema";
 
 describe("Task", () => {
-	describe("basic parsing and serialization", () => {
+	describe("basic parsing", () => {
 		it.each(["-", "*", "+"])("parses a basic task string for %s list markers", (marker) => {
 			const task = parseTask(`${marker} [ ] Something #tag`);
 			expect(task.content).toBe("Something #tag");
@@ -39,14 +38,6 @@ describe("Task", () => {
 			const task = parseTask("- [ ] Something #tag #column");
 			expect(task.content).toBe("Something #tag");
 			expect(task.column).toBe("column");
-		});
-
-		it.each([
-			["- [ ] Something #tag #column", false],
-			["- [ ] Something #tag #column", true],
-		])("serialises a basic task string with consolidateTags=%s", (taskString, consolidateTags) => {
-			const task = parseTask(taskString, { consolidateTags });
-			expect(task.serialise()).toBe(taskString);
 		});
 
 		it("parses a task string with a block link", () => {
@@ -80,43 +71,6 @@ describe("Task", () => {
 			expect(priority?.value).toBe("high");
 			expect(taskString.slice(priority?.startIndex ?? -1, priority?.endIndex ?? -1)).toBe("[priority:: high]");
 		});
-
-		it("serialises a basic task string with a block link", () => {
-			const task = parseTask("- [ ] Something #column #tag ^link-link");
-			expect(task.column).toBe("column");
-			expect(task.serialise()).toBe("- [ ] Something #tag #column ^link-link");
-		});
-
-		it("replaces a regular tag in unconsolidated task content", () => {
-			const task = parseTask("- [ ] Something #Project-Alpha #column");
-			task.replaceTag("Project-Alpha", "Project-Beta");
-
-			expect(task.tags.has("Project-Alpha")).toBe(false);
-			expect(task.tags.has("Project-Beta")).toBe(true);
-			expect(task.serialise()).toBe("- [ ] Something #Project-Beta #column");
-		});
-
-		it("serialises an added regular tag when task tags are not consolidated", () => {
-			const task = parseTask("- [ ] Something #column");
-			task.replaceTag(null, "Project-Beta");
-
-			expect(task.serialise()).toBe("- [ ] Something #Project-Beta #column");
-		});
-
-		it("replaces a regular tag before punctuation without stripping nested tags", () => {
-			const task = parseTask("- [ ] Something #Project-Alpha, see #Project-Alpha/child #column");
-			task.replaceTag("Project-Alpha", "Project-Beta");
-
-			expect(task.serialise()).toBe("- [ ] Something , see #Project-Alpha/child #Project-Beta #column");
-		});
-
-		it("replaces a consolidated tag without duplicating it in content", () => {
-			const task = parseTask("- [ ] Something #Project-Alpha #column", { consolidateTags: true });
-			task.replaceTag("Project-Alpha", "Project-Beta");
-
-			expect(task.content).toBe("Something");
-			expect(task.serialise()).toBe("- [ ] Something #Project-Beta #column");
-		});
 	});
 
 	describe("status-mode columns", () => {
@@ -131,14 +85,12 @@ describe("Task", () => {
 
 			expect(task.column).toBe("doing");
 			expect(task.content).toBe("Draft API plan #project");
-			expect(task.serialise()).toBe("- [/] Draft API plan #project");
 		});
 
 		it("matches unchecked tasks with the space marker", () => {
 			const task = parseTaskWithColumns("- [ ] Triage inbox #project", statusColumns);
 
 			expect(task.column).toBe("todo");
-			expect(task.serialise()).toBe("- [ ] Triage inbox #project");
 		});
 
 		it("keeps done status precedence over custom status columns", () => {
@@ -171,7 +123,6 @@ describe("Task", () => {
 			});
 
 			expect(task.column).toBe(expectedColumn);
-			expect(task.serialise()).toBe(`- [ ] Triage release ${emoji} #project`);
 		});
 
 		it("matches a Tasks priority column while Dataview properties are active", () => {
@@ -209,7 +160,6 @@ describe("Task", () => {
 			});
 
 			expect(task.column).toBe("high");
-			expect(task.serialise()).toBe("- [ ] Triage release [priority:: HIGH] #project");
 		});
 	});
 
@@ -217,7 +167,6 @@ describe("Task", () => {
 		const activeWorkColumns = createTagModeColumns([
 			{ id: "active-work", label: "Active Work", matchTags: ["project/alpha", "status/active"] },
 		]);
-		const activeWorkPlacementTags = createColumnData(activeWorkColumns).columnPlacementTagTable;
 
 		it("matches a tags-mode column by explicit tag", () => {
 			const columns = createTagModeColumns([
@@ -226,13 +175,11 @@ describe("Task", () => {
 			const task = parseTaskWithColumns("- [ ] Something #tag #status/now", columns);
 			expect(task.column).toBe("doing");
 			expect(task.content).toBe("Something #tag");
-			expect(task.serialise()).toBe("- [ ] Something #tag #status/now");
 		});
 
 		it("matches a tags-mode column only when all explicit tags are present", () => {
 			const task = parseTask("- [ ] Something #tag #project/alpha #status/active", {
 				columns: activeWorkColumns,
-				placementTags: activeWorkPlacementTags,
 			});
 			expect(task.column).toBe("active-work");
 			expect(task.content).toBe("Something #tag");
@@ -246,12 +193,10 @@ describe("Task", () => {
 		])("treats partial tag-mode matches as uncategorized for %s", (taskString, retainedTag) => {
 			const task = parseTask(taskString, {
 				columns: activeWorkColumns,
-				placementTags: activeWorkPlacementTags,
 			});
 			expect(task.column).toBeUndefined();
 			expect(task.content).toContain(`#${retainedTag}`);
 			expect(task.tags.has(retainedTag)).toBe(true);
-			expect(task.serialise()).toBe(taskString);
 		});
 
 		it("prefers the most specific matching column when multiple columns match", () => {
@@ -287,11 +232,6 @@ describe("Task", () => {
 			const task = parseTask(" \t - [ ] Mixed spaces and tabs #tag");
 			expect(task.indentation).toBe(" \t ");
 			expect(task.content).toBe("Mixed spaces and tabs #tag");
-		});
-
-		it("serialises an indented task string unchanged", () => {
-			const taskString = "\t  \t- [ ] Tab space tab #tag #column";
-			expect(parseTask(taskString).serialise()).toBe(taskString);
 		});
 	});
 
@@ -433,22 +373,19 @@ describe("Done tasks keep their tags", () => {
 		expect(task.content).toBe("Shipped #column #note");
 	});
 
-	it("keeps a done task's column tag when the task is rewritten", () => {
-		const task = parseTask("- [x] Shipped #column #note ^link");
-		task.content = "Shipped again #column #note";
-
-		expect(task.serialise()).toBe("- [x] Shipped again #column #note ^link");
-	});
-
 	it("keeps a done task's column tag with consolidated tags", () => {
 		const task = parseTask("- [x] Shipped #column #note", { consolidateTags: true });
 
 		expect(task.content).toBe("Shipped");
-		expect(task.serialise()).toBe("- [x] Shipped #column #note");
+		expect(task.tags.has("column")).toBe(true);
+		expect(task.lineTags.has("column")).toBe(true);
 	});
 
 	it("keeps a done task's #done tag", () => {
-		expect(parseTask("- [x] Shipped #done").serialise()).toBe("- [x] Shipped #done");
+		const task = parseTask("- [x] Shipped #done");
+		expect(task.done).toBe(true);
+		expect(task.content).toBe("Shipped #done");
+		expect(task.tags.has("done")).toBe(true);
 	});
 
 	it("exposes the tagged column of an open task too", () => {
@@ -506,66 +443,57 @@ describe("Task cancelling", () => {
 
 describe("Columns with spaces and special characters", () => {
 	const specialColumns = createNameModeColumns(["In Progress", "Waiting for review", "Done!", "My-Tag"]);
-	const specialPlacementTags = createColumnData(specialColumns).columnPlacementTagTable;
 
 	it.each([
 		["- [ ] Something #waiting-for-review", "waiting-for-review"],
-	])("serialises name-mode columns using kebab-case tags for %s", (taskString, column) => {
+	])("matches name-mode columns using kebab-case tags for %s", (taskString, column) => {
 		const task = parseTask(taskString, {
 			columns: specialColumns,
-			placementTags: specialPlacementTags,
 		});
 		expect(task.column).toBe(column);
-		expect(task.serialise()).toBe(taskString);
 	});
 
-	it("serialises a task in 'Done!' column using the derived done tag", () => {
+	it("matches a task in 'Done!' column using the derived done tag", () => {
 		const task = parseTask("- [ ] Something #done", {
 			columns: specialColumns,
-			placementTags: specialPlacementTags,
 		});
-		expect(task.serialise()).toBe("- [ ] Something #done");
+		expect(task.column).toBe("done");
+		expect(task.content).toBe("Something");
 	});
 });
 
 describe("Note tags on Task (SPEC 0067)", () => {
 	const boardColumns = createNameModeColumns(["Backlog", "Doing"]);
-	const boardPlacementTags = createColumnData(boardColumns).columnPlacementTagTable;
 
-	it("merges line and note tags case-insensitively and never writes note tags in serialise", () => {
+	it("merges line and note tags case-insensitively and tracks lineTags vs noteTags separately", () => {
 		for (const consolidateTags of [false, true]) {
 			const task = parseTask("- [ ] Fix sensor #Home", {
 				columns: boardColumns,
-				placementTags: boardPlacementTags,
 				consolidateTags,
 				noteTags: new Set(["home", "hass"]),
 			});
 			expect(task.lineTags).toEqual(new Set(["Home"]));
 			expect(task.noteTags).toEqual(new Set(["home", "hass"]));
 			expect(task.tags).toEqual(new Set(["Home", "hass"]));
-			expect(task.serialise()).toBe("- [ ] Fix sensor #Home");
 		}
 	});
 
-	it("places via note tag, cancels with -#tag, keeps inactive markers as text, and round-trips block links", () => {
+	it("places via note tag, cancels with -#tag, keeps inactive markers as text, and parses block links", () => {
 		const placed = parseTask("- [ ] Fix sensor", {
 			columns: boardColumns,
-			placementTags: boardPlacementTags,
 			noteTags: new Set(["doing", "hass"]),
 		});
 		expect(placed.column).toBe("doing");
 		expect(placed.tags).toEqual(new Set(["hass"]));
 		expect(placed.effectiveTags).toEqual(new Set(["doing", "hass"]));
-		expect(placed.serialise()).toBe("- [ ] Fix sensor");
 
 		const cancelled = parseTask("- [ ] Fix sensor -#doing -#other ^blk1", {
 			columns: boardColumns,
-			placementTags: boardPlacementTags,
 			noteTags: new Set(["doing", "hass"]),
 		});
 		expect(cancelled.column).toBeUndefined();
 		expect(cancelled.cancelledNoteTags).toEqual(new Set(["doing"]));
 		expect(cancelled.content).toBe("Fix sensor -#other");
-		expect(cancelled.serialise()).toBe("- [ ] Fix sensor -#other -#doing ^blk1");
+		expect(cancelled.blockLink).toBe("blk1");
 	});
 });

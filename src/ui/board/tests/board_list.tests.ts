@@ -117,7 +117,7 @@ async function parseTask(contents: string): Promise<Task> {
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
-		columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		columnDefinitionsStore: writable([]), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: true });
 	return [...tasks.values()][0]!;

@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { kebab } from "src/parsing/kebab/kebab";
-import { createColumnData, type ColumnDefinition, type ColumnPlacementTagTable, type ColumnTag } from "src/ui/columns/columns";
+import { type ColumnDefinition, type ColumnTag } from "src/ui/columns/columns";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
@@ -58,7 +58,6 @@ export function createPriorityModeColumns(
 
 export interface TaskParseOptions {
 	columns?: ColumnDefinition[];
-	placementTags?: ColumnPlacementTagTable;
 	consolidateTags?: boolean;
 	noteTags?: ReadonlySet<string>;
 	doneStatusMarkers?: string;
@@ -72,11 +71,9 @@ export interface TaskParseOptions {
 }
 
 const defaultColumns = createNameModeColumns(["column"]);
-const defaultPlacementTags = createColumnData(defaultColumns).columnPlacementTagTable;
 
 export function parseTask(taskString: string, options: TaskParseOptions = {}): Task {
 	const columns = options.columns ?? defaultColumns;
-	const placementTags = options.placementTags ?? createColumnData(columns).columnPlacementTagTable;
 
 	expect(isTrackedTaskString(
 		taskString,
@@ -92,7 +89,6 @@ export function parseTask(taskString: string, options: TaskParseOptions = {}): T
 		options.rowIndex ?? 0,
 		{
 			columnDefinitions: columns,
-			columnPlacementTagTable: placementTags,
 			consolidateTags: options.consolidateTags ?? false,
 			inheritNoteTags: Boolean(options.noteTags && options.noteTags.size > 0),
 			noteTags: options.noteTags,
@@ -110,8 +106,7 @@ export function parseTaskWithColumns(taskString: string, columns: ColumnDefiniti
 	return parseTask(taskString, {
 		...options,
 		columns,
-		placementTags: options.placementTags ?? createColumnData(columns).columnPlacementTagTable,
 	});
 }
 
-export { defaultColumns, defaultPlacementTags };
+export { defaultColumns };

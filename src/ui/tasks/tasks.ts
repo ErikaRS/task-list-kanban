@@ -1,26 +1,23 @@
-import { getTagsFromContent } from "../../parsing/tags/tags";
 import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import type { TFile, Vault } from "obsidian";
+import {
+	Task,
+	type PrecomputedTaskReading,
+} from "./task";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
-	Task,
-	type PrecomputedTaskReading,
-} from "./task";
+} from "./status_markers";
 import type { SettingValues } from "../settings/settings_store";
 import { getSchemaImpl } from "../../parsing/properties/index";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-import {
-	parseSourceTaskLine,
-	type SourceBlockNode,
-} from "./source_block";
-import { buildTaskForest, type TaskNode } from "./task_tree";
-import { isStatusMatch, readTaskLine, resolveTaskColumn, taskVisibility } from "./task_reading";
-import { cardPolicy, deriveCards, type CardBoard, type VisibilityOf } from "./task_cards";
-import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
+import { parseTaskForest, type TaskNode } from "./task_tree";
+import { isStatusMatch, readTaskLine, resolveTaskColumn, taskVisibility, type TaskVisibility } from "./task_reading";
+import { cardPolicy, deriveCards, type CardBoard } from "./task_cards";
+import type { FileTaskForestCache } from "./file_forest_cache";
+import type { ColumnDefinition } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
-import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
 import type { PropertySchema } from "../../parsing/properties/property_schema";
 
 export type Metadata = {
@@ -62,7 +59,6 @@ export async function updateMapsFromFile({
 	statusMarkersByFileHandle,
 	vault,
 	columnDefinitionsStore,
-	columnPlacementTagTableStore,
 	consolidateTags,
 	inheritNoteTags = false,
 	doneStatusMarkers,
@@ -73,6 +69,7 @@ export async function updateMapsFromFile({
 	excludedTaskTags,
 	propertySchema,
 	treatNestedTasksAsSubtasks,
+	forestCache,
 	isCurrent = () => true,
 }: {
 	fileHandle: TFile;
@@ -89,7 +86,6 @@ export async function updateMapsFromFile({
 	// `cachedRead` facade for the tasks store's live vault (SPEC 0033).
 	vault: Pick<Vault, "read">;
 	columnDefinitionsStore: Readable<ColumnDefinition[]>;
-	columnPlacementTagTableStore: Readable<ColumnPlacementTagTable>;
 	consolidateTags: boolean;
 	inheritNoteTags?: boolean;
 	doneStatusMarkers: string;
@@ -100,6 +96,8 @@ export async function updateMapsFromFile({
 	excludedTaskTags: Set<string>;
 	propertySchema: PropertySchema;
 	treatNestedTasksAsSubtasks?: boolean;
+	/** Optional shared per-file `TaskForest` cache across boards and views. */
+	forestCache?: FileTaskForestCache;
 	/** Reject obsolete asynchronous reads before touching the shared cache. */
 	isCurrent?: () => boolean;
 }) {
@@ -110,37 +108,54 @@ export async function updateMapsFromFile({
 
 		const contents = await vault.read(fileHandle);
 		if (!isCurrent()) return false;
-		const rows = contents.split("\n");
-		const columnDefinitions = get(columnDefinitionsStore);
-		const columnPlacementTagTable = get(columnPlacementTagTableStore);
-		const noteTags = inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
-		const parseContext = {
-			columnDefinitions,
-			columnPlacementTagTable,
-			consolidateTags,
-			inheritNoteTags,
-			noteTags,
-			doneStatusMarkers,
-			cancelledStatusMarkers,
-			ignoredStatusMarkers,
-			replaceArchiveTagWithStatus,
-			archiveStatusMarkers,
-			propertySchema,
-		};
-
-		const { roots, nodesByRowIndex } = buildSourceTree({ rows, fileHandle, parseContext, excludedTaskTags });
-		const forest = buildTaskForest(roots, fileHandle.path);
+		const parsed = forestCache
+			? forestCache.get(fileHandle.path, contents)
+			: (() => {
+				const forest = parseTaskForest(contents, fileHandle.path);
+				const noteTags = inheritNoteTags && forest.tasks.length > 0
+					? getNoteTagsFromContents(contents)
+					: EMPTY_NOTE_TAGS;
+				return { forest, noteTags };
+			})();
+		const { forest } = parsed;
 		if (statusMarkersByFileHandle) {
-			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
+			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(forest.tasks));
 		}
-		const cardBoard = cardBoardFromSourceTree(nodesByRowIndex, parseContext);
-		for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
-			const { node, scope } = card;
-			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node,
-				cardBoard.getPrecomputed(node));
-			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
-			previousTaskIds.delete(task.id);
+
+		if (forest.tasks.length > 0) {
+			const columnDefinitions = get(columnDefinitionsStore);
+			const noteTags = inheritNoteTags ? parsed.noteTags : EMPTY_NOTE_TAGS;
+			const parseContext = {
+				columnDefinitions,
+				consolidateTags,
+				inheritNoteTags,
+				noteTags,
+				doneStatusMarkers,
+				cancelledStatusMarkers,
+				ignoredStatusMarkers,
+				replaceArchiveTagWithStatus,
+				archiveStatusMarkers,
+				excludedTaskTags,
+				propertySchema,
+			};
+
+			const cardBoard = createCardBoard(parseContext, excludedTaskTags);
+			for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
+				const { node, scope } = card;
+				const task = new Task(
+					node.rawLine as ConstructorParameters<typeof Task>[0],
+					fileHandle,
+					node.rowIndex,
+					parseContext,
+					node.items,
+					node.source,
+					scope,
+					node,
+					cardBoard.getPrecomputed(node),
+				);
+				cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
+				previousTaskIds.delete(task.id);
+			}
 		}
 
 		for (const prevId of previousTaskIds) {
@@ -157,10 +172,10 @@ export async function updateMapsFromFile({
 }
 
 /** How often each status marker occurs among a file's task nodes. */
-export function countStatusMarkers(nodes: Iterable<SourceBlockNode>): Map<string, number> {
+export function countStatusMarkers(tasks: Iterable<TaskNode>): Map<string, number> {
 	const counts = new Map<string, number>();
-	for (const node of nodes) {
-		if (node.kind === "task") counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
+	for (const node of tasks) {
+		counts.set(node.status, (counts.get(node.status) ?? 0) + 1);
 	}
 	return counts;
 }
@@ -185,68 +200,58 @@ function cacheParsedTask({
 	metadataByTaskId.set(task.id, { rowIndex, fileHandle });
 }
 
-type BuildSourceTreeOptions = {
-	rows: string[];
-	sources?: MarkdownSource[];
-	fileHandle: TFile;
-	parseContext: ConstructorParameters<typeof Task>[3];
-	excludedTaskTags: Set<string>;
-};
-
-export function buildSourceTree({ rows, sources, parseContext, excludedTaskTags }: BuildSourceTreeOptions) {
-	const nodesByRowIndex = new Map<number, SourceBlockNode>();
-	function convert(source: MarkdownSource): SourceBlockNode {
-		const rawLine = sourceLines(source.raw)[0] ?? "";
-		const parsed = source.listPrefix ? parseSourceTaskLine(rawLine) : null;
-		const node: SourceBlockNode = parsed ? {
-			kind: "task", source, rawLine, rowIndex: source.rowIndex, indentation: source.indentation,
-			content: parsed.content, status: parsed.status || " ", sourceChildren: [],
-			taskVisibility: taskVisibility(
-				{ rawLine, status: parsed.status, content: parsed.content, tags: getTagsFromContent(parsed.content) },
-				parseContext,
-				excludedTaskTags,
-			),
-		} : { kind: "raw", source, rawLine, rowIndex: source.rowIndex, indentation: source.indentation, sourceChildren: [] };
-		nodesByRowIndex.set(node.rowIndex, node);
-		node.sourceChildren.push(...source.children.map(child => convert(child)));
-		return node;
-	}
-	const roots = (sources ?? parseMarkdownSource(rows.join("\n"))).map(source => convert(source));
-	return { roots, nodesByRowIndex };
-}
-
-/**
- * A node's visibility as `buildSourceTree` read it under the board's
- * settings, for card derivations over the task tree (SPEC 0069).
- */
-export function visibilityFromSourceTree(nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>): VisibilityOf {
-	return (node) => {
-		const source = nodesByRowIndex.get(node.rowIndex);
-		return source?.kind === "task" ? source.taskVisibility : "ignored";
-	};
-}
-
-export type SourceTreeCardBoard = CardBoard & {
-	/** Returns the reading/placement already computed while deriving columns, if any. */
-	getPrecomputed(node: TaskNode): PrecomputedTaskReading | undefined;
+export type DerivedCardBoard = CardBoard & {
+	/** Returns the reading, placement, and visibility cache computed while deriving cards. */
+	getPrecomputed(node: TaskNode): PrecomputedTaskReading;
 };
 
 /**
- * A board's reading of a file's task nodes, for card derivations: their
- * visibility as `buildSourceTree` read it, and their columns and
- * cancellation under the board's settings.
+ * Derives a board's per-node visibility, cancellation, and column placement
+ * directly over a board-independent `TaskForest` (SPEC 0069), memoizing
+ * effective tags and visibility per node so each line is read once.
  */
-export function cardBoardFromSourceTree(
-	nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>,
+export function createCardBoard(
 	parseContext: ConstructorParameters<typeof Task>[3],
-): SourceTreeCardBoard {
+	excludedTaskTags: ReadonlySet<string>,
+): DerivedCardBoard {
 	const noteTags = parseContext.noteTags ?? EMPTY_NOTE_TAGS;
+	const visibilitySettings = {
+		ignoredStatusMarkers: parseContext.ignoredStatusMarkers,
+		replaceArchiveTagWithStatus: parseContext.replaceArchiveTagWithStatus,
+		archiveStatusMarkers: parseContext.archiveStatusMarkers,
+	};
+	const effectiveByNode = new Map<TaskNode, ReturnType<typeof computeEffectiveTags>>();
+	const visibilityByNode = new Map<TaskNode, TaskVisibility>();
 	const precomputedByNode = new Map<TaskNode, PrecomputedTaskReading>();
+
+	const effectiveOf = (node: TaskNode) => {
+		let result = effectiveByNode.get(node);
+		if (!result) {
+			result = computeEffectiveTags(node.content, node.tags, noteTags);
+			effectiveByNode.set(node, result);
+		}
+		return result;
+	};
+
+	const visibilityOf = (node: TaskNode): TaskVisibility => {
+		let visibility = visibilityByNode.get(node);
+		if (visibility === undefined) {
+			const { effectiveTags } = effectiveOf(node);
+			visibility = taskVisibility(
+				{ rawLine: node.rawLine, status: node.status, content: node.content, tags: effectiveTags },
+				visibilitySettings,
+				excludedTaskTags,
+			);
+			visibilityByNode.set(node, visibility);
+		}
+		return visibility;
+	};
+
 	return {
-		visibilityOf: visibilityFromSourceTree(nodesByRowIndex),
+		visibilityOf,
 		isCancelled: (node) => isStatusMatch(node.status, parseContext.cancelledStatusMarkers),
 		columnOf: (node, parentColumn) => {
-			const { effectiveTags, cancelledNoteTags } = computeEffectiveTags(node.content, node.tags, noteTags);
+			const { effectiveTags, cancelledNoteTags } = effectiveOf(node);
 			const facts = { rawLine: node.rawLine, status: node.status, content: node.content, tags: effectiveTags };
 			const reading = readTaskLine(node.rawLine, node.status, parseContext);
 			const { column, placement } = resolveTaskColumn(
@@ -256,14 +261,14 @@ export function cardBoardFromSourceTree(
 				parseContext.columnDefinitions,
 				parseContext.propertySchema.id,
 			);
-			precomputedByNode.set(node, { effectiveTags, cancelledNoteTags, reading, placement });
+			precomputedByNode.set(node, { effectiveTags, cancelledNoteTags, reading, placement, visibilityOf });
 			return column;
 		},
-		getPrecomputed: (node) => precomputedByNode.get(node),
+		getPrecomputed: (node) => {
+			const existing = precomputedByNode.get(node);
+			if (existing) return existing;
+			const { effectiveTags, cancelledNoteTags } = effectiveOf(node);
+			return { effectiveTags, cancelledNoteTags, visibilityOf };
+		},
 	};
-}
-
-/** The nested source rows a card renders and rewrites, from the source tree. */
-export function sourceChildrenOf(nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>, node: TaskNode): SourceBlockNode[] {
-	return nodesByRowIndex.get(node.rowIndex)?.sourceChildren ?? [];
 }

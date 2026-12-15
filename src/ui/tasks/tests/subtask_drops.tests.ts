@@ -67,7 +67,7 @@ async function nestedBoard(initial: string) {
 		await updateMapsFromFile({
 			fileHandle: fileHandle as never, tasksByTaskId, metadataByTaskId, taskIdsByFileHandle: new Map(),
 			vault: { read: async () => contents } as never,
-			columnDefinitionsStore: writable(columns), columnPlacementTagTableStore: writable(placementTags),
+			columnDefinitionsStore: writable(columns),
 			consolidateTags: false, doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "",
 			excludedTaskTags: new Set(), propertySchema: new NoneSchema(), treatNestedTasksAsSubtasks: true,
 		});

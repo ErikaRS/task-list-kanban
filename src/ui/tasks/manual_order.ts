@@ -12,6 +12,8 @@
  * > Pinned tasks always form a contiguous prefix of the displayed column.
  */
 
+import { resolveBoardColumn } from "./task_reading";
+
 /** Stable task identity: `path + "::" + blockLink`. */
 export type ManualOrderKey = string;
 
@@ -241,13 +243,13 @@ export function collectPresentManualOrderKeys<T extends ManualOrderPruneTask>(
 ): PresentManualOrderKeys {
 	const present: PresentManualOrderKeys = {};
 	for (const task of tasks) {
-		if (!task.blockLink || task.column === "archived") {
+		if (!task.blockLink) {
 			continue;
 		}
-
-		const columnTag = task.done || task.column === "done"
-			? "done"
-			: task.column ?? "uncategorised";
+		const columnTag = resolveBoardColumn(task);
+		if (!columnTag) {
+			continue;
+		}
 		(present[columnTag] ??= new Set()).add(manualOrderKey(task.path, task.blockLink));
 	}
 	return present;

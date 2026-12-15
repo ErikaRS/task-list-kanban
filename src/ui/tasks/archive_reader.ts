@@ -1,12 +1,12 @@
-import { buildTaskForest } from "./task_tree";
 import type { TFile, EventRef, Vault } from "obsidian";
 import { writable } from "svelte/store";
-import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
+import { EMPTY_NOTE_TAGS } from "../../parsing/tags/note_tags";
 import { replacePlacementTags } from "./column_change";
-import { Task, isArchivedTaskString, isStatusMatch, validateDoneStatusMarkers, type TaskParseContext } from "./task";
-import { buildSourceTree, cardBoardFromSourceTree, sourceChildrenOf } from "./tasks";
+import { Task, isArchivedTaskString, isStatusMatch, type TaskParseContext } from "./task";
+import { validateDoneStatusMarkers } from "./status_markers";
+import { createCardBoard } from "./tasks";
 import { cardPolicy, deriveCards } from "./task_cards";
-import { parseMarkdownSource, type MarkdownSource } from "./markdown_source";
+import { createFileTaskForestCache, type FileTaskForestCache } from "./file_forest_cache";
 import { parseSourceTaskLine } from "./source_block";
 import { transformSourceRow, type PrepareFileContentsForWrite } from "./source_line_editor";
 import { formatLocalDate, getPropertyWriteAdapter, PropertySchemaOption } from "../../parsing/properties";
@@ -37,11 +37,14 @@ export class ArchivePageReader {
 	private events: EventRef[] = [];
 	private timer: number | undefined;
 	private matches: (task: Task) => boolean = () => true;
-	// One file only: paging reuses syntax positions without retaining vault-wide task objects.
-	private sourceCache: { contents: string; sources: MarkdownSource[] } | undefined;
+	private readonly forestCache: FileTaskForestCache;
+	private readonly ownsForestCache: boolean;
 
 	constructor(private vault: Vault, private config: () => ArchiveConfig,
-		private prepareWrite?: PrepareFileContentsForWrite) {}
+		private prepareWrite?: PrepareFileContentsForWrite, forestCache?: FileTaskForestCache) {
+		this.forestCache = forestCache ?? createFileTaskForestCache(1);
+		this.ownsForestCache = !forestCache;
+	}
 
 	open(matches: (task: Task) => boolean) {
 		this.close();
@@ -56,7 +59,7 @@ export class ArchivePageReader {
 	}
 
 	close() {
-		this.sourceCache = undefined;
+		if (this.ownsForestCache) this.forestCache.clear();
 		this.active = false;
 		this.cancel();
 		this.events.forEach(event => this.vault.offref(event));
@@ -150,20 +153,17 @@ export class ArchivePageReader {
 			await checkpoint();
 			this.state.update(state => ({ ...state, progress: `Reading ${file.path}` }));
 			const contents = await this.vault.read(file);
-			const rows = contents.split("\n");
-			const noteTags = config.context.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
-			const fileContext = { ...config.context, noteTags };
-			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
-			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: fileContext, excludedTaskTags: config.excludedTaskTags });
-			const forest = buildTaskForest(tree.roots, file.path);
-			const cardBoard = cardBoardFromSourceTree(tree.nodesByRowIndex, fileContext);
-			const archivedCards = deriveCards(forest, cardBoard, cardPolicy(config.nested), "archived");
+			const parsed = this.forestCache.get(file.path, contents);
+			if (parsed.forest.tasks.length === 0) continue;
+			const noteTags = config.context.inheritNoteTags ? parsed.noteTags : EMPTY_NOTE_TAGS;
+			const fileContext = { ...config.context, noteTags, excludedTaskTags: config.excludedTaskTags };
+			const cardBoard = createCardBoard(fileContext, config.excludedTaskTags);
+			const archivedCards = deriveCards(parsed.forest, cardBoard, cardPolicy(config.nested), "archived");
 			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
 				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
-					fileContext, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node,
-					cardBoard.getPrecomputed(node));
+					fileContext, node.items, node.source, scope, node, cardBoard.getPrecomputed(node));
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };
 				cards.push({ task, file, row: node.rowIndex, raw: node.rawLine });

@@ -58,17 +58,16 @@ describe("text columns", () => {
 		expect(parseTask("- [ ] Work @office #a #b", { columns: [...columns, both] }).column).toBe("office");
 		expect(parseTask("- [ ] Work @office #a #b", { columns: [both, ...columns] }).column).toBe("both");
 	});
-	it("keeps the matched text visible in descriptions and source serialization", () => {
+	it("keeps the matched text visible in descriptions and rendered markdown", () => {
 		const task = parseTask("- [ ] Work @office [[Project A]]", { columns });
 		expect(task.content).toBe("Work @office [[Project A]]");
 		expect(renderTaskMarkdownSource({ content: task.content, displayStatus: task.displayStatus }))
 			.toBe("- [ ] Work @office [[Project A]]");
-		expect(task.serialise()).toBe("- [ ] Work @office [[Project A]]");
 		const done = parseTask("- [x] Work @office", { columns });
 		expect(done.done).toBe(true);
 		expect(done.column).toBeUndefined();
 		expect(done.taggedColumn).toBe("office");
-		expect(done.serialise()).toBe("- [x] Work @office");
+		expect(done.content).toBe("Work @office");
 	});
 	it("migrates trimmed literals and exposes the rule and header", () => {
 		const column = migrateColumnDefinitions([{ ...columns[0], label: " @Office " }])[0]!;

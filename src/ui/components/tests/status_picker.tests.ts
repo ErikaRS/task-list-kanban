@@ -7,7 +7,7 @@ import type { TaskActions } from "../../tasks/actions";
 import type { StatusChoiceSection } from "../../tasks/status_choices";
 import TaskComponent from "../task.svelte";
 import TaskSourceStatusButton from "../TaskSourceStatusButton.svelte";
-import type { SourceTaskNode } from "../../tasks/source_block";
+import type { TaskNode } from "../../tasks/task_tree";
 import { SELECTED_CARDS, type SelectedCards } from "../../selection/task_selection_store";
 import { parseTask } from "../../tasks/tests/task_test_helpers";
 import { cancelTouchDrag } from "../../dnd/touch_drag";
@@ -205,9 +205,9 @@ it("opens on a subtask's marker and writes only that subtask", async () => {
 	const actions = createActions();
 	const task = parseTask("- [ ] Parent");
 	const node = {
-		kind: "task", rowIndex: 1, indentation: "  ", rawLine: "  - [/] Book the venue", content: "Book the venue",
-		status: "/", taskVisibility: "visible", sourceChildren: [],
-	} as unknown as SourceTaskNode;
+		kind: "task", id: "sub1", path: "/", rowIndex: 1, indentation: "  ", rawLine: "  - [/] Book the venue", content: "Book the venue",
+		status: "/", blockLink: undefined, tags: new Set(), source: undefined, parent: undefined, items: [],
+	} as unknown as TaskNode;
 	component = new TaskSourceStatusButton({ target: host, props: { task, taskActions: actions as unknown as TaskActions, node } });
 	const button = host.querySelector<HTMLElement>(".source-row-status")!;
 	expect(button.dataset.touchDrag).toBe("ignore");

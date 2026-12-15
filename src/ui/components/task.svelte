@@ -617,7 +617,7 @@
 	const fadeTimers = new Set<ReturnType<typeof setTimeout>>();
 	$: trackClosedSubtasks(task, hidingCompleted);
 	function trackClosedSubtasks(current: Task, hiding: boolean) {
-		const subtasks = getVisibleSourceTaskDescendants(current.sourceChildren);
+		const subtasks = getVisibleSourceTaskDescendants(current.sourceChildren, (node) => current.sourceTaskVisibility(node));
 		const nowOpen = new Set(subtasks.filter((node) => !current.isSourceTaskClosed(node)).map((node) => node.rowIndex));
 		const justClosed = hiding
 			? subtasks.map((node) => node.rowIndex).filter((row) => openRowIndexes.has(row) && !nowOpen.has(row))
@@ -645,8 +645,11 @@
 		? withoutSeparateCards(task.previewSourceChildren, task.scope)
 		: task.previewSourceChildren;
 	$: renderedChildren = hidingCompleted
-		? filterCompletedSourceNodes(shownChildren,
-			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex))
+		? filterCompletedSourceNodes(
+			shownChildren,
+			(node) => task.isSourceTaskClosed(node) && !fadingRowIndexes.has(node.rowIndex),
+			(node) => task.sourceTaskVisibility(node),
+		)
 		: shownChildren;
 </script>
 

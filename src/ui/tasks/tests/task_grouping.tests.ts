@@ -5,6 +5,7 @@ import {
 	getTaskTagGroupValue,
 	taskBelongsToGroup,
 } from "../task_grouping";
+import { replacePlacementTags } from "../column_change";
 import type { Task } from "../task";
 import { parseTask } from "./task_test_helpers";
 import { UNIVERSAL_STATUS_PROPERTY_KEY } from "../../../parsing/properties/property_schema";
@@ -217,7 +218,7 @@ describe("tag-prefix grouping", () => {
 	});
 
 	// Mirrors the work performed by the `updateSwimlaneTag` action, which resolves
-	// the task's current group tag and then rewrites it onto the new swimlane.
+	// the task's current group tag and rewrites it onto the new swimlane line.
 	describe("swimlane reassignment (updateSwimlaneTag path)", () => {
 		function moveTaskToSwimlane(
 			task: ReturnType<typeof parseTask>,
@@ -227,51 +228,57 @@ describe("tag-prefix grouping", () => {
 			includeTags?: string[],
 		) {
 			const oldTag = getTaskTagGroupValue(task, { kind: "tag-prefix", prefix, includeTags }, excludedTags);
-			task.replaceTag(oldTag, newTag);
+			const nextLine = replacePlacementTags(
+				task.originalLine,
+				oldTag ? [oldTag] : [],
+				newTag ? [newTag] : [],
+				task.noteTags,
+			);
+			return { nextLine, nextTask: parseTask(nextLine) };
 		}
 
 		it("rewrites the prefixed tag when moving between swimlanes", () => {
 			const task = parseTask("- [ ] Ship it #Sprint-1 #column");
-			moveTaskToSwimlane(task, "Sprint-2", "Sprint-");
+			const { nextLine, nextTask } = moveTaskToSwimlane(task, "Sprint-2", "Sprint-");
 
-			expect(task.tags.has("Sprint-1")).toBe(false);
-			expect(task.tags.has("Sprint-2")).toBe(true);
-			expect(task.serialise()).toBe("- [ ] Ship it #Sprint-2 #column");
+			expect(nextTask.tags.has("Sprint-1")).toBe(false);
+			expect(nextTask.tags.has("Sprint-2")).toBe(true);
+			expect(nextLine).toBe("- [ ] Ship it #Sprint-2 #column");
 		});
 
 		it("adds a tag when moving an unassigned task into a swimlane", () => {
 			const task = parseTask("- [ ] Ship it #column");
-			moveTaskToSwimlane(task, "Sprint-2", "Sprint-");
+			const { nextLine, nextTask } = moveTaskToSwimlane(task, "Sprint-2", "Sprint-");
 
-			expect(task.tags.has("Sprint-2")).toBe(true);
-			expect(task.serialise()).toBe("- [ ] Ship it #Sprint-2 #column");
+			expect(nextTask.tags.has("Sprint-2")).toBe(true);
+			expect(nextLine).toBe("- [ ] Ship it #column #Sprint-2");
 		});
 
 		it("removes the prefixed tag when moving into the Unassigned swimlane", () => {
 			const task = parseTask("- [ ] Ship it #Sprint-1 #column");
-			moveTaskToSwimlane(task, null, "Sprint-");
+			const { nextLine, nextTask } = moveTaskToSwimlane(task, null, "Sprint-");
 
-			expect(task.tags.has("Sprint-1")).toBe(false);
-			expect(task.serialise()).toBe("- [ ] Ship it #column");
+			expect(nextTask.tags.has("Sprint-1")).toBe(false);
+			expect(nextLine).toBe("- [ ] Ship it #column");
 		});
 
 		it("ignores excluded tags when resolving the tag to replace", () => {
 			const task = parseTask("- [ ] Ship it #Sprint-1 #status/active");
-			moveTaskToSwimlane(task, "Sprint-2", "Sprint-", ["status/active"]);
+			const { nextTask } = moveTaskToSwimlane(task, "Sprint-2", "Sprint-", ["status/active"]);
 
 			// The excluded tag is untouched; only the sprint tag is rewritten.
-			expect(task.tags.has("status/active")).toBe(true);
-			expect(task.tags.has("Sprint-2")).toBe(true);
-			expect(task.tags.has("Sprint-1")).toBe(false);
+			expect(nextTask.tags.has("status/active")).toBe(true);
+			expect(nextTask.tags.has("Sprint-2")).toBe(true);
+			expect(nextTask.tags.has("Sprint-1")).toBe(false);
 		});
 
 		it("removes the included source tag when moving a multi-group task", () => {
 			const task = parseTask("- [ ] Ship it #Sprint-1 #Sprint-2 #column");
-			moveTaskToSwimlane(task, "Sprint-3", "Sprint-", [], ["Sprint-2", "Sprint-1"]);
+			const { nextTask } = moveTaskToSwimlane(task, "Sprint-3", "Sprint-", [], ["Sprint-2", "Sprint-1"]);
 
-			expect(task.tags.has("Sprint-1")).toBe(true);
-			expect(task.tags.has("Sprint-2")).toBe(false);
-			expect(task.tags.has("Sprint-3")).toBe(true);
+			expect(nextTask.tags.has("Sprint-1")).toBe(true);
+			expect(nextTask.tags.has("Sprint-2")).toBe(false);
+			expect(nextTask.tags.has("Sprint-3")).toBe(true);
 		});
 	});
 });

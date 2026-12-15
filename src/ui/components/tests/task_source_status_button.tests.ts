@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import type { TaskActions } from "../../tasks/actions";
-import type { SourceTaskNode } from "../../tasks/source_block";
+import type { TaskNode } from "../../tasks/task_tree";
 import type { Task } from "../../tasks/task";
 import TaskSourceStatusButton from "../TaskSourceStatusButton.svelte";
 
@@ -17,9 +17,9 @@ it("cycles the subtask and reports a failed write", async () => {
 	const host = document.createElement("div");
 	document.body.append(host);
 	component = new TaskSourceStatusButton({ target: host, props: {
-		task: { id: "t1", isSourceTaskStatusDone: () => false } as unknown as Task,
+		task: { id: "t1", isSourceTaskStatusDone: () => false, sourceTaskVisibility: () => "visible" } as unknown as Task,
 		taskActions: { toggleSourceTaskStatus } as unknown as TaskActions,
-		node: { rowIndex: 3, status: " ", taskVisibility: "visible" } as SourceTaskNode,
+		node: { rowIndex: 3, status: " " } as TaskNode,
 	} });
 
 	host.querySelector("button")!.click();

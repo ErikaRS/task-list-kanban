@@ -14,7 +14,7 @@ import {
 	usesStatusMatching,
 	usesTagMatching,
 } from "../columns/definitions";
-import { validateArchiveStatusMarkers } from "../tasks/task";
+import { validateArchiveStatusMarkers } from "../tasks/status_markers";
 
 export function getColumnValidationError(
 	columns: ColumnDefinition[],

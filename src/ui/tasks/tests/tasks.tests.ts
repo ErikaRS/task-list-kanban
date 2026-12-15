@@ -8,16 +8,13 @@ import {
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
 } from "../task";
-import { filterCompletedSourceNodes, flattenSourceBlockNodes, getVisibleSourceTaskDescendants } from "../source_block";
-import type { ColumnDefinition, ColumnPlacementTagTable } from "../../columns/columns";
+import { filterCompletedSourceNodes, getVisibleSourceTaskDescendants } from "../source_block";
+import { flattenTreeItems, type TaskNode } from "../task_tree";
+import type { ColumnDefinition } from "../../columns/columns";
 
 const columns: ColumnDefinition[] = [
 	{ id: "todo" as never, label: "Todo", matchMode: "name", matchTags: [] },
 ];
-
-const placementTags: ColumnPlacementTagTable = {
-	todo: ["todo"],
-} as never;
 
 describe("updateMapsFromFile", () => {
 	afterEach(() => {
@@ -72,7 +69,6 @@ describe("updateMapsFromFile", () => {
 				}),
 			} as never,
 			columnDefinitionsStore: writable(columns),
-			columnPlacementTagTableStore: writable(placementTags),
 			consolidateTags: false,
 			doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
 			cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,
@@ -124,13 +120,12 @@ describe("updateMapsFromFile", () => {
 		expect(tasks[0]?.sourceBlockLineCount).toBe(4);
 		expect(tasks[0]?.sourceChildren).toMatchObject([
 			{
-				kind: "raw",
+				kind: "note",
 				rowIndex: 1,
 				rawLine: "  - B",
-				sourceChildren: [
+				items: [
 					{
 						kind: "task",
-						taskVisibility: "visible",
 						rowIndex: 2,
 						content: "C #todo",
 					},
@@ -138,11 +133,11 @@ describe("updateMapsFromFile", () => {
 			},
 			{
 				kind: "task",
-				taskVisibility: "visible",
 				rowIndex: 3,
 				content: "D #todo",
 			},
 		]);
+		expect(tasks[0]?.sourceTaskVisibility(tasks[0].sourceChildren[1] as TaskNode)).toBe("visible");
 	});
 
 	it("does not count raw or ignored task rows as visible task ancestors", async () => {
@@ -209,8 +204,11 @@ describe("updateMapsFromFile", () => {
 		);
 
 		expect(tasks).toHaveLength(1);
-		const parentTask = tasks[0];
-		const descendants = getVisibleSourceTaskDescendants(parentTask.sourceChildren);
+		const parentTask = tasks[0]!;
+		const descendants = getVisibleSourceTaskDescendants(
+			parentTask.sourceChildren,
+			(node) => parentTask.sourceTaskVisibility(node),
+		);
 
 		// Descendants should only contain C, E, and G. Not B, D, F.
 		expect(descendants.map((d) => d.content)).toEqual(["C #todo", "E #todo", "G #todo"]);
@@ -234,10 +232,14 @@ describe("filterCompletedSourceNodes", () => {
 	async function hideCompleted(lines: string[], options: { ignoredStatusMarkers?: string } = {}) {
 		const { tasks } = await parseFileTasks(lines.join("\n"), { treatNestedTasksAsSubtasks: true, ...options });
 		const task = tasks[0]!;
-		const before = flattenSourceBlockNodes(task.sourceChildren).length;
-		const kept = filterCompletedSourceNodes(task.sourceChildren, (node) => task.isSourceTaskClosed(node));
-		expect(flattenSourceBlockNodes(task.sourceChildren)).toHaveLength(before); // input not mutated
-		return flattenSourceBlockNodes(kept).map((node) => node.rawLine.trim());
+		const before = flattenTreeItems(task.sourceChildren).length;
+		const kept = filterCompletedSourceNodes(
+			task.sourceChildren,
+			(node) => task.isSourceTaskClosed(node),
+			(node) => task.sourceTaskVisibility(node),
+		);
+		expect(flattenTreeItems(task.sourceChildren)).toHaveLength(before); // input not mutated
+		return flattenTreeItems(kept).map((node) => node.rawLine.trim());
 	}
 
 	it("drops closed subtasks with their notes but keeps closed ancestors of open work", async () => {
@@ -285,11 +287,11 @@ describe("previewSourceChildren", () => {
 	it("leaves out nested tasks that are their own cards and keeps other nested content", async () => {
 		const { tasks } = await parseFileTasks(source, { ignoredStatusMarkers: "?" });
 		const parent = tasks.find(task => task.content === "Plan launch")!;
-		expect(flattenSourceBlockNodes(parent.previewSourceChildren).map(node => node.rawLine.trim())).toEqual([
+		expect(flattenTreeItems(parent.previewSourceChildren).map(node => node.rawLine.trim())).toEqual([
 			"- notes from kickoff",
 			"- [?] Question",
 		]);
-		expect(flattenSourceBlockNodes(parent.sourceChildren)).toHaveLength(7); // writes still see everything
+		expect(flattenTreeItems(parent.sourceChildren)).toHaveLength(7); // writes still see everything
 	});
 
 	it("previews every nested row when nested tasks are subtasks", async () => {
@@ -363,7 +365,6 @@ async function parseFileTasks(
 			read: vi.fn(async () => contents),
 		} as never,
 		columnDefinitionsStore: writable(columns),
-		columnPlacementTagTableStore: writable(placementTags),
 		consolidateTags: false,
 		inheritNoteTags: options.inheritNoteTags ?? false,
 		doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,

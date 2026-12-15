@@ -20,7 +20,7 @@ function harness(source: Record<string, string>, settings: Partial<SettingValues
 	};
 	const markers = getMarkerSettings({ ...defaultSettings, ...settings });
 	const config = {
-		context: { ...markers, columnDefinitions: [], columnPlacementTagTable: {} },
+		context: { ...markers, columnDefinitions: [] },
 		excludedTaskTags: markers.excludedTaskTags,
 		nested: markers.treatNestedTasksAsSubtasks,
 		includes: (path: string) => path.startsWith("scope/") && path.endsWith(".md"),

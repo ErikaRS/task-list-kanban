@@ -1,5 +1,5 @@
 import type { TFile, Vault } from "obsidian";
-import { createColumnData, type ColumnDefinition, type ColumnTag } from "../columns/columns";
+import type { ColumnDefinition, ColumnTag } from "../columns/columns";
 import type { SettingValues } from "./settings_store";
 import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import {
@@ -16,8 +16,8 @@ import {
 import { changeColumnTransform } from "../tasks/column_change";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { readFileRows, writeFileRows } from "../tasks/source_line_editor";
-import { buildSourceTree, getMarkerSettings, visibilityFromSourceTree } from "../tasks/tasks";
-import { buildTaskForest } from "../tasks/task_tree";
+import { createCardBoard, getMarkerSettings } from "../tasks/tasks";
+import { parseTaskForest } from "../tasks/task_tree";
 import { cardPolicy } from "../tasks/task_cards";
 import { effectiveTaskLineFacts, placeTaskLine, readTaskLine, subtaskStatusPlaces } from "../tasks/task_reading";
 
@@ -105,20 +105,16 @@ async function updateFileForChangedColumns(
 	const noteTags = markerSettings.inheritNoteTags
 		? getNoteTagsFromContents(normalizedContents)
 		: EMPTY_NOTE_TAGS;
+	const forest = parseTaskForest(normalizedContents, file.path);
+	if (forest.tasks.length === 0) {
+		return false;
+	}
 	const parseContext = {
 		columnDefinitions: oldColumnDefinitions,
-		columnPlacementTagTable: createColumnData(oldColumnDefinitions).columnPlacementTagTable,
 		...markerSettings,
 		noteTags,
 	};
-	const { roots, nodesByRowIndex } = buildSourceTree({
-		rows,
-		fileHandle: file,
-		parseContext,
-		excludedTaskTags: markerSettings.excludedTaskTags,
-	});
-	const forest = buildTaskForest(roots, file.path);
-	const visibilityOf = visibilityFromSourceTree(nodesByRowIndex);
+	const { visibilityOf } = createCardBoard(parseContext, markerSettings.excludedTaskTags);
 	const policy = cardPolicy(markerSettings.treatNestedTasksAsSubtasks);
 	const doneStatusMarker = Array.from(markerSettings.doneStatusMarkers)[0] ?? "x";
 	let changed = false;

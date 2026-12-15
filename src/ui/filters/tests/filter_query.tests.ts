@@ -14,37 +14,40 @@ import {
 import { DataviewSchema, TasksPluginSchema } from "../../../parsing/properties";
 import { parseDateOnly } from "../../../parsing/properties/value_parsers";
 import type { TaskPropertyMap } from "../../../parsing/properties/property_schema";
-import type {
-	SourceBlockNode,
-	SourceRawNode,
-	SourceTaskNode,
-} from "../../tasks/source_block";
+import type { NoteNode, TaskNode, TreeItem } from "../../tasks/task_tree";
 
 const DATE_KEYS = ["due", "scheduled", "start", "done", "created"];
 
 function subtaskNode(
 	content: string,
-	children: SourceBlockNode[] = [],
-): SourceTaskNode {
+	children: TreeItem[] = [],
+): TaskNode {
 	return {
 		kind: "task",
-		taskVisibility: "visible",
+		id: `id:${content}`,
+		path: "notes.md",
 		rowIndex: 0,
 		rawLine: `\t- [ ] ${content}`,
 		indentation: "\t",
+		source: undefined,
+		parent: undefined,
 		status: " ",
 		content,
-		sourceChildren: children,
+		blockLink: undefined,
+		tags: new Set(),
+		items: children,
 	};
 }
 
-function noteNode(text: string): SourceRawNode {
+function noteNode(text: string): NoteNode {
 	return {
-		kind: "raw",
+		kind: "note",
 		rowIndex: 0,
 		rawLine: `\t${text}`,
 		indentation: "\t",
-		sourceChildren: [],
+		source: undefined,
+		parent: undefined,
+		items: [],
 	};
 }
 
@@ -53,7 +56,7 @@ function task(overrides: {
 	path?: string;
 	tags?: string[];
 	properties?: Record<string, Date>;
-	sourceChildren?: SourceBlockNode[];
+	sourceChildren?: TreeItem[];
 }): FilterableTask {
 	const properties: TaskPropertyMap = new Map();
 	for (const [key, value] of Object.entries(overrides.properties ?? {})) {
@@ -563,7 +566,7 @@ describe("property filters", () => {
 	const dataview = new DataviewSchema();
 	const tasksPlugin = new TasksPluginSchema();
 
-	function task(rawLine: string, schema: { parseProperties(line: string): FilterableTask["properties"] } = dataview, sourceChildren?: SourceBlockNode[]): FilterableTask {
+	function task(rawLine: string, schema: { parseProperties(line: string): FilterableTask["properties"] } = dataview, sourceChildren?: TreeItem[]): FilterableTask {
 		return {
 			content: rawLine.replace(/^- \[.\] /, ""),
 			path: "notes.md",
@@ -709,16 +712,7 @@ describe("property filters", () => {
 		});
 
 		it("reads only the card's own line, not nested children", () => {
-			const child: SourceBlockNode = {
-				kind: "task",
-				taskVisibility: "visible",
-				rowIndex: 1,
-				rawLine: "\t- [ ] child [project:: website]",
-				indentation: "\t",
-				status: " ",
-				content: "child [project:: website]",
-				sourceChildren: [],
-			};
+			const child = subtaskNode("child [project:: website]");
 			const parent = task("- [ ] parent", dataview, [child]);
 			const query = parseFilterQuery("project::website", DATE_KEYS);
 			expect(taskMatchesFilterQuery(parent, query, TODAY)).toBe(false);

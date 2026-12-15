@@ -1,27 +1,6 @@
-import { editableMarkdownSource, markdownBlock, markdownBody, type MarkdownSource } from "./markdown_source";
-
-export type SourceBlockNode = SourceTaskNode | SourceRawNode;
-
-export type SourceTaskNode = {
-	source?: MarkdownSource;
-	kind: "task";
-	taskVisibility: "visible" | "ignored" | "archived";
-	rowIndex: number;
-	rawLine: string;
-	indentation: string;
-	status: string;
-	content: string;
-	sourceChildren: SourceBlockNode[];
-};
-
-export type SourceRawNode = {
-	source?: MarkdownSource;
-	kind: "raw";
-	rowIndex: number;
-	rawLine: string;
-	indentation: string;
-	sourceChildren: SourceBlockNode[];
-};
+import { editableMarkdownSource, markdownBlock, markdownBody } from "./markdown_source";
+import type { VisibilityOf } from "./task_cards";
+import { flattenTreeItems, type NoteNode, type TaskNode, type TreeItem } from "./task_tree";
 
 export type ParsedTaskLine = {
 	indentation: string;
@@ -44,61 +23,58 @@ export function parseSourceTaskLine(input: string): ParsedTaskLine | null {
 	return { indentation, bullet, status, content };
 }
 
-export function getSourceNodeText(node: SourceBlockNode): string {
+export function getSourceNodeText(node: TreeItem): string {
 	if (node.source) return markdownBody(node.source);
 	return node.kind === "task"
 		? node.content
 		: node.rawLine.slice(node.indentation.length);
 }
 
-export function getRawListItemText(node: SourceRawNode): string | null {
+export function getRawListItemText(node: NoteNode): string | null {
 	if (node.source?.listPrefix) return markdownBody(node.source);
 	const match = node.rawLine.slice(node.indentation.length).match(/^[-*+]\s+(.+)$/);
 	return match?.[1] ?? null;
 }
 
-export function getSourceNodePreview(node: SourceBlockNode): string {
-	if (!node.source) return getRawListItemTextIfRaw(node) ?? getSourceNodeText(node);
+export function getSourceNodePreview(node: TreeItem): string {
+	if (!node.source) return getRawListItemTextIfNote(node) ?? getSourceNodeText(node);
 	const definitions = node.source.referenceDefinitions ? "\n\n" + node.source.referenceDefinitions : "";
 	return markdownBlock(editableMarkdownSource(node.source)) + definitions;
 }
 
-function getRawListItemTextIfRaw(node: SourceBlockNode): string | null {
-	return node.kind === "raw" ? getRawListItemText(node) : null;
+function getRawListItemTextIfNote(node: TreeItem): string | null {
+	return node.kind === "note" ? getRawListItemText(node) : null;
 }
 
-export function getVisibleSourceTaskDescendants(nodes: SourceBlockNode[]): SourceTaskNode[] {
-	return flattenSourceBlockNodes(nodes).filter(
-		(node): node is SourceTaskNode => node.kind === "task" && node.taskVisibility === "visible",
+export function getVisibleSourceTaskDescendants(
+	nodes: readonly TreeItem[],
+	visibilityOf: VisibilityOf,
+): TaskNode[] {
+	return flattenTreeItems(nodes).filter(
+		(node): node is TaskNode => node.kind === "task" && visibilityOf(node) === "visible",
 	);
 }
 
 /**
  * The source tree to render with completed subtasks hidden (SPEC 0059).
  * A closed task node is dropped with its whole subtree unless that subtree
- * holds an open visible task. Raw and ignored-status rows are never dropped
+ * holds an open visible task. Note and ignored-status rows are never dropped
  * on their own. Kept nodes are copies, so the parsed tree is not mutated;
  * row indexes are unchanged, so row actions still address the right rows.
  */
 export function filterCompletedSourceNodes(
-	nodes: SourceBlockNode[],
-	isClosed: (node: SourceTaskNode) => boolean,
-): SourceBlockNode[] {
-	const isOpenTask = (node: SourceBlockNode) =>
-		node.kind === "task" && node.taskVisibility === "visible" && !isClosed(node);
-	const hasOpenDescendant = (node: SourceBlockNode) => flattenSourceBlockNodes(node.sourceChildren).some(isOpenTask);
+	nodes: readonly TreeItem[],
+	isClosed: (node: TaskNode) => boolean,
+	visibilityOf: VisibilityOf,
+): TreeItem[] {
+	const isOpenTask = (node: TreeItem) =>
+		node.kind === "task" && visibilityOf(node) === "visible" && !isClosed(node);
+	const hasOpenDescendant = (node: TreeItem) => flattenTreeItems(node.items).some(isOpenTask);
 	return nodes.flatMap((node) => {
-		const closed = node.kind === "task" && node.taskVisibility !== "ignored" && isClosed(node);
+		const closed = node.kind === "task" && visibilityOf(node) !== "ignored" && isClosed(node);
 		if (closed && !hasOpenDescendant(node)) return [];
-		return [{ ...node, sourceChildren: filterCompletedSourceNodes(node.sourceChildren, isClosed) }];
+		return [{ ...node, items: filterCompletedSourceNodes(node.items, isClosed, visibilityOf) }];
 	});
-}
-
-export function flattenSourceBlockNodes(nodes: SourceBlockNode[]): SourceBlockNode[] {
-	return nodes.flatMap((node) => [
-		node,
-		...flattenSourceBlockNodes(node.sourceChildren),
-	]);
 }
 
 const sourceTaskLineRegex = /^(\s*)([-*+])\s\[([^[\]]*)\]\s(.+)/;

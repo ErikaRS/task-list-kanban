@@ -1,4 +1,5 @@
 import type { Task } from "../tasks/task";
+import { resolveBoardColumn } from "../tasks/task_reading";
 import type { ColumnTag, DefaultColumns, ColumnDefinition } from "../columns/columns";
 import { VisibilityOption, FlowDirection, type SettingValues } from "../settings/settings_store";
 import {
@@ -64,18 +65,12 @@ export function deriveBoardMatrix(
 	}
 
 	for (const task of tasks) {
-		if (task.done || task.column === "done") {
-			tasksByPrimary["done"]!.push(task);
-		} else if (task.column === "archived") {
-			// ignored
-		} else if (task.column) {
-			if (!tasksByPrimary[task.column]) {
-				tasksByPrimary[task.column] = [];
-			}
-			tasksByPrimary[task.column]!.push(task);
-		} else {
-			tasksByPrimary["uncategorised"]!.push(task);
+		const bucket = resolveBoardColumn(task);
+		if (!bucket) continue;
+		if (!tasksByPrimary[bucket]) {
+			tasksByPrimary[bucket] = [];
 		}
+		tasksByPrimary[bucket].push(task);
 	}
 
 	// Apply primary-bucket ordering. Property sort falls back to file order as a

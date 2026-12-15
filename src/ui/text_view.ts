@@ -19,6 +19,7 @@ import { ArchivePageReader } from "./tasks/archive_reader";
 import { getMarkerSettings } from "./tasks/tasks";
 import { shouldIncludeFilePath } from "./tasks/scope";
 import { createTasksStore } from "./tasks/store";
+import type { FileTaskForestCache } from "./tasks/file_forest_cache";
 import { getDailyNoteSource } from "./tasks/daily_note";
 import type { Task } from "./tasks/task";
 import type { TaskActions } from "./tasks/actions";
@@ -107,6 +108,7 @@ export class KanbanView extends TextFileView {
 		private readonly onCreateBoardFromDashboard?: (view: KanbanView) => Promise<boolean>,
 		private readonly onDeleteBoardFromDashboard?: (path: string) => Promise<boolean>,
 		private readonly subtaskDeleteConfirmation?: SubtaskDeleteConfirmationForBoard,
+		forestCache?: FileTaskForestCache,
 	) {
 		super(leaf);
 
@@ -135,13 +137,12 @@ export class KanbanView extends TextFileView {
 		this.archiveReader = new ArchivePageReader(this.app.vault, () => {
 			const markers = getMarkerSettings(get(this.settingsStore));
 			return {
-				context: { ...markers, columnDefinitions: get(this.columnDefinitionsStore),
-					columnPlacementTagTable: get(this.columnPlacementTagTableStore) },
+				context: { ...markers, columnDefinitions: get(this.columnDefinitionsStore) },
 				excludedTaskTags: markers.excludedTaskTags,
 				nested: markers.treatNestedTasksAsSubtasks,
 				includes: path => shouldIncludeFilePath(path, this.filenameFilter, this.excludeFilter, this.scopeBoardFolderPath),
 			};
-		}, (file, content) => this.prepareTaskWriteContent(file, content));
+		}, (file, content) => this.prepareTaskWriteContent(file, content), forestCache);
 
 		const { tasksStore, tasksReadyStore, taskActions, initialise } = createTasksStore(
 			this.app.vault,
@@ -157,6 +158,7 @@ export class KanbanView extends TextFileView {
 			(fileHandle, nextContent) => this.prepareTaskWriteContent(fileHandle, nextContent),
 			path => this.archiveReader.invalidate(path),
 			() => getDailyNoteSource(this.app, get(this.settingsStore).dailyNotePath ?? ""),
+			forestCache,
 		);
 
 		this.tasksStore = tasksStore;

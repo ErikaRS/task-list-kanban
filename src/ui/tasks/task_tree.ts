@@ -3,9 +3,8 @@
 // list block is a `NoteNode`. Cards, columns, visibility, counts, and
 // filters are derived from this tree per board, never stored on it.
 import { getTagsFromContent } from "../../parsing/tags/tags";
-import type { MarkdownSource } from "./markdown_source";
-import type { SourceBlockNode } from "./source_block";
-import { createTaskNodeId, parseTaskLineFacts } from "./task";
+import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
+import { createTaskNodeId, tryParseTaskLineFacts } from "./task";
 
 export type TreeItem = TaskNode | NoteNode;
 
@@ -41,55 +40,107 @@ export type NoteNode = TreeItemBase & {
 
 export type TaskForest = {
 	readonly path: string;
-	/** Top-level items in file order. */
+	/** Top-level task-bearing items in file order. */
 	readonly roots: readonly TreeItem[];
 	/** Every task node in file order. */
 	readonly tasks: readonly TaskNode[];
 	readonly byRowIndex: ReadonlyMap<number, TreeItem>;
 };
 
+const EMPTY_BY_ROW_INDEX: ReadonlyMap<number, TreeItem> = new Map();
+
+export function createEmptyTaskForest(path: string): TaskForest {
+	return { path, roots: [], tasks: [], byRowIndex: EMPTY_BY_ROW_INDEX };
+}
+
 /**
- * Builds the task tree of one file from its parsed source blocks. Reads only
- * the line facts, so every board reading the file gets the same tree.
+ * Conservative fast pre-check before invoking the Markdown AST parser.
+ * Matches any line that could parse as a Markdown task line (including optional
+ * leading BOM), so files with zero task-like lines skip `fromMarkdown` cleanly.
  */
-export function buildTaskForest(roots: readonly SourceBlockNode[], path: string): TaskForest {
+const taskLikeLineRegex = /^\uFEFF?[^\S\r\n]*[-*+][^\S\r\n]\[[^[\]\r\n]*\][^\S\r\n]/m;
+
+export function hasTaskLikeLine(contents: string): boolean {
+	return taskLikeLineRegex.test(contents);
+}
+
+/**
+ * Parses a Markdown file's contents directly into its board-independent
+ * `TaskForest`. Every board reading the file gets the exact same tree.
+ */
+export function parseTaskForest(contents: string, path: string): TaskForest {
+	if (!hasTaskLikeLine(contents)) {
+		return createEmptyTaskForest(path);
+	}
+	return buildTaskForestFromSources(parseMarkdownSource(contents), path);
+}
+
+/**
+ * Builds the task tree of one file directly from its parsed `MarkdownSource`
+ * blocks. Reads only line facts, so every board reading the file gets the same
+ * tree. Top-level non-task blocks with no task descendants are omitted so
+ * prose-heavy notes keep minimal memory in cache.
+ */
+export function buildTaskForestFromSources(sources: readonly MarkdownSource[], path: string): TaskForest {
 	const byRowIndex = new Map<number, TreeItem>();
 	const tasks: TaskNode[] = [];
+	const roots: TreeItem[] = [];
 
-	function convert(block: SourceBlockNode, parent: TreeItem | undefined): TreeItem {
+	function build(source: MarkdownSource, parent: TreeItem | undefined): { item: TreeItem; hasTask: boolean } {
+		const rawLine = sourceLines(source.raw)[0] ?? "";
+		const facts = source.listPrefix ? tryParseTaskLineFacts(rawLine) : null;
 		const items: TreeItem[] = [];
 		const base = {
-			rowIndex: block.rowIndex,
-			rawLine: block.rawLine,
-			indentation: block.indentation,
-			source: block.source,
+			rowIndex: source.rowIndex,
+			rawLine,
+			indentation: source.indentation,
+			source,
 			parent,
 			items,
 		};
 		let item: TreeItem;
-		if (block.kind === "task") {
-			const facts = parseTaskLineFacts(block.rawLine);
+		let hasTask = false;
+		if (facts) {
 			const task: TaskNode = {
 				...base,
 				kind: "task",
-				id: createTaskNodeId(facts.content, path, block.rowIndex),
+				id: createTaskNodeId(facts.content, path, source.rowIndex),
 				path,
 				status: facts.status || " ",
 				content: facts.content,
 				blockLink: facts.blockLink,
 				tags: getTagsFromContent(facts.content),
 			};
-			tasks.push(task);
 			item = task;
+			hasTask = true;
 		} else {
 			item = { ...base, kind: "note" };
 		}
-		byRowIndex.set(item.rowIndex, item);
-		for (const child of block.sourceChildren) items.push(convert(child, item));
-		return item;
+		for (const childSource of source.children) {
+			const child = build(childSource, item);
+			items.push(child.item);
+			if (child.hasTask) hasTask = true;
+		}
+		return { item, hasTask };
 	}
 
-	return { path, roots: roots.map((root) => convert(root, undefined)), tasks, byRowIndex };
+	function index(item: TreeItem): void {
+		byRowIndex.set(item.rowIndex, item);
+		if (item.kind === "task") tasks.push(item);
+		for (const child of item.items) index(child);
+	}
+
+	for (const source of sources) {
+		// Top-level non-list blocks (headings, paragraphs, code blocks, tables)
+		// never have children and can never contain a task.
+		if (!source.listPrefix && source.children.length === 0) continue;
+		const built = build(source, undefined);
+		if (!built.hasTask) continue;
+		roots.push(built.item);
+		index(built.item);
+	}
+
+	return { path, roots, tasks, byRowIndex };
 }
 
 /** The nearest task an item is nested under, through any notes between. */
@@ -102,4 +153,9 @@ export function enclosingTask(item: TreeItem): TaskNode | undefined {
 /** Every item under `item`, depth first, in file order. */
 export function descendantsOf(item: TreeItem): TreeItem[] {
 	return item.items.flatMap((child) => [child, ...descendantsOf(child)]);
+}
+
+/** Flattens a slice of tree items depth first, in file order. */
+export function flattenTreeItems(items: readonly TreeItem[]): TreeItem[] {
+	return items.flatMap((item) => [item, ...flattenTreeItems(item.items)]);
 }

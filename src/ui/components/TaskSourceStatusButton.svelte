@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Notice, Platform } from "obsidian";
 	import type { TaskActions } from "../tasks/actions";
-	import type { SourceTaskNode } from "../tasks/source_block";
+	import type { TaskNode } from "../tasks/task_tree";
 	import type { Task } from "../tasks/task";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
 	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
@@ -9,10 +9,10 @@
 
 	export let task: Task;
 	export let taskActions: TaskActions;
-	export let node: SourceTaskNode;
+	export let node: TaskNode;
 
 	$: isDone = task.isSourceTaskStatusDone(node.status);
-	$: isIgnored = node.taskVisibility === "ignored";
+	$: isIgnored = task.sourceTaskVisibility(node) === "ignored";
 	$: isChecked = isDone || isIgnored;
 	$: displayStatusIsCustom = node.status !== " ";
 

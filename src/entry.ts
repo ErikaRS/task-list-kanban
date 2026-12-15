@@ -34,6 +34,7 @@ import {
 } from "./ui/boards/board_creation";
 import { trashBoardFile } from "./ui/boards/board_deletion";
 import { openCreateCardModal } from "./ui/tasks/create_card_modal";
+import { createFileTaskForestCache, type FileTaskForestCache } from "./ui/tasks/file_forest_cache";
 
 export default class Base extends Plugin {
 	private readonly globalSettingsStore = createGlobalSettingsStore();
@@ -61,14 +62,28 @@ export default class Base extends Plugin {
 	private boardIndex: BoardIndex | undefined;
 	private boardStats: BoardStatsService | undefined;
 	private embedSnapshots: BoardSnapshotCache | undefined;
+	private forestCache: FileTaskForestCache | undefined;
 
 	async onload() {
 		this.globalSettingsStore.set(parseGlobalSettings(await this.loadData()));
+		const forestCache = createFileTaskForestCache();
+		this.forestCache = forestCache;
+		this.registerEvent(
+			this.app.vault.on("delete", (file) => {
+				forestCache.invalidate(file.path);
+			}),
+		);
+		this.registerEvent(
+			this.app.vault.on("rename", (file, oldPath) => {
+				forestCache.invalidate(oldPath);
+				forestCache.invalidate(file.path);
+			}),
+		);
 		const boardIndex = createBoardIndex(this.app, this.registerEvent.bind(this));
 		this.boardIndex = boardIndex;
 		// Plugin-level so the count cache survives panel close/reopen; only
 		// panel requests trigger computes (SPEC 0033 Phase 3).
-		const snapshotHost = createVaultSnapshotHost(this.app, () => this.globalSettingsStore.get());
+		const snapshotHost = createVaultSnapshotHost(this.app, () => this.globalSettingsStore.get(), forestCache);
 		const boardStats = createBoardStatsService(snapshotHost);
 		this.boardStats = boardStats;
 
@@ -107,6 +122,7 @@ export default class Base extends Plugin {
 					(view) => this.createBoardFromDashboard(view),
 					(path) => this.deleteBoardFromDashboard(path),
 					this.subtaskDeleteConfirmation,
+					forestCache,
 				),
 		);
 		this.addSettingTab(
@@ -284,6 +300,7 @@ export default class Base extends Plugin {
 		this.boardIndex?.destroy();
 		this.boardStats?.destroy();
 		this.embedSnapshots?.clear();
+		this.forestCache?.clear();
 		removeInjectedStyles(document);
 	}
 

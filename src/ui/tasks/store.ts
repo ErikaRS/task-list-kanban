@@ -9,6 +9,7 @@ import { shouldIncludeFilePath } from "./scope";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import type { PrepareFileContentsForWrite } from "./source_line_editor";
 import type { DailyNoteSource } from "./daily_note";
+import type { FileTaskForestCache } from "./file_forest_cache";
 
 export function createTasksStore(
 	vault: Vault,
@@ -24,6 +25,7 @@ export function createTasksStore(
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 	onArchiveWrite?: (path: string) => void,
 	getDailyNoteSource?: () => DailyNoteSource,
+	forestCache?: FileTaskForestCache,
 ): {
 	tasksStore: Writable<Task[]>;
 	tasksReadyStore: Readable<boolean>;
@@ -96,7 +98,7 @@ export function createTasksStore(
 			statusMarkersByFileHandle,
 			vault,
 			columnDefinitionsStore,
-			columnPlacementTagTableStore,
+			forestCache,
 			...getMarkerSettings(get(settingsStore)),
 		}).then(
 			(success) => {

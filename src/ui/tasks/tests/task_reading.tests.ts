@@ -4,10 +4,10 @@ import { getTagsFromContent } from "../../../parsing/tags/tags";
 import { getSchemaImpl } from "../../../parsing/properties";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
-import { buildSourceTree, updateMapsFromFile } from "../tasks";
-import { buildTaskForest } from "../task_tree";
+import { updateMapsFromFile } from "../tasks";
+import { parseTaskForest } from "../task_tree";
 import { Task } from "../task";
-import { placeTaskLine, readTaskLine, taskVisibility, type TaskLineFacts } from "../task_reading";
+import { placeTaskLine, readTaskLine, resolveBoardColumn, taskVisibility, type TaskLineFacts } from "../task_reading";
 
 const column = (definition: Omit<ColumnDefinition, "id" | "matchTags"> & { id: string; matchTags?: string[] }) =>
 	({ matchTags: [], ...definition, id: definition.id as ColumnTag }) as ColumnDefinition;
@@ -110,20 +110,13 @@ describe("reading a node matches its card (SPEC 0069)", () => {
 		const columns = [todo, later, started, high, office];
 		const context = {
 			columnDefinitions: columns,
-			columnPlacementTagTable: {} as never,
 			consolidateTags: false,
 			doneStatusMarkers: "xX",
 			cancelledStatusMarkers: "-",
 			ignoredStatusMarkers: "",
 			propertySchema: tasksSchema,
 		};
-		const { roots } = buildSourceTree({
-			rows: contents.split("\n"),
-			fileHandle: { path: "plan.md" } as never,
-			parseContext: context,
-			excludedTaskTags: new Set(),
-		});
-		const forest = buildTaskForest(roots, "plan.md");
+		const forest = parseTaskForest(contents, "plan.md");
 		for (const node of forest.tasks) {
 			const card = new Task(node.rawLine as never, { path: "plan.md" }, node.rowIndex, context);
 			const reading = readTaskLine(node.rawLine, node.status, context);
@@ -160,7 +153,6 @@ describe("reading a node matches its card (SPEC 0069)", () => {
 					].join("\n"),
 				},
 				columnDefinitionsStore: readable([todo, later, dvHigh]),
-				columnPlacementTagTableStore: readable({} as never),
 				consolidateTags: false,
 				doneStatusMarkers: "xX",
 				cancelledStatusMarkers: "-",
@@ -180,5 +172,15 @@ describe("reading a node matches its card (SPEC 0069)", () => {
 		} finally {
 			parseSpy.mockRestore();
 		}
+	});
+});
+
+describe("resolveBoardColumn", () => {
+	it("buckets done, archived, placed, and uncategorised tasks consistently", () => {
+		expect(resolveBoardColumn({ done: true, column: "todo" })).toBe("done");
+		expect(resolveBoardColumn({ done: false, column: "done" })).toBe("done");
+		expect(resolveBoardColumn({ done: false, column: "archived" })).toBeNull();
+		expect(resolveBoardColumn({ done: false, column: "todo" })).toBe("todo");
+		expect(resolveBoardColumn({ done: false, column: undefined })).toBe("uncategorised");
 	});
 });

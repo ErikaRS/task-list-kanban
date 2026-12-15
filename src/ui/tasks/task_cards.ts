@@ -2,9 +2,8 @@
 // covers (SPEC 0069). A card policy is the only place the board's nested
 // mode is read: the tree never changes with it, and `Task` only follows the
 // scope a policy hands it.
-import type { SourceBlockNode } from "./source_block";
 import type { BoardColumn, TaskVisibility } from "./task_reading";
-import { descendantsOf, enclosingTask, type TaskForest, type TaskNode } from "./task_tree";
+import { descendantsOf, enclosingTask, type TaskForest, type TaskNode, type TreeItem } from "./task_tree";
 
 /** How far into its nested source a card derivation reaches. */
 export type CardExtent =
@@ -173,7 +172,7 @@ export function deriveCards(
  * right rows; "subtree", and any extent with no nested cards to leave out,
  * returns the nodes as they are.
  */
-export function coveredSourceNodes(nodes: SourceBlockNode[], extent: CardExtent, scope: CardScope): SourceBlockNode[] {
+export function coveredSourceNodes(nodes: readonly TreeItem[], extent: CardExtent, scope: CardScope): readonly TreeItem[] {
 	switch (extent) {
 		case "subtree": return nodes;
 		case "line": return [];
@@ -183,21 +182,21 @@ export function coveredSourceNodes(nodes: SourceBlockNode[], extent: CardExtent,
 }
 
 /** The nodes with a card's nested cards left out, pointer rows included: Hide moved (SPEC 0070). */
-export function withoutSeparateCards(nodes: SourceBlockNode[], scope: CardScope): SourceBlockNode[] {
+export function withoutSeparateCards(nodes: readonly TreeItem[], scope: CardScope): readonly TreeItem[] {
 	return withoutRows(nodes, scope.separateCards);
 }
 
-function withoutRows(nodes: SourceBlockNode[], rows: ReadonlyMap<number, unknown>): SourceBlockNode[] {
+function withoutRows(nodes: readonly TreeItem[], rows: ReadonlyMap<number, unknown>): readonly TreeItem[] {
 	if (rows.size === 0) return nodes;
 	return nodes.flatMap((node) => rows.has(node.rowIndex)
 		? []
-		: [{ ...node, sourceChildren: withoutRows(node.sourceChildren, rows) }]);
+		: [{ ...node, items: withoutRows(node.items, rows) }]);
 }
 
-function asPointers(nodes: SourceBlockNode[], rows: ReadonlyMap<number, unknown>): SourceBlockNode[] {
+function asPointers(nodes: readonly TreeItem[], rows: ReadonlyMap<number, unknown>): readonly TreeItem[] {
 	if (rows.size === 0) return nodes;
 	return nodes.map((node) => ({
 		...node,
-		sourceChildren: rows.has(node.rowIndex) ? [] : asPointers(node.sourceChildren, rows),
+		items: rows.has(node.rowIndex) ? [] : asPointers(node.items, rows),
 	}));
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { getSchemaImpl } from "../../../parsing/properties";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
-import { flattenSourceBlockNodes } from "../source_block";
 import { Task } from "../task";
 import {
 	coveredSourceNodes,
@@ -11,8 +10,8 @@ import {
 	NESTED_TASKS_AS_SUBTASKS,
 	type CardPolicy,
 } from "../task_cards";
-import { buildSourceTree, cardBoardFromSourceTree, sourceChildrenOf } from "../tasks";
-import { buildTaskForest } from "../task_tree";
+import { createCardBoard } from "../tasks";
+import { flattenTreeItems, parseTaskForest } from "../task_tree";
 
 // Rows:                          0..7
 const contents = [
@@ -29,21 +28,15 @@ const contents = [
 function parse(text = contents, columnDefinitions: ColumnDefinition[] = []) {
 	const context = {
 		columnDefinitions,
-		columnPlacementTagTable: {} as never,
 		consolidateTags: false,
 		doneStatusMarkers: "xX",
 		cancelledStatusMarkers: "-",
 		ignoredStatusMarkers: "~",
 		propertySchema: getSchemaImpl(PropertySchemaOption.TasksPlugin),
 	};
-	const { roots, nodesByRowIndex } = buildSourceTree({
-		rows: text.split("\n"),
-		fileHandle: { path: "plan.md" } as never,
-		parseContext: context,
-		excludedTaskTags: new Set(),
-	});
-	const board = cardBoardFromSourceTree(nodesByRowIndex, context);
-	return { forest: buildTaskForest(roots, "plan.md"), nodesByRowIndex, board, visibilityOf: board.visibilityOf, context };
+	const forest = parseTaskForest(text, "plan.md");
+	const board = createCardBoard(context, new Set());
+	return { forest, board, visibilityOf: board.visibilityOf, context };
 }
 
 function cards(policy: CardPolicy, shown: "visible" | "archived" = "visible") {
@@ -89,12 +82,12 @@ describe("deriveCards (SPEC 0069)", () => {
 });
 
 describe("coveredSourceNodes (SPEC 0069)", () => {
-	const rowsOf = (nodes: ReturnType<typeof coveredSourceNodes>) => flattenSourceBlockNodes(nodes).map((node) => node.rowIndex);
+	const rowsOf = (nodes: ReturnType<typeof coveredSourceNodes>) => flattenTreeItems(nodes).map((node) => node.rowIndex);
 
 	it("covers the whole subtree, the line alone, or the rows that are not cards", () => {
-		const { forest, nodesByRowIndex, board } = parse();
+		const { forest, board } = parse();
 		const [plan] = deriveCards(forest, board, NESTED_TASKS_AS_CARDS);
-		const children = sourceChildrenOf(nodesByRowIndex, plan!.node);
+		const children = plan!.node.items;
 		expect(rowsOf(coveredSourceNodes(children, "subtree", plan!.scope))).toEqual([1, 2, 3, 4]);
 		expect(rowsOf(coveredSourceNodes(children, "line", plan!.scope))).toEqual([]);
 		// "Book" goes with its subtree; the note stays, "Under a note" does not.
@@ -102,9 +95,9 @@ describe("coveredSourceNodes (SPEC 0069)", () => {
 	});
 
 	it("leaves the source tree it covers untouched", () => {
-		const { forest, nodesByRowIndex, board } = parse();
+		const { forest, board } = parse();
 		const [plan] = deriveCards(forest, board, NESTED_TASKS_AS_CARDS);
-		const children = sourceChildrenOf(nodesByRowIndex, plan!.node);
+		const children = plan!.node.items;
 		coveredSourceNodes(children, "own", plan!.scope);
 		expect(rowsOf(children)).toEqual([1, 2, 3, 4]);
 	});
@@ -127,10 +120,10 @@ const tagBoard = [
 
 /** The board's cards with nested mode on, as `Task`s the way the parser builds them. */
 function nestedCards(text: string, columns: ColumnDefinition[]) {
-	const { forest, nodesByRowIndex, board, context } = parse(text, columns);
+	const { forest, board, context } = parse(text, columns);
 	return deriveCards(forest, board, NESTED_TASKS_AS_SUBTASKS).map(({ node, scope }) =>
 		new Task(node.rawLine as never, { path: "plan.md" }, node.rowIndex, context,
-			sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node));
+			node.items, node.source, scope, node, board.getPrecomputed(node)));
 }
 
 function summary(task: Task) {
@@ -140,7 +133,7 @@ function summary(task: Task) {
 		column: task.done ? "done" : task.column ?? "uncategorised",
 		parent: task.parentLine,
 		pointers: Object.fromEntries(task.scope.separateCards),
-		preview: flattenSourceBlockNodes(task.previewSourceChildren).map((node) => node.rowIndex),
+		preview: flattenTreeItems(task.previewSourceChildren).map((node) => node.rowIndex),
 		progress: `${closed}/${total}`,
 	};
 }
@@ -241,7 +234,7 @@ describe("nested subtask cards (SPEC 0070)", () => {
 
 	it("searches the card's own tree: pointer lines, not what sits under them", () => {
 		const [ship] = nestedCards(shipRelease(), statusBoard);
-		expect(flattenSourceBlockNodes(ship!.searchedSourceChildren).map((node) => node.rowIndex)).toEqual([1, 2, 4, 5]);
+		expect(flattenTreeItems(ship!.searchedSourceChildren).map((node) => node.rowIndex)).toEqual([1, 2, 4, 5]);
 		expect(ship!.pointerColumn(2)).toBe("review");
 		expect(ship!.pointerColumn(1)).toBeUndefined();
 	});

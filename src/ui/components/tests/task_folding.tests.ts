@@ -30,7 +30,7 @@ async function parseRoot(contents: string, nested: boolean, columns: ColumnDefin
 	const tasks = new Map<string, Task>();
 	await updateMapsFromFile({ fileHandle: { path: "tasks.md" } as never, vault: { read: async () => contents } as never,
 		tasksByTaskId: tasks, metadataByTaskId: new Map<string, Metadata>(), taskIdsByFileHandle: new Map(),
-		columnDefinitionsStore: writable(columns), columnPlacementTagTableStore: writable({}), consolidateTags: false,
+		columnDefinitionsStore: writable(columns), consolidateTags: false,
 		doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", excludedTaskTags: new Set(),
 		propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
 	return [...tasks.values()][0]!;

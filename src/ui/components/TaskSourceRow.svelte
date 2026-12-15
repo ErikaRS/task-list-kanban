@@ -8,8 +8,8 @@
 		getSourceNodePreview,
 		getRawListItemText,
 		parseSourceTaskLine,
-		type SourceBlockNode,
 	} from "../tasks/source_block";
+	import type { TreeItem } from "../tasks/task_tree";
 	import type { Task } from "../tasks/task";
 	import MarkdownBodyEditor from "./MarkdownBodyEditor.svelte";
 	import MobileEditorSheet from "./MobileEditorSheet.svelte";
@@ -29,7 +29,7 @@
 	export let app: App;
 	export let task: Task;
 	export let taskActions: TaskActions | undefined = undefined;
-	export let node: SourceBlockNode;
+	export let node: TreeItem;
 	/**
 	 * SPEC 0070: set on a pointer row, the column its moved subtask sits in.
 	 * The row is read-only and faded, with a chip naming that column.
@@ -471,7 +471,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="source-row"
-	class:is-ignored-task={node.kind === "task" && node.taskVisibility === "ignored"}
+	class:is-ignored-task={node.kind === "task" && task.sourceTaskVisibility(node) === "ignored"}
 	class:is-pointer={pointerLabel !== undefined}
 	class:is-source-list-item={isListItem}
 	class:is-dragging={isDragging}

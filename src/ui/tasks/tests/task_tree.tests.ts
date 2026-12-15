@@ -1,24 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { writable } from "svelte/store";
 import { NoneSchema } from "../../../parsing/properties/none_schema";
-import { buildSourceTree, updateMapsFromFile } from "../tasks";
+import { updateMapsFromFile } from "../tasks";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	type Task,
 } from "../task";
-import { buildTaskForest, descendantsOf, enclosingTask, type TaskNode } from "../task_tree";
-import { flattenSourceBlockNodes } from "../source_block";
+import { descendantsOf, enclosingTask, flattenTreeItems, parseTaskForest, type TaskNode } from "../task_tree";
 import { parseFilterQuery, taskMatchesFilterQuery } from "../../filters/filter_query";
-import type { ColumnDefinition, ColumnPlacementTagTable } from "../../columns/columns";
-import type { ColumnTag } from "../../columns/columns";
+import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
 
 const columns: ColumnDefinition[] = [
 	{ id: "todo" as ColumnTag, label: "Todo", matchMode: "name", matchTags: [] },
 	{ id: "later" as ColumnTag, label: "Later", matchMode: "tags", matchTags: ["later"] },
 	{ id: "started" as ColumnTag, label: "Started", matchMode: "status", matchTags: [], matchStatus: "/" },
 ];
-const placementTags = { todo: ["todo"], later: ["later"] } as unknown as ColumnPlacementTagTable;
 
 // Tags, statuses, notes, done and cancelled rows, a task under a note, an
 // ignored row, a block link, and four levels of nesting.
@@ -46,7 +43,6 @@ async function parseBoard(contents: string, options: { nested: boolean; ignoredS
 		taskIdsByFileHandle: new Map(),
 		vault: { read: vi.fn(async () => contents) } as never,
 		columnDefinitionsStore: writable(columns),
-		columnPlacementTagTableStore: writable(placementTags),
 		consolidateTags: false,
 		doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,
@@ -58,22 +54,8 @@ async function parseBoard(contents: string, options: { nested: boolean; ignoredS
 	return Array.from(tasksByTaskId.values()).sort((a, b) => a.rowIndex - b.rowIndex);
 }
 
-function forestOf(contents: string, ignoredStatusMarkers = "") {
-	const { roots } = buildSourceTree({
-		rows: contents.split("\n"),
-		fileHandle: { path: "plan.md" } as never,
-		parseContext: {
-			columnDefinitions: columns,
-			columnPlacementTagTable: placementTags,
-			consolidateTags: false,
-			doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
-			cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,
-			ignoredStatusMarkers,
-			propertySchema: new NoneSchema(),
-		},
-		excludedTaskTags: new Set(),
-	});
-	return buildTaskForest(roots, "plan.md");
+function forestOf(contents: string) {
+	return parseTaskForest(contents, "plan.md");
 }
 
 describe("buildTaskForest (SPEC 0069)", () => {
@@ -124,10 +106,13 @@ describe("buildTaskForest (SPEC 0069)", () => {
 		expect([...(forest.byRowIndex.get(8) as TaskNode).tags]).toEqual([]);
 	});
 
-	it("is the same tree whatever the board's reading settings", () => {
-		const strip = (contents: string, ignored: string) =>
-			forestOf(contents, ignored).tasks.map(({ id, rowIndex, status, content }) => ({ id, rowIndex, status, content }));
-		expect(strip(fixture, "~")).toEqual(strip(fixture, ""));
+	it("omits non-task prose blocks and keeps only task-bearing trees", () => {
+		const withProse = `${fixture}\n\n# Heading\n\nSome prose paragraph.\n\n- plain bullet`;
+		const forest = forestOf(withProse);
+		expect(forest.roots.map((root) => root.rowIndex)).toEqual([0, 9, 11]);
+		expect(forest.tasks.map(({ id, status, content }) => ({ id, status, content })))
+			.toEqual(forestOf(fixture).tasks.map(({ id, status, content }) => ({ id, status, content })));
+		expect(forestOf("# Heading\n\nNo tasks here.\n- plain bullet").tasks).toEqual([]);
 	});
 
 	it("gives each card the node with its own id", async () => {
@@ -157,7 +142,7 @@ describe("board behavior pinned for SPEC 0069", () => {
 		return cards.map((card) => ({
 			card: card.content,
 			column: card.done ? "done" : card.column ?? "uncategorised",
-			preview: flattenSourceBlockNodes(card.previewSourceChildren).map((node) => node.rowIndex),
+			preview: flattenTreeItems(card.previewSourceChildren).map((node) => node.rowIndex),
 			progress: `${card.subtaskProgress.closed}/${card.subtaskProgress.total}`,
 			matches: filters.filter((filter) => taskMatchesFilterQuery(card, parseFilterQuery(filter, []), today)),
 		}));

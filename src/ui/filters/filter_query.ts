@@ -2,11 +2,8 @@ import { parseDateOnly, parseNumber } from "../../parsing/properties/value_parse
 import type { TaskProperty, TaskPropertyMap } from "../../parsing/properties/property_schema";
 import { normalizePropertyKey } from "../../parsing/properties/normalization";
 import { getTagsFromContent } from "../../parsing/tags/tags";
-import {
-	flattenSourceBlockNodes,
-	getSourceNodeText,
-	type SourceBlockNode,
-} from "../tasks/source_block";
+import { getSourceNodeText } from "../tasks/source_block";
+import { flattenTreeItems, type TreeItem } from "../tasks/task_tree";
 import type {
 	DateFilterCondition,
 	DateFilterOperator,
@@ -65,7 +62,7 @@ export interface FilterableTask {
 	// are subtasks, none otherwise. Content and tag matching search these
 	// along with the task's own line; the card matches if any of them
 	// satisfies each token.
-	searchedSourceChildren?: SourceBlockNode[];
+	searchedSourceChildren?: readonly TreeItem[];
 	searchedContinuation?: string;
 }
 
@@ -579,11 +576,11 @@ export function taskMatchesFilterQuery(
 	today: Date,
 ): boolean {
 	if (query.clauses) {
-		let descendants: SourceBlockNode[] | undefined;
+		let descendants: TreeItem[] | undefined;
 		let texts: string[] | undefined;
 		let tags: Set<string> | undefined;
 		const getDescendants = () => descendants ??= task.searchedSourceChildren?.length
-			? flattenSourceBlockNodes(task.searchedSourceChildren)
+			? flattenTreeItems(task.searchedSourceChildren)
 			: [];
 		return query.clauses.every((clause) => clause.atoms.some((atom) => {
 			let matches: boolean;
@@ -610,7 +607,7 @@ export function taskMatchesFilterQuery(
 		}));
 	}
 	const descendants = task.searchedSourceChildren?.length
-		? flattenSourceBlockNodes(task.searchedSourceChildren)
+		? flattenTreeItems(task.searchedSourceChildren)
 		: [];
 
 	if (query.contentTerms.length > 0) {

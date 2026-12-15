@@ -15,7 +15,17 @@ import {
 	defaultSettings,
 } from "../settings/settings_store";
 import { z } from "zod";
-import { DEFAULT_DONE_STATUS_MARKERS, DEFAULT_CANCELLED_STATUS_MARKERS, DEFAULT_IGNORED_STATUS_MARKERS, isTrackedTaskString, validateArchiveStatusMarkers, validateDoneStatusMarkers, validateCancelledStatusMarkers, validateIgnoredStatusMarkers, validateStatusMarkerOrder } from "../tasks/task";
+import { isTrackedTaskString } from "../tasks/task";
+import {
+	DEFAULT_DONE_STATUS_MARKERS,
+	DEFAULT_CANCELLED_STATUS_MARKERS,
+	DEFAULT_IGNORED_STATUS_MARKERS,
+	validateArchiveStatusMarkers,
+	validateDoneStatusMarkers,
+	validateCancelledStatusMarkers,
+	validateIgnoredStatusMarkers,
+	validateStatusMarkerOrder,
+} from "../tasks/status_markers";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
 import {

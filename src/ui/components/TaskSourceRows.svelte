@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { App } from "obsidian";
 	import type { TaskActions } from "../tasks/actions";
-	import type { SourceBlockNode } from "../tasks/source_block";
+	import type { TreeItem } from "../tasks/task_tree";
 	import type { Task } from "../tasks/task";
 	import type { BoardColumn } from "../tasks/task_reading";
 	import TaskSourceRow from "./TaskSourceRow.svelte";
@@ -10,7 +10,7 @@
 	export let task: Task;
 	/** Omitted, rows render read-only (embedded boards, SPEC 0057). */
 	export let taskActions: TaskActions | undefined = undefined;
-	export let nodes: SourceBlockNode[] = [];
+	export let nodes: readonly TreeItem[] = [];
 	/** The name of a column a pointer row's chip shows (SPEC 0070). */
 	export let columnLabel: (column: BoardColumn) => string = (column) => column;
 	export let isSelectionMode = false;
@@ -37,12 +37,12 @@
 		autoEdit={node.rowIndex === autoEditRowIndex}
 		{onAutoEditHandled}
 	>
-		{#if node.sourceChildren.length > 0}
+		{#if node.items.length > 0}
 			<svelte:self
 				{app}
 				{task}
 				{taskActions}
-				nodes={node.sourceChildren}
+				nodes={node.items}
 				{columnLabel}
 				{isSelectionMode}
 				depth={depth + 1}

@@ -24,8 +24,8 @@ import {
 	shouldIncludeFilePath,
 } from "../tasks/scope";
 import { pathScopeMatchesLegacy, type PathScopeV2 } from "../tasks/path_scope";
-import { createColumnData } from "../columns/columns";
 import { getMarkerSettings, updateMapsFromFile, type Metadata } from "../tasks/tasks";
+import type { FileTaskForestCache } from "../tasks/file_forest_cache";
 import type { Task } from "../tasks/task";
 
 /**
@@ -42,6 +42,8 @@ export interface BoardSnapshotHost {
 	/** Canonical Selected-paths sidecar, if this board has one. */
 	getBoardPathScope?(file: TFile): PathScopeV2 | undefined;
 	getGlobalSettings(): GlobalSettings;
+	/** Optional shared per-file `TaskForest` cache across boards and views. */
+	readonly forestCache?: FileTaskForestCache;
 }
 
 /** A board's resolved settings and the files its scope selects. No reads. */
@@ -156,13 +158,11 @@ export function boardParseKey(
 
 /** Parses every in-scope file through the live board's parser. */
 export async function parseBoardTasks(
-	host: Pick<BoardSnapshotHost, "cachedRead">,
+	host: Pick<BoardSnapshotHost, "cachedRead" | "forestCache">,
 	settings: SettingValues,
 	inScopeFiles: readonly TFile[],
 ): Promise<Task[]> {
-	const { columnPlacementTagTable } = createColumnData(settings.columns);
 	const columnDefinitionsStore = readable(settings.columns);
-	const columnPlacementTagTableStore = readable(columnPlacementTagTable);
 	const markerSettings = getMarkerSettings(settings);
 	const tasksByTaskId = new Map<string, Task>();
 	const metadataByTaskId = new Map<string, Metadata>();
@@ -176,7 +176,7 @@ export async function parseBoardTasks(
 			taskIdsByFileHandle,
 			vault: { read: (file) => host.cachedRead(file) },
 			columnDefinitionsStore,
-			columnPlacementTagTableStore,
+			forestCache: host.forestCache,
 			...markerSettings,
 		});
 	}

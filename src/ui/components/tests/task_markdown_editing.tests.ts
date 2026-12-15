@@ -57,7 +57,7 @@ async function fixture(initial: string, nested = true) {
 	async function reload() {
 		tasks.clear(); metadata.clear();
 		await updateMapsFromFile({ fileHandle: file as never, vault: vault as never, tasksByTaskId: tasks, metadataByTaskId: metadata,
-			taskIdsByFileHandle: new Map(), columnDefinitionsStore: writable([]), columnPlacementTagTableStore: writable({}),
+			taskIdsByFileHandle: new Map(), columnDefinitionsStore: writable([]),
 			consolidateTags: false, doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "",
 			excludedTaskTags: new Set(), propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: nested });
 		return [...tasks.values()][0]!;
@@ -483,7 +483,6 @@ it("displays note tags like line tags and never writes them back when editing", 
 		await updateMapsFromFile({
 			fileHandle: file as never, vault: vault as never, tasksByTaskId: tasks, metadataByTaskId: metadata,
 			taskIdsByFileHandle: new Map(), columnDefinitionsStore: writable([{ id: "doing" as never, label: "Doing", matchMode: "name", matchTags: [] }]),
-			columnPlacementTagTableStore: writable({ doing: ["doing"] } as never),
 			consolidateTags, inheritNoteTags: true, doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "",
 			excludedTaskTags: new Set(), propertySchema: new TasksPluginSchema(), treatNestedTasksAsSubtasks: false,
 		});
