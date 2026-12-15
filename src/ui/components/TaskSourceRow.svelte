@@ -2,7 +2,14 @@
      a static marker, and no editor, drag, or delete. -->
 <script lang="ts">
 	import { getContext, onDestroy } from "svelte";
-	import { Modal, Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
+	import { Component, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
+	import {
+		eventHasInteractiveTarget,
+		PRIMARY_TASK_CHECKBOX_SELECTOR,
+		stripHeavyEmbeds,
+		wireRenderedMarkdownLinks,
+	} from "./card_markdown_dom";
+	import { ConfirmDeleteSubtaskModal } from "./confirm_delete_subtask_modal";
 	import { newSubtaskRowText, type TaskActions } from "../tasks/actions";
 	import {
 		getSourceNodePreview,
@@ -91,46 +98,6 @@
 		onAutoEditHandled?.();
 	}
 
-	const interactiveTagNames = new Set([
-		"a",
-		"button",
-		"input",
-		"select",
-		"textarea",
-		"label",
-		"summary",
-		"details",
-	]);
-
-	function eventHasInteractiveTarget(e?: Event): boolean {
-		const path = e?.composedPath() || [];
-		const currentTarget = e?.currentTarget;
-		for (const element of path) {
-			if (!(element instanceof HTMLElement)) {
-				continue;
-			}
-
-			if (currentTarget instanceof HTMLElement && element === currentTarget) {
-				continue;
-			}
-
-			if (interactiveTagNames.has(element.tagName.toLowerCase())) {
-				return true;
-			}
-
-			if (element.isContentEditable) {
-				return true;
-			}
-
-			const role = element.getAttribute("role");
-			if (role === "button" || role === "checkbox" || role === "link") {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	function handleFocus(e?: Event) {
 		if (eventHasInteractiveTarget(e)) {
 			return;
@@ -180,69 +147,21 @@
 			task.path,
 			markdownComponent
 		);
-
-		setupLinkHandlers();
-		postProcessRenderedContent();
-	}
-
-	function setupLinkHandlers() {
 		if (!previewContainerEl) return;
 
-		const internalLinks = previewContainerEl.querySelectorAll("a.internal-link");
-
-		internalLinks.forEach((link) => {
-			const anchorEl = link as HTMLAnchorElement;
-
-			anchorEl.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				const linkTarget = anchorEl.getAttribute("data-href");
-				if (linkTarget && app) {
-					app.workspace.openLinkText(
-						linkTarget,
-						task.path,
-						Keymap.isModEvent(e),
-					);
-				}
-			});
-
-			anchorEl.addEventListener("mouseover", (e) => {
-				const linkTarget = anchorEl.getAttribute("data-href");
-				if (linkTarget && app && previewContainerEl) {
-					app.workspace.trigger("hover-link", {
-						event: e,
-						source: "kanban-view",
-						hoverParent: previewContainerEl,
-						targetEl: anchorEl,
-						linktext: linkTarget,
-						sourcePath: task.path,
-					});
-				}
-			});
-		});
+		wireRenderedMarkdownLinks(previewContainerEl, app, task.path);
+		postProcessRenderedContent();
 	}
 
 	function postProcessRenderedContent() {
 		if (!previewContainerEl) return;
-
-		function stopPropagation(e: Event) {
-			e.stopPropagation();
-		}
-
-		previewContainerEl.querySelectorAll('a:not(.internal-link)').forEach((a) => {
-			const anchor = a as HTMLAnchorElement;
-			anchor.target = '_blank';
-			anchor.rel = 'noopener noreferrer';
-			anchor.addEventListener('click', stopPropagation);
-			anchor.addEventListener('keypress', stopPropagation);
-		});
 
 		previewContainerEl.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => {
 			input.disabled = true;
 			input.tabIndex = -1;
 		});
 		if (node.kind === "task") {
-			previewContainerEl.querySelector(":scope > ul > li.task-list-item > input.task-list-item-checkbox, :scope > ul > li.task-list-item > p > input.task-list-item-checkbox")?.remove();
+			previewContainerEl.querySelector(PRIMARY_TASK_CHECKBOX_SELECTOR)?.remove();
 		}
 		// The row owns its marker. Unwrap only this item's generated list container
 		// so host list/LI indentation cannot add a second gap before its text.
@@ -255,10 +174,7 @@
 			}
 		}
 
-		// Remove heavy/interactive embeds that don't work well in small cards
-		previewContainerEl.querySelectorAll('iframe, audio, video').forEach((el) => {
-			el.remove();
-		});
+		stripHeavyEmbeds(previewContainerEl);
 	}
 
 	let lastRenderedMarkdownKey = "";
@@ -295,69 +211,6 @@
 		}
 	}
 
-	class ConfirmDeleteSubtaskModal extends Modal {
-		private dismissed = false;
-
-		constructor(
-			app: App,
-			private readonly subtaskText: string,
-			private readonly onConfirm: () => Promise<void>,
-			private readonly deleteConfirmation: SubtaskDeleteConfirmation | undefined,
-		) {
-			super(app);
-		}
-
-		onOpen() {
-			this.contentEl.addClass("task-list-kanban-confirm-modal");
-			this.contentEl.createEl("h2", { text: "Delete subtask?" });
-			this.contentEl.createEl("p", {
-				text: `Are you sure you want to delete "${this.subtaskText}" and all its nested items? This action cannot be undone.`,
-			});
-			let skipCheckbox: HTMLInputElement | undefined;
-			if (this.deleteConfirmation) {
-				const label = this.contentEl.createEl("label", { cls: "subtask-delete-preference" });
-				skipCheckbox = label.createEl("input", { type: "checkbox", cls: "subtask-delete-checkbox" });
-				label.createSpan({ text: "Don't ask again for this board" });
-			}
-
-			const actions = this.contentEl.createDiv({ cls: "confirm-modal-actions" });
-			const cancelButton = actions.createEl("button", { text: "Cancel" });
-			cancelButton.addEventListener("click", () => this.close());
-
-			const deleteButton = actions.createEl("button", { text: "Delete", cls: "mod-warning" });
-			deleteButton.addEventListener("click", () => {
-				void (async () => {
-					deleteButton.disabled = cancelButton.disabled = true;
-					if (skipCheckbox) skipCheckbox.disabled = true;
-					try {
-						if (skipCheckbox?.checked && this.deleteConfirmation) {
-							try {
-								await this.deleteConfirmation.skip();
-							} catch {
-								new Notice("Could not save subtask delete confirmation preference. Nothing was deleted. Please try again.");
-								return;
-							}
-						}
-						if (this.dismissed) return;
-						await this.onConfirm();
-						this.close();
-					} catch (error) {
-						showDeleteError(error);
-					} finally {
-						deleteButton.disabled = cancelButton.disabled = false;
-						if (skipCheckbox) skipCheckbox.disabled = false;
-					}
-				})();
-			});
-			window.requestAnimationFrame(() => cancelButton.focus());
-		}
-
-		onClose() {
-			this.dismissed = true;
-			this.contentEl.empty();
-		}
-	}
-
 	function handleDeleteClick() {
 		const actions = taskActions;
 		if (!actions) return;
@@ -370,7 +223,7 @@
 			return;
 		}
 		const text = node.kind === "task" ? node.content : node.rawLine.trim();
-		new ConfirmDeleteSubtaskModal(app, text, deleteRow, deleteConfirmation).open();
+		new ConfirmDeleteSubtaskModal(app, text, deleteRow, deleteConfirmation, showDeleteError).open();
 	}
 
 	function showDeleteError(error: unknown) {

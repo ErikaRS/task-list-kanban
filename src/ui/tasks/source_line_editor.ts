@@ -40,6 +40,12 @@ export type PrepareFileContentsForWrite = (
 
 const rowFormats = new WeakMap<string[], { eol: string; bom: string }>();
 
+function splitFileRows(contents: string): { rows: string[]; eol: string; bom: string } {
+	const bom = contents.startsWith("\uFEFF") ? "\uFEFF" : "";
+	const eol = contents.match(/\r\n|\n|\r/)?.[0] ?? "\n";
+	return { rows: contents.slice(bom.length).split(/\r\n|\n|\r/), eol, bom };
+}
+
 export function serializeFileRows(rows: string[]): string {
 	const format = rowFormats.get(rows);
 	return (format?.bom ?? "") + rows.join(format?.eol ?? "\n");
@@ -50,9 +56,8 @@ export async function readFileRows(
 	fileHandle: TFile,
 ): Promise<string[]> {
 	const contents = await vault.read(fileHandle);
-	const bom = contents.startsWith("\uFEFF") ? "\uFEFF" : "";
-	const rows = contents.slice(bom.length).split(/\r\n|\n|\r/);
-	rowFormats.set(rows, { eol: contents.match(/\r\n|\n|\r/)?.[0] ?? "\n", bom });
+	const { rows, eol, bom } = splitFileRows(contents);
+	rowFormats.set(rows, { eol, bom });
 	return rows;
 }
 
@@ -63,12 +68,54 @@ export async function writeFileRows(
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 ): Promise<void> {
 	const nextContents = serializeFileRows(rows);
-	await vault.modify(
-		fileHandle,
-		prepareFileContentsForWrite
-			? prepareFileContentsForWrite(fileHandle, nextContents)
-			: nextContents,
-	);
+	const prepared = prepareFileContentsForWrite
+		? prepareFileContentsForWrite(fileHandle, nextContents)
+		: nextContents;
+	await vault.modify(fileHandle, prepared);
+}
+
+/**
+ * Atomically mutates a file's lines via `vault.process` when available
+ * (falling back to `read` + `modify` for test fakes), preserving BOM and EOL.
+ * Skips writing when `mutate` returns `false` or leaves the content unchanged.
+ */
+export async function processFileRows(
+	vault: Vault,
+	fileHandle: TFile,
+	mutate: (rows: string[]) => boolean,
+	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
+): Promise<boolean> {
+	let changed = false;
+	const apply = (contents: string, prepare: boolean): string => {
+		const { rows, eol, bom } = splitFileRows(contents);
+		if (!mutate(rows)) {
+			changed = false;
+			return contents;
+		}
+		const next = bom + rows.join(eol);
+		if (next === contents) {
+			changed = false;
+			return contents;
+		}
+		changed = true;
+		return prepare && prepareFileContentsForWrite
+			? prepareFileContentsForWrite(fileHandle, next)
+			: next;
+	};
+	if (vault.process) {
+		// Pre-check via read so a no-op never enters vault.process.
+		const current = await vault.read(fileHandle);
+		if (apply(current, false) === current) return false;
+		changed = false;
+		await vault.process(fileHandle, (contents) => apply(contents, true));
+		return changed;
+	}
+	const current = await vault.read(fileHandle);
+	const next = apply(current, true);
+	if (changed) {
+		await vault.modify(fileHandle, next);
+	}
+	return changed;
 }
 
 export type RowEdit = {
@@ -77,7 +124,7 @@ export type RowEdit = {
 };
 
 /**
- * Applies several single-row transforms to a file with one read and at most
+ * Applies several single-row transforms to a file atomically with at most
  * one write (skipped when no row changes). All row indexes refer to the same
  * revision of the file; that stays valid because edits replace lines in place
  * and never add or remove rows.
@@ -88,25 +135,21 @@ export async function transformSourceRows(
 	edits: RowEdit[],
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 ): Promise<boolean> {
-	const rows = await readFileRows(vault, fileHandle);
-
-	let changed = false;
-	for (const { rowIndex, transform } of edits) {
-		const row = rows[rowIndex];
-		if (row == null) {
-			continue;
+	return processFileRows(vault, fileHandle, (rows) => {
+		let changed = false;
+		for (const { rowIndex, transform } of edits) {
+			const row = rows[rowIndex];
+			if (row == null) {
+				continue;
+			}
+			const nextRow = transform(row);
+			if (nextRow !== row) {
+				rows[rowIndex] = nextRow;
+				changed = true;
+			}
 		}
-		const nextRow = transform(row);
-		if (nextRow !== row) {
-			rows[rowIndex] = nextRow;
-			changed = true;
-		}
-	}
-
-	if (changed) {
-		await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
-	}
-	return changed;
+		return changed;
+	}, prepareFileContentsForWrite);
 }
 
 export async function transformSourceRow(
@@ -131,20 +174,21 @@ export async function updateRow(
 	newText: string,
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 ): Promise<boolean> {
-	const rows = await readFileRows(vault, fileHandle);
-
-	const rowIndex = row ?? rows.length;
-	if (rows.length < rowIndex) {
-		return false;
-	}
-
-	if (newText === "") {
-		rows.splice(rowIndex, 1);
-	} else {
-		rows[rowIndex] = newText;
-	}
-	await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
-	return true;
+	let updated = false;
+	await processFileRows(vault, fileHandle, (rows) => {
+		const rowIndex = row ?? rows.length;
+		if (rows.length < rowIndex) {
+			return false;
+		}
+		if (newText === "") {
+			rows.splice(rowIndex, 1);
+		} else {
+			rows[rowIndex] = newText;
+		}
+		updated = true;
+		return true;
+	}, prepareFileContentsForWrite);
+	return updated;
 }
 
 export async function deleteRows(
@@ -153,13 +197,16 @@ export async function deleteRows(
 	rowIndexes: number[],
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 ): Promise<void> {
-	const rows = await readFileRows(vault, fileHandle);
-	for (const rowIndex of [...rowIndexes].sort((a, b) => b - a)) {
-		if (rowIndex < rows.length) {
-			rows.splice(rowIndex, 1);
+	await processFileRows(vault, fileHandle, (rows) => {
+		let removed = false;
+		for (const rowIndex of [...rowIndexes].sort((a, b) => b - a)) {
+			if (rowIndex < rows.length) {
+				rows.splice(rowIndex, 1);
+				removed = true;
+			}
 		}
-	}
-	await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+		return removed;
+	}, prepareFileContentsForWrite);
 }
 
 export async function deleteRowBlocks(
@@ -168,11 +215,14 @@ export async function deleteRowBlocks(
 	blocks: Array<{ rowIndex: number; lineCount: number }>,
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
 ): Promise<void> {
-	const rows = await readFileRows(vault, fileHandle);
-	for (const block of [...blocks].sort((a, b) => b.rowIndex - a.rowIndex)) {
-		if (block.rowIndex < rows.length && block.lineCount > 0) {
-			rows.splice(block.rowIndex, block.lineCount);
+	await processFileRows(vault, fileHandle, (rows) => {
+		let removed = false;
+		for (const block of [...blocks].sort((a, b) => b.rowIndex - a.rowIndex)) {
+			if (block.rowIndex < rows.length && block.lineCount > 0) {
+				rows.splice(block.rowIndex, block.lineCount);
+				removed = true;
+			}
 		}
-	}
-	await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+		return removed;
+	}, prepareFileContentsForWrite);
 }

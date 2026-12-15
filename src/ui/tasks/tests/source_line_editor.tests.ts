@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	deleteRowBlocks,
 	deleteRows,
+	processFileRows,
 	transformSourceRow,
 	updateRow,
 	replaceSourceRanges,
@@ -99,6 +100,39 @@ describe("source line editor", () => {
 		]);
 
 		expect(contents()).toBe("zero\nthree");
+	});
+
+	it("uses vault.process atomically, preserves BOM/CRLF, skips no-ops, and prepares once", async () => {
+		let fileContents = "\uFEFFone\r\ntwo\r\n";
+		const file = { path: "tasks.md" };
+		const modify = vi.fn();
+		const process = vi.fn(async (_file: unknown, fn: (c: string) => string) => {
+			fileContents = fn(fileContents);
+			return fileContents;
+		});
+		const vault = {
+			read: vi.fn(async () => fileContents),
+			modify,
+			process,
+		};
+		const prepare = vi.fn((_file: unknown, next: string) => next);
+
+		// No-op should not enter vault.process or call prepare.
+		const unchanged = await processFileRows(vault as never, file as never, () => false, prepare);
+		expect(unchanged).toBe(false);
+		expect(process).not.toHaveBeenCalled();
+		expect(prepare).not.toHaveBeenCalled();
+
+		// Mutation enters vault.process once, skips modify, preserves BOM/CRLF, and calls prepare once.
+		const changed = await processFileRows(vault as never, file as never, (rows) => {
+			rows[1] = "TWO";
+			return true;
+		}, prepare);
+		expect(changed).toBe(true);
+		expect(process).toHaveBeenCalledOnce();
+		expect(modify).not.toHaveBeenCalled();
+		expect(prepare).toHaveBeenCalledOnce();
+		expect(fileContents).toBe("\uFEFFone\r\nTWO\r\n");
 	});
 });
 

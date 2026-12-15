@@ -40,7 +40,7 @@
 	import { PropertySchemaOption } from "../parsing/properties/property_schema";
 	import { ColumnOrderMode } from "../parsing/properties/comparators";
 	import { onMount, onDestroy, tick } from "svelte";
-	import type { App } from "obsidian";
+	import { Platform, TFile, type App } from "obsidian";
 	import { collectPresentManualOrderKeys } from "./tasks/manual_order";
 	import {
 		readBoardFilterState,
@@ -54,15 +54,9 @@
 		serializeFilterQuery,
 		taskMatchesFilterQuery,
 	} from "./filters/filter_query";
-	import FilterEditor from "./filters/filter_editor.svelte";
-	import FilterSuggestionList from "./filters/filter_suggestion_list.svelte";
-	import {
-		applyFilterSuggestion,
-		collectPropertySuggestions,
-		getFilterSuggestions,
-		stepSuggestionIndex,
-		type FilterSuggestion,
-	} from "./filters/filter_suggestions";
+	import BoardFilterBar from "./filters/BoardFilterBar.svelte";
+	import SourceFileOpenerControl from "./board/SourceFileOpenerControl.svelte";
+	import { collectPropertySuggestions } from "./filters/filter_suggestions";
 	import { createTodayStore } from "./filters/today_store";
 	import {
 		applySavedViewProperties,
@@ -84,22 +78,11 @@
 	import BoardRail from "./dashboard/board_rail.svelte";
 	import { shouldSwitchBoard } from "./dashboard/dashboard_panel_state";
 	import { railVisible as boardRailVisible, RAIL_MIN_WIDTH } from "./dashboard/board_rail_state";
-	import { Notice, Platform, TFile } from "obsidian";
-	import {
-		openSourceFiles,
-		openedMarkdownPaths,
-		migrateSourceFileSelectionPaths as migrateSourceFileSelection,
-		sourcePathsFromTasks,
-		type SourceFileOpenMode,
-	} from "./tasks/source_file_opener";
 	import type { BoardListSettings, BoardRailSettings } from "./settings/global_settings";
 	import type { BoardTaskCounts } from "./dashboard/board_stats";
-	import {
-		getVisibleBoardTasks,
-		getVisibleSelectedTaskIds,
-	} from "./commands/board_command_targets";
+	import { getVisibleBoardTasks } from "./commands/board_command_targets";
+	import { createBoardBulkCommands } from "./commands/board_bulk_commands";
 	import { getPropertyWriteAdapter } from "../parsing/properties/write";
-	import { getToday } from "./filters/date_filter";
 	import {
 		getReschedulableDateKey,
 		getReschedulableOverdueTasks,
@@ -112,7 +95,6 @@
 		type SelectedCards,
 	} from "./selection/task_selection_store";
 	import type { CardActionMode } from "./selection/card_action_mode";
-	import { ConfirmModal } from "./settings/confirm_modal";
 	import { SUBTASK_DELETE_CONFIRMATION, type SubtaskDeleteConfirmationForBoard } from "./settings/subtask_delete_confirmation";
 
 	type TagGroupInputMode = "prefix" | "include";
@@ -155,7 +137,7 @@
 	setContext(SUBTASK_DELETE_CONFIRMATION, () => subtaskDeleteConfirmation?.(get(currentPathStore)));
 	setContext(MOBILE_CREATION, mobileCreation);
 	setContext<SelectedCards>(SELECTED_CARDS, {
-		getIds: () => getSelectedCommandTaskIds(),
+		getIds: () => bulkCommands.getSelectedCommandTaskIds(),
 		clear: clearTaskIdSelections,
 	});
 	let mobileSearchExpanded = false;
@@ -218,129 +200,47 @@
 		return true;
 	}
 
-	function getSelectedCommandTaskIds() {
-		return getVisibleSelectedTaskIds(
-			activeMatrix,
-			$taskSelectionStore,
-			$dashboardOpenStore,
-		);
-	}
+	const bulkCommands = createBoardBulkCommands({
+		app,
+		taskActions,
+		getActiveMatrix: () => activeMatrix,
+		getSelectedTaskIds: () => $taskSelectionStore,
+		isDashboardOpen: () => $dashboardOpenStore,
+		getPropertySchemaOption: () => propertySchemaOption,
+		getGroupSource: () => $settingsStore.groupSource,
+		clearTaskIdSelections,
+	});
 
 	export function hasVisibleSelectedCards() {
-		return getSelectedCommandTaskIds().length > 0;
-	}
-
-	async function runSelectedCardsAction(
-		action: (ids: string[]) => Promise<void>,
-	) {
-		const ids = getSelectedCommandTaskIds();
-		if (ids.length === 0) {
-			return false;
-		}
-		await action(ids);
-		clearTaskIdSelections(ids);
-		return true;
+		return bulkCommands.hasVisibleSelectedCards();
 	}
 
 	export async function markSelectedCardsDone() {
-		return runSelectedCardsAction((ids) => taskActions.moveTasksToColumn(ids, "done"));
+		return bulkCommands.markSelectedCardsDone();
 	}
 
 	export async function archiveSelectedCards() {
-		return runSelectedCardsAction((ids) => taskActions.archiveTasks(ids));
+		return bulkCommands.archiveSelectedCards();
 	}
 
 	export async function cancelSelectedCards() {
-		return runSelectedCardsAction((ids) => taskActions.cancelTasks(ids));
+		return bulkCommands.cancelSelectedCards();
 	}
 
 	export async function duplicateSelectedCards() {
-		const ids = getSelectedCommandTaskIds();
-		if (ids.length === 0) {
-			return false;
-		}
-		try {
-			await taskActions.duplicateTasks(ids);
-			clearTaskIdSelections(ids);
-			return true;
-		} catch (error) {
-			console.error("Failed to duplicate selected cards", error);
-			new Notice("Failed to duplicate selected cards.");
-			return false;
-		}
-	}
-
-	async function deleteSelectedCards(ids: string[]) {
-		try {
-			await taskActions.deleteTasks(ids);
-			clearTaskIdSelections(ids);
-			return true;
-		} catch (error) {
-			console.error("Failed to delete selected cards", error);
-			new Notice("Failed to delete selected cards.");
-			return false;
-		}
+		return bulkCommands.duplicateSelectedCards();
 	}
 
 	export async function deleteSelectedCardsCommand() {
-		const ids = getSelectedCommandTaskIds();
-		if (ids.length === 0) {
-			return false;
-		}
-		if (ids.length === 1) {
-			return deleteSelectedCards(ids);
-		}
-		new ConfirmModal(app, {
-			title: "Delete selected cards?",
-			body: `Delete ${ids.length} selected cards from their source files.`,
-			note: "This removes each selected card's owned source block.",
-			confirmText: "Delete cards",
-			onConfirm: async () => {
-				await deleteSelectedCards(ids);
-			},
-		}).open();
-		return true;
-	}
-
-	// --- Reschedule overdue tasks to today (SPEC 0046) ---
-	function getReschedulableTaskIds(): string[] {
-		if (getPropertyWriteAdapter(propertySchemaOption) === null) {
-			return [];
-		}
-		return getReschedulableOverdueTasks(
-			getVisibleBoardTasks(activeMatrix, $dashboardOpenStore),
-			$settingsStore.groupSource,
-			getToday(),
-		).map((task) => task.id);
+		return bulkCommands.deleteSelectedCardsCommand();
 	}
 
 	export function hasReschedulableOverdueTasks() {
-		return getReschedulableTaskIds().length > 0;
+		return bulkCommands.hasReschedulableOverdueTasks();
 	}
 
 	export function rescheduleOverdueTasks() {
-		const key = getReschedulableDateKey($settingsStore.groupSource);
-		const count = getReschedulableTaskIds().length;
-		if (key === null || count === 0) {
-			return false;
-		}
-		const taskNoun = count === 1 ? "task" : "tasks";
-		const todayValue = getToday().toISOString().slice(0, 10);
-		new ConfirmModal(app, {
-			title: `Reschedule ${count} overdue ${taskNoun} to today?`,
-			body: `Their ${key} date will be set to ${todayValue}.`,
-			note: "Other dates and task text are unchanged.",
-			confirmText: "Reschedule",
-			onConfirm: async () => {
-				// Recompute so a task that changed while the modal was open is
-				// not written with a stale view of the board.
-				const ids = getReschedulableTaskIds();
-				if (ids.length === 0) return;
-				await taskActions.updateSwimlaneProperty(ids, key, getToday());
-				new Notice(`Rescheduled ${ids.length} ${ids.length === 1 ? "task" : "tasks"} to today`);
-			},
-		}).open();
-		return true;
+		return bulkCommands.rescheduleOverdueTasks();
 	}
 
 	// Recomputed with the board so the toolbar button hides itself once
@@ -498,16 +398,8 @@
 			}
 		});
 
-		const renameRef = app.vault.on("rename", (file, oldPath) => {
-			migrateSourceFileSelectionPaths(oldPath, file.path);
-		});
-		const workspaceRef = app.workspace.on("layout-change", () => {
-			workspaceRevision += 1;
-		});
 		return () => {
 			unsubscribe();
-			app.vault.offref(renameRef);
-			app.workspace.offref(workspaceRef);
 		};
 	});
 	onMount(() => {
@@ -558,16 +450,9 @@
 	let filterEditorExpanded = false;
 	let viewEditorExpanded = false;
 	let sourceFilePopoverExpanded = false;
-	let sourceFilesOpening = false;
 	let sourceFileControlContainer: HTMLDivElement | undefined;
-	let workspaceRevision = 0;
-	let sourceFilePaths: string[] = [];
-	let sourceFileSelection: Record<string, boolean> = {};
-	let sourceFileOpenMode: SourceFileOpenMode = "all";
-	let selectedSourceFilePaths: string[] = [];
-	let currentlyOpenMarkdownPaths = new Set<string>();
-	let eligibleSelectedSourceFileCount = 0;
 	let filterBarContainer: HTMLDivElement | undefined;
+	let boardFilterBar: BoardFilterBar | undefined;
 	let viewControlContainer: HTMLDivElement | undefined;
 	let boardContentEl: HTMLDivElement | undefined;
 	let viewEditorPopover: HTMLDivElement | undefined;
@@ -599,90 +484,6 @@
 	function toggleSourceFilePopover() {
 		sourceFilePopoverExpanded = !sourceFilePopoverExpanded;
 		if (sourceFilePopoverExpanded) viewEditorExpanded = false;
-	}
-
-	function pluraliseFile(count: number): string {
-		return `${count} file${count === 1 ? "" : "s"}`;
-	}
-
-	function setSourceFileSelection(next: Record<string, boolean>) {
-		settingsStore.update((settings) => ({
-			...settings,
-			openSourceFileSelection: next,
-		}));
-		requestSave();
-	}
-
-	function setSourceFileChecked(path: string, checked: boolean) {
-		setSourceFileSelection({ ...sourceFileSelection, [path]: checked });
-	}
-
-	function selectAllSourceFiles(checked: boolean) {
-		setSourceFileSelection({
-			...sourceFileSelection,
-			...Object.fromEntries(sourceFilePaths.map((path) => [path, checked])),
-		});
-	}
-
-	function setSourceFileOpenMode(mode: SourceFileOpenMode) {
-		settingsStore.update((settings) => ({ ...settings, openSourceFileOpenMode: mode }));
-		requestSave();
-	}
-
-	function toggleSkipAlreadyOpenSourceFiles() {
-		setSourceFileOpenMode(sourceFileOpenMode === "unopened" ? "all" : "unopened");
-	}
-
-	function handleSkipAlreadyOpenSourceFilesKeydown(event: KeyboardEvent) {
-		if (event.key !== "Enter" && event.key !== " ") return;
-		event.preventDefault();
-		toggleSkipAlreadyOpenSourceFiles();
-	}
-
-	function migrateSourceFileSelectionPaths(oldPath: string, newPath: string) {
-		const next = migrateSourceFileSelection(
-			$settingsStore.openSourceFileSelection,
-			oldPath,
-			newPath,
-		);
-		if (next) setSourceFileSelection(next);
-	}
-
-	function sourceFileNotice(result: Awaited<ReturnType<typeof openSourceFiles>>) {
-		const parts: string[] = [];
-		if (result.openedPaths.length > 0) parts.push(`Opened ${pluraliseFile(result.openedPaths.length)}`);
-		if (result.skippedAlreadyOpenPaths.length > 0) parts.push(`${pluraliseFile(result.skippedAlreadyOpenPaths.length)} already open`);
-		if (result.unavailablePaths.length > 0) parts.push(`${pluraliseFile(result.unavailablePaths.length)} no longer available`);
-		if (result.failedPaths.length > 0) parts.push(`failed to open ${pluraliseFile(result.failedPaths.length)}`);
-		return parts.join("; ") + ".";
-	}
-
-	async function openChosenSourceFiles(paths: string[]) {
-		if (sourceFilesOpening || $dashboardOpenStore) return;
-		sourceFilesOpening = true;
-		try {
-			const result = await openSourceFiles({
-				vault: app.vault,
-				workspace: app.workspace,
-				paths,
-				mode: sourceFileOpenMode,
-			});
-			if (
-				result.skippedAlreadyOpenPaths.length > 0 ||
-				result.unavailablePaths.length > 0 ||
-				result.failedPaths.length > 0 ||
-				result.openedPaths.length === 0
-			) {
-				new Notice(sourceFileNotice(result));
-			}
-		} finally {
-			sourceFilesOpening = false;
-		}
-	}
-
-	function openSelectedSourceFiles() {
-		sourceFilePopoverExpanded = false;
-		void openChosenSourceFiles([...selectedSourceFilePaths]);
 	}
 
 	function updateViewEditorPopoverPosition() {
@@ -741,7 +542,7 @@
 		filterQueryText = canonical;
 		appliedQueryText = canonical;
 		filterSyntaxError = "";
-		hideBarSuggestions();
+		boardFilterBar?.hideSuggestions();
 		return true;
 	}
 
@@ -749,139 +550,14 @@
 		filterQueryText = "";
 		appliedQueryText = "";
 		filterSyntaxError = "";
-		hideBarSuggestions();
+		boardFilterBar?.hideSuggestions();
 	}
 
-	// --- Typed text suggestions (SPEC 0029 Phase 3) ---
 	let filterInputEl: HTMLInputElement | undefined;
-	let barSuggestions: FilterSuggestion[] = [];
-	// -1 = list open but nothing highlighted, so Enter still applies the
-	// query; ArrowDown opts into the list.
-	let barSuggestionIndex = -1;
-	let barSuggestionsVisible = false;
-
 	$: taskFilePaths = [...new Set($tasksStore.map((task) => task.path))].sort(
 		(a, b) => a.localeCompare(b),
 	);
 	$: propertySuggestions = collectPropertySuggestions($tasksStore, activeSchema.knownKeys());
-	$: suggestionContext = {
-		tags: availableTags,
-		filePaths: taskFilePaths,
-		dateKeys: dateFilterKeys,
-		propertyKeys: propertySuggestions.keys,
-		propertyValues: propertySuggestions.values,
-		// Only named saves are suggestible — an unnamed entry has no text
-		// to complete (its query still applies from the editor's list).
-		savedFilterNames: savedFilterEntries
-			.map((entry) => entry.name)
-			.filter((name): name is string => !!name),
-	};
-
-	function refreshBarSuggestions() {
-		const caret = filterInputEl?.selectionStart ?? filterQueryText.length;
-		barSuggestions = getFilterSuggestions(
-			filterQueryText,
-			caret,
-			suggestionContext,
-		);
-		barSuggestionIndex = -1;
-		barSuggestionsVisible = barSuggestions.length > 0;
-	}
-
-	function handleFilterInput() {
-		filterSyntaxError = "";
-		refreshBarSuggestions();
-	}
-
-	function hideBarSuggestions() {
-		barSuggestionsVisible = false;
-		barSuggestionIndex = -1;
-	}
-
-	async function acceptBarSuggestion(suggestion: FilterSuggestion) {
-		// A saved-filter suggestion applies that filter: the whole query is
-		// replaced (never merged) and committed, matching the editor's list.
-		if (suggestion.kind === "saved") {
-			const entry = savedFilterEntries.find(
-				(candidate) => candidate.name === suggestion.label,
-			);
-			if (entry) {
-				applySavedFilter(entry);
-				await tick();
-				filterInputEl?.focus();
-				filterInputEl?.setSelectionRange(
-					filterQueryText.length,
-					filterQueryText.length,
-				);
-				return;
-			}
-		}
-		const applied = applyFilterSuggestion(filterQueryText, suggestion);
-		filterQueryText = applied.text;
-		filterSyntaxError = "";
-		await tick();
-		filterInputEl?.focus();
-		filterInputEl?.setSelectionRange(applied.caret, applied.caret);
-		// Accepting a prefix (`tag:` …) flows straight into value
-		// suggestions; accepting a value completes the token.
-		if (suggestion.kind === "prefix") {
-			refreshBarSuggestions();
-		} else {
-			hideBarSuggestions();
-		}
-	}
-
-	function handleFilterInputKeydown(e: KeyboardEvent) {
-		if (barSuggestionsVisible && barSuggestions.length > 0) {
-			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-				e.preventDefault();
-				barSuggestionIndex = stepSuggestionIndex(
-					barSuggestions.length,
-					barSuggestionIndex,
-					e.key === "ArrowDown" ? 1 : -1,
-				);
-				return;
-			}
-			if (e.key === "Tab") {
-				e.preventDefault();
-				acceptBarSuggestion(barSuggestions[Math.max(barSuggestionIndex, 0)]!);
-				return;
-			}
-			if (e.key === "Enter" && barSuggestionIndex >= 0) {
-				e.preventDefault();
-				acceptBarSuggestion(barSuggestions[barSuggestionIndex]!);
-				return;
-			}
-			if (e.key === "Escape") {
-				// Dismiss only the suggestions; a second Esc (reaching the
-				// window handler) collapses the expanded editor.
-				e.stopPropagation();
-				hideBarSuggestions();
-				return;
-			}
-		}
-		if (e.key === "Enter") {
-			hideBarSuggestions();
-			applyFilter();
-		}
-	}
-
-	function handleFilterInputClick() {
-		// A click moves the caret; retarget an already-open list rather than
-		// popping it open on mere focus.
-		if (barSuggestionsVisible) {
-			refreshBarSuggestions();
-		}
-	}
-
-	function applyEditorQuery(next: string) {
-		filterQueryText = next;
-		filterSyntaxError = "";
-	}
-
-	function searchFromEditor() {
-		if (applyFilter()) filterEditorExpanded = false;
-	}
 
 	// --- Saved views (SPEC 0030 Phase 3) ---
 	// Query-only saved views are also exposed to the filter editor so the
@@ -972,10 +648,12 @@
 		if (view.showArchivedColumn !== undefined) settingsStore.pinOverrides(["showArchivedColumn"]);
 		if (view.layout !== undefined) settingsStore.pinOverrides(["layout"]);
 		if (view.columnSizing !== undefined) settingsStore.pinOverrides(["columnSizing"]);
+		if (view.flowDirection !== undefined) settingsStore.pinOverrides(["flowDirection"]);
+		if (view.columnWidth !== undefined) settingsStore.pinOverrides(["columnWidth"]);
 		if (view.group?.source.kind === "tag-prefix") {
 			tagGroupInputMode = tagGroupInputModeForSource(view.group.source);
 		}
-		hideBarSuggestions();
+		boardFilterBar?.hideSuggestions();
 		requestSave();
 	}
 
@@ -1065,18 +743,6 @@
 	$: renderedMatrix = presentation.renderedMatrix;
 	$: boardTaskCountLabel = presentation.countLabel;
 	$: isVerticalFlow = presentation.isVerticalFlow;
-	$: sourceFilePaths = sourcePathsFromTasks(filteredTasks).filter((path) =>
-		app.vault.getAbstractFileByPath(path) instanceof TFile,
-	);
-	$: sourceFileSelection = $settingsStore.openSourceFileSelection ?? {};
-	$: sourceFileOpenMode = $settingsStore.openSourceFileOpenMode ?? "all";
-	$: selectedSourceFilePaths = sourceFilePaths.filter((path) => sourceFileSelection[path] !== false);
-	$: workspaceRevision, currentlyOpenMarkdownPaths = sourceFilePopoverExpanded
-		? openedMarkdownPaths(app.workspace)
-		: new Set<string>();
-	$: eligibleSelectedSourceFileCount = sourceFileOpenMode === "unopened"
-		? selectedSourceFilePaths.filter((path) => !currentlyOpenMarkdownPaths.has(path)).length
-		: selectedSourceFilePaths.length;
 
 	$: ({
 		columnWidth = 300,
@@ -1442,90 +1108,17 @@
 					bind:this={sourceFileControlContainer}
 					inert={$dashboardOpenStore}
 				>
-					<div class="source-file-split-button">
-						<button
-							type="button"
-							class="source-file-open-button"
-							disabled={!isMobileBoardLayout && (sourceFilesOpening || selectedSourceFilePaths.length === 0)}
-							aria-expanded={isMobileBoardLayout ? sourceFilePopoverExpanded : undefined}
-							title={isMobileBoardLayout ? "Open source file options" : sourceFileOpenMode === "all"
-								? "Open selected source files in new tabs"
-								: "Open selected source files not already open"}
-							aria-label={isMobileBoardLayout ? "Open source file options" : sourceFileOpenMode === "all"
-								? "Open selected source files in new tabs"
-								: "Open selected source files not already open"}
-							on:click={() => isMobileBoardLayout ? toggleSourceFilePopover() : openSelectedSourceFiles()}
-						>
-							<Icon name="folder-open" size={isMobileBoardLayout ? 20 : 16} />
-							<span class="source-file-control-label">Open files</span>
-						</button>
-						{#if !isMobileBoardLayout}
-						<button
-							type="button"
-							class="source-file-chevron"
-							disabled={sourceFilesOpening || sourceFilePaths.length === 0}
-							aria-label="Choose source files to open"
-							aria-expanded={sourceFilePopoverExpanded}
-							on:click={() => (sourceFilePopoverExpanded = !sourceFilePopoverExpanded)}
-						>
-							<Icon name={sourceFilePopoverExpanded ? "chevron-up" : "chevron-down"} size={15} />
-						</button>
-						{/if}
-					</div>
-					{#if sourceFilePopoverExpanded}
-						{#if isMobileBoardLayout}<button type="button" class="mobile-panel-backdrop" tabindex="-1" aria-label="Close source file options" on:click={() => sourceFilePopoverExpanded = false}></button>{/if}
-						<div class="source-file-popover" role="dialog" aria-modal={isMobileBoardLayout ? "true" : undefined} aria-label="Open matching source files" style={isMobileBoardLayout ? mobilePanelStyle : ""}>
-							{#if isMobileBoardLayout}<div class="mobile-panel-heading"><strong>Open matching source files</strong><button type="button" on:click={() => sourceFilePopoverExpanded = false}>Done</button></div>{/if}
-							{#if !isMobileBoardLayout}<div class="source-file-popover-heading">Open matching source files</div>{/if}
-							<div class="source-file-popover-count">
-								{pluraliseFile(sourceFilePaths.length)} match the current filter
-							</div>
-							<div class="source-file-bulk-actions">
-								<button type="button" on:click={() => selectAllSourceFiles(true)}>Select all</button>
-								<button type="button" on:click={() => selectAllSourceFiles(false)}>Select none</button>
-							</div>
-							<div class="source-file-open-mode">
-								<span>Skip files already open</span>
-								<div
-									class="checkbox-container source-file-skip-toggle"
-									class:is-enabled={sourceFileOpenMode === "unopened"}
-									role="switch"
-									tabindex="0"
-									aria-label="Skip files already open"
-									aria-checked={sourceFileOpenMode === "unopened"}
-									on:click={toggleSkipAlreadyOpenSourceFiles}
-									on:keydown={handleSkipAlreadyOpenSourceFilesKeydown}
-								></div>
-							</div>
-							<div class="source-file-list">
-								{#each sourceFilePaths as path (path)}
-									<label class="source-file-choice">
-										<input
-											type="checkbox"
-											checked={sourceFileSelection[path] !== false}
-											on:change={(event) => setSourceFileChecked(path, event.currentTarget.checked)}
-										/>
-										<span>{path}</span>
-									</label>
-								{/each}
-							</div>
-							<div class="source-file-popover-footer">
-								{#if sourceFileOpenMode === "unopened" && selectedSourceFilePaths.length > 0 && eligibleSelectedSourceFileCount === 0}
-									<span class="source-file-empty-note">All selected files are already open.</span>
-								{/if}
-								<button
-									type="button"
-									class="mod-cta"
-									disabled={sourceFilesOpening || eligibleSelectedSourceFileCount === 0}
-									on:click={openSelectedSourceFiles}
-								>
-									{sourceFileOpenMode === "unopened"
-										? `Open ${pluraliseFile(eligibleSelectedSourceFileCount).replace("file", "unopened file")}`
-										: `Open ${pluraliseFile(selectedSourceFilePaths.length)}`}
-								</button>
-							</div>
-						</div>
-					{/if}
+					<SourceFileOpenerControl
+						{app}
+						{filteredTasks}
+						{settingsStore}
+						{requestSave}
+						{isMobileBoardLayout}
+						{mobilePanelStyle}
+						dashboardOpen={$dashboardOpenStore}
+						bind:expanded={sourceFilePopoverExpanded}
+						onToggle={toggleSourceFilePopover}
+					/>
 				</div>
 				<div slot="settings" class="settings-control" inert={$dashboardOpenStore}>
 					{#if overdueRescheduleCount > 0}
@@ -1534,72 +1127,27 @@
 					<IconButton icon="lucide-settings" aria-label="Board settings" on:click={handleOpenSettings} />
 				</div>
 				<div slot="filter" class="filter-bar-container" class:mobile-search-hidden={isMobileBoardLayout && !mobileSearchExpanded && !appliedQueryText} bind:this={filterBarContainer} inert={$dashboardOpenStore}>
-					<div class="filter-bar">
-						<Icon name="search" size={16} opacity={0.7} />
-						<input
-							type="text"
-							class="filter-bar-input"
-							bind:this={filterInputEl}
-							bind:value={filterQueryText}
-							on:input={handleFilterInput}
-							on:keydown={handleFilterInputKeydown}
-							on:click={handleFilterInputClick}
-							on:blur={hideBarSuggestions}
-							placeholder={'Filter tasks — e.g. "big rocks" tag:home file:projects due:<$TODAY'}
-							aria-label="Filter tasks (press Enter to apply)"
-							spellcheck="false"
-						/>
-						{#if filterQueryText !== "" || appliedQueryText !== ""}
-							<button
-								class="filter-bar-clear"
-								aria-label="Clear filter"
-								on:click={clearFilter}
-							>
-								×
-							</button>
-						{/if}
-						<button
-							class="filter-bar-expand"
-							aria-label={filterEditorExpanded
-								? "Hide search options"
-								: "Show search options"}
-							aria-expanded={filterEditorExpanded}
-							on:click={() => (filterEditorExpanded = !filterEditorExpanded)}
-						>
-							<Icon name="sliders-horizontal" size={18} />
-						</button>
-						</div>
-						{#if filterSyntaxError}
-							<div class="filter-syntax-error" role="alert">{filterSyntaxError}</div>
-						{/if}
-						{#if barSuggestionsVisible}
-						<FilterSuggestionList
-							suggestions={barSuggestions}
-							selectedIndex={barSuggestionIndex}
-							onAccept={acceptBarSuggestion}
-						/>
-					{/if}
-					{#if filterEditorExpanded}
-						<FilterEditor
-							query={draftQuery}
-							draftText={filterQueryText}
-							dateKeys={dateFilterKeys}
-							tagSuggestionItems={availableTags}
-							fileSuggestionItems={taskFilePaths}
-							propertyKeys={propertySuggestions.keys}
-							propertyValues={propertySuggestions.values}
-							savedFilters={savedFilterEntries}
-							savedListExpanded={savedFilterListExpanded}
-							onChange={applyEditorQuery}
-							onSearch={searchFromEditor}
-							onInvalidSearch={(message) => (filterSyntaxError = message)}
-							onClear={clearFilter}
-							onApplySavedFilter={applySavedFilter}
-							onDeleteSavedFilter={(entry) => (savedFilterPendingDelete = entry)}
-							onSaveFilter={saveCurrentFilter}
-							onToggleSavedList={(expanded) => (savedFilterListExpanded = expanded)}
-						/>
-					{/if}
+					<BoardFilterBar
+						bind:this={boardFilterBar}
+						bind:filterQueryText
+						{appliedQueryText}
+						bind:filterSyntaxError
+						bind:filterEditorExpanded
+						bind:filterInputEl
+						{draftQuery}
+						{dateFilterKeys}
+						{availableTags}
+						{taskFilePaths}
+						propertyKeys={propertySuggestions.keys}
+						propertyValues={propertySuggestions.values}
+						{savedFilterEntries}
+						bind:savedFilterListExpanded
+						onApplyFilter={applyFilter}
+						onClearFilter={clearFilter}
+						onApplySavedFilter={applySavedFilter}
+						onDeleteSavedFilter={(entry) => (savedFilterPendingDelete = entry)}
+						onSaveFilter={saveCurrentFilter}
+					/>
 				</div>
 </BoardToolbarLayout>
 		</div>
@@ -1849,75 +1397,6 @@
 			max-width: calc(100vw - var(--size-4-8));
 			max-height: min(680px, calc(100vh - 120px));
 			overflow: auto;
-		}
-
-		.filter-bar {
-			display: flex;
-			align-items: center;
-			gap: var(--size-2-3);
-			height: var(--view-toolbar-control-height);
-			min-height: 0;
-			box-sizing: border-box;
-			padding: 0 var(--size-2-3) 0 var(--size-4-3);
-			background: var(--background-primary);
-			border: var(--input-border-width, 1px) solid var(--background-modifier-border);
-			border-radius: 999px;
-			box-shadow: var(--shadow-s);
-
-			&:focus-within {
-				box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
-			}
-
-			input.filter-bar-input {
-				flex: 1 1 auto;
-				min-width: 0;
-				height: 100%;
-				background: transparent;
-				border: none;
-				box-shadow: none;
-				margin: 0;
-				padding: 0;
-				font-size: var(--font-ui-medium);
-				line-height: 1;
-
-				&:focus,
-				&:focus-visible {
-					border: none;
-					box-shadow: none;
-					outline: none;
-				}
-			}
-
-			.filter-bar-clear,
-			.filter-bar-expand {
-				display: inline-flex;
-				align-items: center;
-				justify-content: center;
-				flex: 0 0 auto;
-				width: 30px;
-				height: 30px;
-				margin: 0;
-				padding: 0;
-				background: transparent;
-				border: none;
-				box-shadow: none;
-				cursor: pointer;
-				color: var(--text-muted);
-				font-size: 18px;
-				line-height: 1;
-
-				&:hover {
-					color: var(--text-normal);
-				}
-			}
-
-			.filter-bar-expand {
-				border-radius: 999px;
-
-				&:hover {
-					background: var(--background-modifier-hover);
-				}
-			}
 		}
 
 		// Row: the full-height rail beside .board-body. The padding lives on

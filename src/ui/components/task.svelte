@@ -15,7 +15,13 @@
 	import TaskMenu from "./task_menu.svelte";
 	import TaskDateFields from "./TaskDateFields.svelte";
 	import Icon from "./icon.svelte";
-	import { Component, Keymap, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
+	import { Component, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
+	import {
+		eventHasInteractiveTarget,
+		PRIMARY_TASK_CHECKBOX_SELECTOR,
+		stripHeavyEmbeds,
+		wireRenderedMarkdownLinks,
+	} from "./card_markdown_dom";
 	import type { Readable } from "svelte/store";
 	import { getContext, onDestroy } from "svelte";
 	import { SELECTED_CARDS, type SelectedCards } from "../selection/task_selection_store";
@@ -290,59 +296,15 @@
 	let isEditingDates = false;
 	const editableDatePropertyKeys = new Set<string>(EDITABLE_DATE_PROPERTY_KEYS);
 
-	const interactiveTagNames = new Set([
-		"a",
-		"button",
-		"input",
-		"select",
-		"textarea",
-		"label",
-		"summary",
-		"details",
-	]);
-
-	function eventHasInteractiveTarget(e?: Event): boolean {
-		// Fallback: If clicked within the primary checkbox area (first 28px from the left),
-		// treat it as an interactive target to prevent entering edit mode.
-		if (e instanceof MouseEvent && previewContainerEl) {
-			const rect = previewContainerEl.getBoundingClientRect();
-			const relativeX = e.clientX - rect.left;
-			if (relativeX >= 0 && relativeX < 28) {
-				return true;
-			}
-		}
-
-		const path = e?.composedPath() || [];
-		const currentTarget = e?.currentTarget;
-		for (const element of path) {
-			if (!(element instanceof HTMLElement)) {
-				continue;
-			}
-
-			// Allow activation from the preview container itself.
-			if (currentTarget instanceof HTMLElement && element === currentTarget) {
-				continue;
-			}
-
-			if (interactiveTagNames.has(element.tagName.toLowerCase())) {
-				return true;
-			}
-
-			if (element.isContentEditable) {
-				return true;
-			}
-
-			const role = element.getAttribute("role");
-			if (role === "button" || role === "checkbox" || role === "link") {
-				return true;
-			}
-		}
-
-		return false;
+	function isInteractiveTarget(e?: Event): boolean {
+		return eventHasInteractiveTarget(e, {
+			excludeLeftEdgeEl: previewContainerEl,
+			excludeLeftEdgePx: 28,
+		});
 	}
 
 	function handleFocus(e?: Event) {
-		if (eventHasInteractiveTarget(e)) {
+		if (isInteractiveTarget(e)) {
 			return;
 		}
 		// A mouseup that finishes selecting card text leaves it for copying.
@@ -424,50 +386,11 @@
 			task.path,
 			markdownComponent
 		);
-
-		// Set up event handlers after rendering
-		setupLinkHandlers();
-		postProcessRenderedContent(mode);
-	}
-
-	// Set up click and hover handlers for internal links
-	function setupLinkHandlers() {
 		if (!previewContainerEl) return;
 
-		const internalLinks = previewContainerEl.querySelectorAll("a.internal-link");
-
-		internalLinks.forEach((link) => {
-			const anchorEl = link as HTMLAnchorElement;
-
-			// Click handler — delegate to Obsidian's native modifier handling
-			anchorEl.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				const linkTarget = anchorEl.getAttribute("data-href");
-				if (linkTarget && app) {
-					app.workspace.openLinkText(
-						linkTarget,
-						task.path,
-						Keymap.isModEvent(e),
-					);
-				}
-			});
-
-			// Hover handler for preview
-			anchorEl.addEventListener("mouseover", (e) => {
-				const linkTarget = anchorEl.getAttribute("data-href");
-				if (linkTarget && app && previewContainerEl) {
-					app.workspace.trigger("hover-link", {
-						event: e,
-						source: "kanban-view",
-						hoverParent: previewContainerEl,
-						targetEl: anchorEl,
-						linktext: linkTarget,
-						sourcePath: task.path,
-					});
-				}
-			});
-		});
+		// Set up event handlers after rendering
+		wireRenderedMarkdownLinks(previewContainerEl, app, task.path);
+		postProcessRenderedContent(mode);
 	}
 
 	// Post-process rendered content for safety and compatibility
@@ -484,20 +407,10 @@
 			void taskActions?.toggleDone(task.id);
 		}
 
-		// External links: open in new tab with security attributes
-		previewContainerEl.querySelectorAll('a:not(.internal-link)').forEach((a) => {
-			const anchor = a as HTMLAnchorElement;
-			anchor.target = '_blank';
-			anchor.rel = 'noopener noreferrer';
-			// Prevent link activation from triggering edit mode
-			anchor.addEventListener('click', stopPropagation);
-			anchor.addEventListener('keypress', stopPropagation);
-		});
-
 		const checkboxes = Array.from(
 			previewContainerEl.querySelectorAll('input[type="checkbox"]')
 		) as HTMLInputElement[];
-		const primaryCheckbox = previewContainerEl.querySelector<HTMLInputElement>(":scope > ul > li.task-list-item > input.task-list-item-checkbox, :scope > ul > li.task-list-item > p > input.task-list-item-checkbox");
+		const primaryCheckbox = previewContainerEl.querySelector<HTMLInputElement>(PRIMARY_TASK_CHECKBOX_SELECTOR);
 		const nestedCheckboxes = checkboxes.filter(checkbox => checkbox !== primaryCheckbox);
 
 		if (primaryCheckbox) {
@@ -533,10 +446,7 @@
 			checkbox.addEventListener('keypress', stopPropagation);
 		});
 
-		// Remove heavy/interactive embeds that don't work well in small cards
-		previewContainerEl.querySelectorAll('iframe, audio, video').forEach((el) => {
-			el.remove();
-		});
+		stripHeavyEmbeds(previewContainerEl);
 	}
 
 	// Re-render when task content, status, or the property-display mode changes

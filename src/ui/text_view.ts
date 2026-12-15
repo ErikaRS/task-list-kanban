@@ -59,6 +59,25 @@ type MainComponent = Main & {
 	rescheduleOverdueTasks: () => boolean;
 };
 
+export interface KanbanPluginHost {
+	readonly inheritedSettingsStore?: Readable<Partial<SettingValues>>;
+	readonly globalViewsStore?: Readable<SavedView[]>;
+	readonly boardIndexStore?: Readable<BoardIndexEntry[]>;
+	readonly boardListSettingsStore?: Readable<BoardListSettings | undefined>;
+	readonly onSetBoardHidden?: (path: string, hidden: boolean) => void;
+	readonly onReorderBoards?: (orderedPaths: string[]) => void;
+	readonly boardCountsStore?: Readable<ReadonlyMap<string, BoardTaskCounts>>;
+	readonly onRequestBoardCounts?: (paths: string[]) => void;
+	readonly lastOpenedStore?: Readable<Record<string, number>>;
+	readonly onBoardOpened?: (path: string) => void;
+	readonly boardRailSettingsStore?: Readable<BoardRailSettings | undefined>;
+	readonly onSetRailWidth?: (width: number) => void;
+	readonly onCreateBoardFromDashboard?: (view: KanbanView) => Promise<boolean>;
+	readonly onDeleteBoardFromDashboard?: (path: string) => Promise<boolean>;
+	readonly subtaskDeleteConfirmation?: SubtaskDeleteConfirmationForBoard;
+	readonly forestCache?: FileTaskForestCache;
+}
+
 export class KanbanView extends TextFileView {
 	private archiveReader: ArchivePageReader;
 	private readonly settingsStore: BoardSettingsStore;
@@ -93,26 +112,11 @@ export class KanbanView extends TextFileView {
 
 	constructor(
 		leaf: WorkspaceLeaf,
-		inheritedSettingsStore?: Readable<Partial<SettingValues>>,
-		private readonly globalViewsStore?: Readable<SavedView[]>,
-		private readonly boardIndexStore?: Readable<BoardIndexEntry[]>,
-		private readonly boardListSettingsStore?: Readable<BoardListSettings | undefined>,
-		private readonly onSetBoardHidden?: (path: string, hidden: boolean) => void,
-		private readonly onReorderBoards?: (orderedPaths: string[]) => void,
-		private readonly boardCountsStore?: Readable<ReadonlyMap<string, BoardTaskCounts>>,
-		private readonly onRequestBoardCounts?: (paths: string[]) => void,
-		private readonly lastOpenedStore?: Readable<Record<string, number>>,
-		private readonly onBoardOpened?: (path: string) => void,
-		private readonly boardRailSettingsStore?: Readable<BoardRailSettings | undefined>,
-		private readonly onSetRailWidth?: (width: number) => void,
-		private readonly onCreateBoardFromDashboard?: (view: KanbanView) => Promise<boolean>,
-		private readonly onDeleteBoardFromDashboard?: (path: string) => Promise<boolean>,
-		private readonly subtaskDeleteConfirmation?: SubtaskDeleteConfirmationForBoard,
-		forestCache?: FileTaskForestCache,
+		private readonly host: KanbanPluginHost = {},
 	) {
 		super(leaf);
 
-		this.settingsStore = createSettingsStore(inheritedSettingsStore);
+		this.settingsStore = createSettingsStore(host.inheritedSettingsStore);
 		this.destroySettingsStore = this.settingsStore.subscribe((settings) => {
 			this.updateScopeFilters(settings);
 		});
@@ -142,7 +146,7 @@ export class KanbanView extends TextFileView {
 				nested: markers.treatNestedTasksAsSubtasks,
 				includes: path => shouldIncludeFilePath(path, this.filenameFilter, this.excludeFilter, this.scopeBoardFolderPath),
 			};
-		}, (file, content) => this.prepareTaskWriteContent(file, content), forestCache);
+		}, (file, content) => this.prepareTaskWriteContent(file, content), host.forestCache);
 
 		const { tasksStore, tasksReadyStore, taskActions, initialise } = createTasksStore(
 			this.app.vault,
@@ -158,7 +162,7 @@ export class KanbanView extends TextFileView {
 			(fileHandle, nextContent) => this.prepareTaskWriteContent(fileHandle, nextContent),
 			path => this.archiveReader.invalidate(path),
 			() => getDailyNoteSource(this.app, get(this.settingsStore).dailyNotePath ?? ""),
-			forestCache,
+			host.forestCache,
 		);
 
 		this.tasksStore = tasksStore;
@@ -358,7 +362,7 @@ export class KanbanView extends TextFileView {
 	// (SPEC 0033 Phase 3c).
 	async onLoadFile(file: TFile): Promise<void> {
 		await super.onLoadFile(file);
-		this.onBoardOpened?.(file.path);
+		this.host.onBoardOpened?.(file.path);
 	}
 
 	// Renaming the open board keeps this view; only the path store needs to
@@ -425,7 +429,7 @@ export class KanbanView extends TextFileView {
 			target: this.contentEl,
 			props: {
 				app: this.app,
-				subtaskDeleteConfirmation: this.subtaskDeleteConfirmation,
+				subtaskDeleteConfirmation: this.host.subtaskDeleteConfirmation,
 				tasksStore: this.tasksStore,
 				tasksReadyStore: this.tasksReadyStore,
 				archiveReader: this.archiveReader,
@@ -436,22 +440,22 @@ export class KanbanView extends TextFileView {
 				columnSubtitleTableStore: this.columnSubtitleTableStore,
 				openSettings: () => this.openSettingsModal(),
 				settingsStore: this.settingsStore,
-				globalViewsStore: this.globalViewsStore,
-				boardIndexStore: this.boardIndexStore,
-				boardListSettingsStore: this.boardListSettingsStore,
+				globalViewsStore: this.host.globalViewsStore,
+				boardIndexStore: this.host.boardIndexStore,
+				boardListSettingsStore: this.host.boardListSettingsStore,
 				currentPathStore: this.currentPathStore,
 				dashboardOpenStore: this.dashboardOpenStore,
 				openBoard: (path: string) => void this.openBoard(path),
-				onSetBoardHidden: this.onSetBoardHidden,
-				onReorderBoards: this.onReorderBoards,
-				boardCountsStore: this.boardCountsStore,
-				onRequestBoardCounts: this.onRequestBoardCounts,
-				lastOpenedStore: this.lastOpenedStore,
-				boardRailSettingsStore: this.boardRailSettingsStore,
-				onSetRailWidth: this.onSetRailWidth,
-				onCreateBoard: () => this.onCreateBoardFromDashboard?.(this) ?? false,
+				onSetBoardHidden: this.host.onSetBoardHidden,
+				onReorderBoards: this.host.onReorderBoards,
+				boardCountsStore: this.host.boardCountsStore,
+				onRequestBoardCounts: this.host.onRequestBoardCounts,
+				lastOpenedStore: this.host.lastOpenedStore,
+				boardRailSettingsStore: this.host.boardRailSettingsStore,
+				onSetRailWidth: this.host.onSetRailWidth,
+				onCreateBoard: () => this.host.onCreateBoardFromDashboard?.(this) ?? false,
 				onDeleteBoard: (path: string) =>
-					this.onDeleteBoardFromDashboard?.(path) ?? false,
+					this.host.onDeleteBoardFromDashboard?.(path) ?? false,
 				requestSave: () => this.requestSave(),
 			},
 		}) as MainComponent;

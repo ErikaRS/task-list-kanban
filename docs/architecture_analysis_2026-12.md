@@ -4,8 +4,8 @@
 > - ✅ **P0 (Quick Fixes)** — completed in `54fa5c5`
 > - ✅ **P1 (Quick Wins)** — completed in `cc326f9`
 > - ✅ **P1 (Cleanup)** & **P2 (Data Model)** — completed in `f502700`
-> - ✅ **P2 (Settings)** — completed alongside this document
-> - ⬜ **P3 (UI & Actions)** — planned next
+> - ✅ **P2 (Settings)** — completed in `783d74b`
+> - ✅ **P3 (UI & Actions)** — completed (atomic `vault.process` writes, `KanbanPluginHost`, `main.svelte` & `actions.ts` decomposition, shared markdown DOM helpers & hoisted confirm modal)
 >
 > *Note: Line numbers and "current state" descriptions below reflect the codebase snapshot at the time of the initial audit (prior to `54fa5c5`) and are preserved for historical reference.*
 

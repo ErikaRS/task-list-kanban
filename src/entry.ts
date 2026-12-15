@@ -102,28 +102,27 @@ export default class Base extends Plugin {
 				});
 			},
 		});
+		const pluginHost = {
+			inheritedSettingsStore: this.inheritedSettingsStore,
+			globalViewsStore: this.globalViewsStore,
+			boardIndexStore: boardIndex.store,
+			boardListSettingsStore: this.boardListSettingsStore,
+			onSetBoardHidden: (path: string, hidden: boolean) => void this.setBoardHidden(path, hidden),
+			onReorderBoards: (orderedPaths: string[]) => void this.reorderBoards(orderedPaths),
+			boardCountsStore: boardStats.countsStore,
+			onRequestBoardCounts: (paths: string[]) => boardStats.requestCounts(paths),
+			lastOpenedStore: this.lastOpenedStore,
+			onBoardOpened: (path: string) => void this.recordBoardOpened(path),
+			boardRailSettingsStore: this.boardRailSettingsStore,
+			onSetRailWidth: (width: number) => void this.setBoardRailWidth(width),
+			onCreateBoardFromDashboard: (view: KanbanView) => this.createBoardFromDashboard(view),
+			onDeleteBoardFromDashboard: (path: string) => this.deleteBoardFromDashboard(path),
+			subtaskDeleteConfirmation: this.subtaskDeleteConfirmation,
+			forestCache,
+		};
 		this.registerView(
 			KANBAN_VIEW_NAME,
-			(leaf) =>
-				new KanbanView(
-					leaf,
-					this.inheritedSettingsStore,
-					this.globalViewsStore,
-					boardIndex.store,
-					this.boardListSettingsStore,
-					(path, hidden) => void this.setBoardHidden(path, hidden),
-					(orderedPaths) => void this.reorderBoards(orderedPaths),
-					boardStats.countsStore,
-					(paths) => boardStats.requestCounts(paths),
-					this.lastOpenedStore,
-					(path) => void this.recordBoardOpened(path),
-					this.boardRailSettingsStore,
-					(width) => void this.setBoardRailWidth(width),
-					(view) => this.createBoardFromDashboard(view),
-					(path) => this.deleteBoardFromDashboard(path),
-					this.subtaskDeleteConfirmation,
-					forestCache,
-				),
+			(leaf) => new KanbanView(leaf, pluginHost),
 		);
 		this.addSettingTab(
 			new GlobalSettingsTab(

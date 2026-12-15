@@ -13,9 +13,7 @@ import {
 import type { Task } from "./task";
 import type { Metadata } from "./tasks";
 import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
-import { shouldIncludeFilePath } from "./scope";
-import { resolveDateTemplate } from "./path_scope";
-import { createDailyNote, DAILY_NOTE_TARGET, resolveDailyNotePath, type DailyNoteSource } from "./daily_note";
+import type { DailyNoteSource } from "./daily_note";
 import { createDuplicateLine } from "./duplicate";
 import { flattenTreeItems, type TreeItem } from "./task_tree";
 import { movedCardDrop } from "./subtask_drops";
@@ -36,25 +34,16 @@ import {
 	type QuickActionSettings,
 } from "./quick_action";
 import { getStatusChoices, getStatusRole, type StatusChoiceSection, type StatusChoiceSettings } from "./status_choices";
-import { showFilePickerMenu, type PinnedPickerEntry } from "../components/file_picker_menu";
+import type { ManualOrderStore, PresentManualOrderKeys } from "./manual_order";
 import {
-	buildOrderEntries,
-	computeDropPlan,
-	ensureRowBlockLink,
-	removeEntry,
-	taskKey,
-	type ManualOrderStore,
-	type PresentManualOrderKeys,
-} from "./manual_order";
-import {
+	processFileRows,
 	readFileRows,
 	replaceSourceRanges,
 	serializeFileRows,
 	transformSourceRows,
-	writeFileRows,
 	type PrepareFileContentsForWrite,
 } from "./source_line_editor";
-import { buildNewTaskLine, type GroupProperty, type NewTaskColumn } from "./task_line_builder";
+import type { GroupProperty, NewTaskColumn } from "./task_line_builder";
 import {
 	archiveTransform,
 	changeColumnTransform,
@@ -63,33 +52,21 @@ import {
 	type ArchiveOptions,
 	type ColumnChangeOptions,
 } from "./column_change";
+import {
+	createTaskCreationActions,
+	isDailyNoteDestination,
+	type DailyNoteDestination,
+	type NewTaskTarget,
+	type TaskDestination,
+} from "./task_creation_actions";
+import { createManualOrderActions } from "./task_manual_order_actions";
 
-/**
- * Today's daily note as a new-task destination. `file` is null until the
- * note exists; the path is re-resolved when the task is written, so a draft
- * started before midnight lands in the new day's note.
- */
-export type DailyNoteDestination = {
-	kind: "dailyNote";
-	path: string;
-	file: TFile | null;
-	source: DailyNoteSource;
+export {
+	isDailyNoteDestination,
+	type DailyNoteDestination,
+	type NewTaskTarget,
+	type TaskDestination,
 };
-
-/** Where a new task goes: a specific file, or Today's daily note. */
-export type NewTaskTarget = TFile | DailyNoteDestination;
-
-export function isDailyNoteDestination(target: NewTaskTarget): target is DailyNoteDestination {
-	return (target as Partial<DailyNoteDestination>).kind === "dailyNote";
-}
-
-/** The resolved target plus whether it came from the Default task file. */
-export type TaskDestination = { target: NewTaskTarget; isDefault: boolean };
-
-type DailyNoteState =
-	| { status: "ready"; path: string; file: TFile }
-	| { status: "missing"; path: string }
-	| { status: "outsideScope"; path: string };
 
 /** #253: the default body of a freshly inserted subtask row; rows still holding it pre-select the text. */
 export const newSubtaskRowText = "New subtask";
@@ -286,106 +263,32 @@ export function createTaskActions({
 	prepareFileContentsForWrite?: PrepareFileContentsForWrite;
 	onArchiveWrite?: (path: string) => void;
 }): TaskActions {
-	function isInScope(path: string): boolean {
-		return shouldIncludeFilePath(path, getFilenameFilter(), getExcludeFilter(), getBoardFolderPath());
-	}
+	const creationActions = createTaskCreationActions({
+		vault,
+		getFilenameFilter,
+		getExcludeFilter,
+		getBoardFolderPath,
+		getPlacementTagsForColumn,
+		getColumnDefinitions,
+		getDefaultTaskFile,
+		getLastUsedTaskFile,
+		setLastUsedTaskFile,
+		getDailyNoteSource,
+		getTaskInsertionSettings,
+		getPropertySchemaOption,
+		getInheritNoteTags,
+		getCurrentDate,
+		prepareFileContentsForWrite,
+	});
 
-	/** Today's daily note, resolved now; null when no source is configured. */
-	function getDailyNoteState(): DailyNoteState | null {
-		const path = resolveDailyNotePath(getDailyNoteSource(), getCurrentDate?.());
-		if (!path) return null;
-		// Scope is checked first: an out-of-scope note is never offered,
-		// whether or not it exists.
-		if (!isInScope(path)) return { status: "outsideScope", path };
-		const abstractFile = vault.getAbstractFileByPath(path);
-		return abstractFile instanceof TFile
-			? { status: "ready", path, file: abstractFile }
-			: { status: "missing", path };
-	}
-
-	function dailyNoteDestination(path: string, file: TFile | null): DailyNoteDestination {
-		return { kind: "dailyNote", path, file, source: getDailyNoteSource() };
-	}
-
-	/** A stored default / last-used value as a target; null when unusable. */
-	function resolveTarget(value: string | null): NewTaskTarget | null {
-		if (!value) return null;
-		if (value === DAILY_NOTE_TARGET) {
-			const dailyNote = getDailyNoteState();
-			if (dailyNote?.status === "ready") return dailyNoteDestination(dailyNote.path, dailyNote.file);
-			if (dailyNote?.status === "missing") return dailyNoteDestination(dailyNote.path, null);
-			return null;
-		}
-		const resolvedPath = resolveDateTemplate(value, getCurrentDate?.());
-		if (!resolvedPath) return null;
-		const abstractFile = vault.getAbstractFileByPath(resolvedPath);
-		if (!(abstractFile instanceof TFile)) return null;
-		if (!isInScope(resolvedPath)) return null;
-		return abstractFile;
-	}
-
-	function getTargetDestination(): TaskDestination | null {
-		const fromDefault = resolveTarget(getDefaultTaskFile());
-		if (fromDefault) return { target: fromDefault, isDefault: true };
-		const fromLastUsed = resolveTarget(getLastUsedTaskFile());
-		return fromLastUsed ? { target: fromLastUsed, isDefault: false } : null;
-	}
-
-	/** The file to write into, creating Today's daily note when needed. */
-	async function prepareTarget(
-		target: NewTaskTarget,
-		buildNewNoteContents: (initialContents: string) => string,
-	): Promise<{ file: TFile; written: boolean }> {
-		if (!isDailyNoteDestination(target)) return { file: target, written: false };
-		const dailyNote = getDailyNoteState();
-		if (!dailyNote) throw new Error("Today's daily note isn't configured.");
-		if (dailyNote.status === "outsideScope") {
-			throw new Error(`Today's daily note (${dailyNote.path}) is outside the board's scope.`);
-		}
-		if (dailyNote.status === "ready") return { file: dailyNote.file, written: false };
-		const { file, created } = await createDailyNote(
-			vault,
-			dailyNote.path,
-			getDailyNoteSource(),
-			getCurrentDate?.() ?? new Date(),
-			buildNewNoteContents,
-		);
-		return { file, written: created };
-	}
-
-	function defaultFilePickerEntry(
-		defaultTaskFilePath: string,
-		onFileSelected: (file: TFile) => void,
-	): PinnedPickerEntry {
-		const resolvedPath = resolveDateTemplate(defaultTaskFilePath, getCurrentDate?.());
-		if (!resolvedPath) return { title: `★ ${defaultTaskFilePath} (not found)` };
-		const abstractFile = vault.getAbstractFileByPath(resolvedPath);
-		if (!(abstractFile instanceof TFile)) return { title: `★ ${resolvedPath} (not found)` };
-		if (!isInScope(resolvedPath)) return { title: `★ ${resolvedPath} (outside scope)` };
-		return { title: `★ ${abstractFile.path}`, onSelect: () => onFileSelected(abstractFile) };
-	}
-
-	function dailyNotePickerEntry(
-		dailyNote: DailyNoteState | null,
-		isDefault: boolean,
-		onSelected: (target: DailyNoteDestination) => void,
-	): PinnedPickerEntry {
-		const label = `${isDefault ? "★" : "📅"} Today's daily note`;
-		switch (dailyNote?.status) {
-			case undefined:
-				return { title: `${label} (not configured)` };
-			case "outsideScope":
-				return { title: `${label} (outside scope)` };
-			case "missing": {
-				const target = dailyNoteDestination(dailyNote.path, null);
-				return { title: `${label} — ${dailyNote.path} (new)`, onSelect: () => onSelected(target) };
-			}
-			case "ready": {
-				const target = dailyNoteDestination(dailyNote.path, dailyNote.file);
-				return { title: `${label} — ${dailyNote.path}`, onSelect: () => onSelected(target) };
-			}
-		}
-	}
+	const manualOrderActions = createManualOrderActions({
+		tasksByTaskId,
+		metadataByTaskId,
+		vault,
+		getManualOrder,
+		setManualOrder,
+		prepareFileContentsForWrite,
+	});
 
 	function collectTaskEntriesByFile(
 		ids: string[],
@@ -625,71 +528,6 @@ export function createTaskActions({
 		return editableMarkdownSource(source);
 	}
 
-	/**
-	 * Assigns block links to the given tasks (those lacking one), batched so each
-	 * file is read and written exactly once. Returns a map of taskId → block link
-	 * for every requested task (existing links are returned unchanged).
-	 *
-	 * The block link is appended to the raw source line; nothing else on the line
-	 * is reformatted, and a task's `id` is unaffected (it hashes content + path +
-	 * row, none of which include the block link).
-	 */
-	async function assignBlockLinks(
-		tasks: Task[],
-	): Promise<Map<string, string>> {
-		const resolved = new Map<string, string>();
-		const needsAssignment: { task: Task; metadata: Metadata }[] = [];
-
-		for (const task of tasks) {
-			if (task.blockLink) {
-				resolved.set(task.id, task.blockLink);
-				continue;
-			}
-			const metadata = metadataByTaskId.get(task.id);
-			if (metadata) {
-				needsAssignment.push({ task, metadata });
-			}
-		}
-
-		if (needsAssignment.length === 0) {
-			return resolved;
-		}
-
-		const byFile = new Map<TFile, { task: Task; metadata: Metadata }[]>();
-		for (const entry of needsAssignment) {
-			const list = byFile.get(entry.metadata.fileHandle) ?? [];
-			list.push(entry);
-			byFile.set(entry.metadata.fileHandle, list);
-		}
-
-		for (const [fileHandle, entries] of byFile) {
-			const rows = await readFileRows(vault, fileHandle);
-
-			// Collect block links already in the file so generated ids don't collide.
-			const existing = new Set<string>();
-			for (const row of rows) {
-				const match = row.match(/\s\^([a-zA-Z0-9-]+)\s*$/);
-				if (match?.[1]) existing.add(match[1]);
-			}
-
-			let changed = false;
-			for (const { task, metadata } of entries) {
-				const row = rows[metadata.rowIndex];
-				if (row == null) continue;
-				const ensured = ensureRowBlockLink(row, existing);
-				rows[metadata.rowIndex] = ensured.row;
-				changed = changed || ensured.changed;
-				resolved.set(task.id, ensured.blockLink);
-			}
-
-			if (changed) {
-				await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
-			}
-		}
-
-		return resolved;
-	}
-
 	async function deleteTasks(ids: string[]) {
 		const uniqueIds = [...new Set(ids)];
 		const entriesByFile = collectTaskEntriesByFile(uniqueIds);
@@ -699,13 +537,14 @@ export function createTaskActions({
 		);
 
 		for (const [fileHandle, entries] of entriesByFile) {
-			const rows = await readFileRows(vault, fileHandle);
-			const blocks = coalesceTopLevelBlocks(entries, rows);
-			if (blocks.length === 0) continue;
-			for (const { block } of blocks) {
-				rows.splice(block.start, block.end - block.start);
-			}
-			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+			await processFileRows(vault, fileHandle, (rows) => {
+				const blocks = coalesceTopLevelBlocks(entries, rows);
+				if (blocks.length === 0) return false;
+				for (const { block } of blocks) {
+					rows.splice(block.start, block.end - block.start);
+				}
+				return true;
+			}, prepareFileContentsForWrite);
 		}
 	}
 
@@ -718,23 +557,22 @@ export function createTaskActions({
 		);
 
 		for (const [fileHandle, entries] of entriesByFile) {
-			const rows = await readFileRows(vault, fileHandle);
-			const blocks = coalesceTopLevelBlocks(entries, rows);
-			let changed = false;
-			for (const { block } of blocks) {
-				const sourceBlockRows = rows.slice(block.start, block.end);
-				const originalLine = sourceBlockRows[0];
-				if (!originalLine) continue;
-				const duplicatedRows = [
-					createDuplicateLine(originalLine),
-					...sourceBlockRows.slice(1),
-				];
-				rows.splice(block.end, 0, ...duplicatedRows);
-				changed = true;
-			}
-			if (changed) {
-				await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
-			}
+			await processFileRows(vault, fileHandle, (rows) => {
+				const blocks = coalesceTopLevelBlocks(entries, rows);
+				let changed = false;
+				for (const { block } of blocks) {
+					const sourceBlockRows = rows.slice(block.start, block.end);
+					const originalLine = sourceBlockRows[0];
+					if (!originalLine) continue;
+					const duplicatedRows = [
+						createDuplicateLine(originalLine),
+						...sourceBlockRows.slice(1),
+					];
+					rows.splice(block.end, 0, ...duplicatedRows);
+					changed = true;
+				}
+				return changed;
+			}, prepareFileContentsForWrite);
 		}
 	}
 
@@ -749,109 +587,7 @@ export function createTaskActions({
 
 		moveSourceRowToColumn,
 
-		async reorderTask(groupId, columnTag, displayOrderIds, draggedId, targetIndex) {
-			const displayOrder = displayOrderIds
-				.map((id) => tasksByTaskId.get(id))
-				.filter((task): task is Task => !!task);
-
-			const existingEntries = getManualOrder()[groupId]?.[columnTag] ?? [];
-			const plan = computeDropPlan(displayOrder, draggedId, targetIndex, existingEntries);
-			if (plan.prefixTasks.length === 0) {
-				return;
-			}
-
-			const resolved = await assignBlockLinks(plan.tasksNeedingBlockLink);
-			const prefixEntries = buildOrderEntries(plan.prefixTasks, (task) => {
-				const link = task.blockLink ?? resolved.get(task.id);
-				if (!link) {
-					// Should not happen: every prefix task either had a link or was
-					// just assigned one. Fall back to its id to avoid a bad key.
-					return task.id;
-				}
-				return link;
-			});
-
-			// Keep the saved order as the base so pins hidden by a filter stay in place.
-			const draggedIndex = plan.prefixTasks.findIndex((task) => task.id === draggedId);
-			const draggedEntry = prefixEntries[draggedIndex]!;
-			const nextEntry = prefixEntries[draggedIndex + 1];
-			const existingKeys = new Set(existingEntries);
-			const entries = existingEntries.filter((key) => key !== draggedEntry).concat(
-				prefixEntries.filter((key) => key !== draggedEntry && !existingKeys.has(key)),
-			);
-			const insertionIndex = nextEntry === undefined ? entries.length : entries.indexOf(nextEntry);
-			entries.splice(insertionIndex, 0, draggedEntry);
-
-			const current = getManualOrder();
-			setManualOrder({
-				...current,
-				[groupId]: {
-					...(current[groupId] ?? {}),
-					[columnTag]: entries,
-				},
-			});
-		},
-
-		async unpinTask(groupId, columnTag, taskId) {
-			const task = tasksByTaskId.get(taskId);
-			if (!task) return;
-			const key = taskKey(task);
-			if (!key) return;
-
-			const current = getManualOrder();
-			const groupEntries = current[groupId];
-			const entries = groupEntries?.[columnTag];
-			const next = removeEntry(entries, key);
-			if (next === entries) return;
-
-			const nextStore: ManualOrderStore = { ...current };
-			const nextGroup = { ...(groupEntries ?? {}) };
-			if (next.length === 0) {
-				delete nextGroup[columnTag];
-			} else {
-				nextGroup[columnTag] = next;
-			}
-			if (Object.keys(nextGroup).length === 0) {
-				delete nextStore[groupId];
-			} else {
-				nextStore[groupId] = nextGroup;
-			}
-			setManualOrder(nextStore);
-		},
-
-		pruneManualOrder(presentByColumn) {
-			const current = getManualOrder();
-			let changed = false;
-			const next: ManualOrderStore = { ...current };
-
-			for (const [groupId, entriesByColumn] of Object.entries(current)) {
-				const nextGroup = { ...entriesByColumn };
-
-				for (const [columnTag, entries] of Object.entries(entriesByColumn)) {
-					const present = presentByColumn[columnTag];
-					const pruned = present ? entries.filter((entry) => present.has(entry)) : [];
-					if (pruned.length !== entries.length) {
-						changed = true;
-						if (pruned.length === 0) {
-							delete nextGroup[columnTag];
-						} else {
-							nextGroup[columnTag] = pruned;
-						}
-					}
-				}
-
-				if (Object.keys(nextGroup).length === 0) {
-					changed = true;
-					delete next[groupId];
-				} else {
-					next[groupId] = nextGroup;
-				}
-			}
-
-			if (changed) {
-				setManualOrder(next);
-			}
-		},
+		...manualOrderActions,
 
 		async applyQuickAction(ids, dates) {
 			const quickAction = getQuickAction();
@@ -948,41 +684,44 @@ export function createTaskActions({
 			}
 
 			const { fileHandle } = entry.metadata;
-			const rows = await readFileRows(vault, fileHandle);
-			const row = rows[rowIndex];
-			if (row == null) {
-				return;
-			}
+			let insertedIndex: number | undefined;
+			const wrote = await processFileRows(vault, fileHandle, (rows) => {
+				const row = rows[rowIndex];
+				if (row == null) {
+					return false;
+				}
 
-			checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
-			const block = getNodeBlock(rows, rowIndex);
-			let targetIndex = block.start;
-			let indentation = block.indentation;
+				checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
+				const block = getNodeBlock(rows, rowIndex);
+				let targetIndex = block.start;
+				let indentation = block.indentation;
 
-			if (location === "child") {
-				// We append as a child, so we insert at the end of the block
-				targetIndex = block.end;
-				indentation = block.continuationPrefix;
-			} else {
-				// sibling: insert at the end of the block
-				targetIndex = block.end;
-			}
+				if (location === "child") {
+					// We append as a child, so we insert at the end of the block
+					targetIndex = block.end;
+					indentation = block.continuationPrefix;
+				} else {
+					// sibling: insert at the end of the block
+					targetIndex = block.end;
+				}
 
-			// bullet style
-			let bullet = "-";
-			const bulletMatch = row.match(/^(\s*)([-*+])/);
-			if (bulletMatch?.[2]) {
-				bullet = bulletMatch[2];
-			}
+				// bullet style
+				let bullet = "-";
+				const bulletMatch = row.match(/^(\s*)([-*+])/);
+				if (bulletMatch?.[2]) {
+					bullet = bulletMatch[2];
+				}
 
-			const text = kind === "task" ? newSubtaskRowText : "New note";
-			const newLine = kind === "task"
-				? `${indentation}${bullet} [ ] ${text}`
-				: `${indentation}${bullet} ${text}`;
+				const text = kind === "task" ? newSubtaskRowText : "New note";
+				const newLine = kind === "task"
+					? `${indentation}${bullet} [ ] ${text}`
+					: `${indentation}${bullet} ${text}`;
 
-			rows.splice(targetIndex, 0, newLine);
-			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
-			return targetIndex;
+				rows.splice(targetIndex, 0, newLine);
+				insertedIndex = targetIndex;
+				return true;
+			}, prepareFileContentsForWrite);
+			return wrote ? insertedIndex : undefined;
 		},
 
 		async deleteSourceBlockRow(id, rowIndex) {
@@ -992,12 +731,12 @@ export function createTaskActions({
 			}
 
 			const { fileHandle } = entry.metadata;
-			const rows = await readFileRows(vault, fileHandle);
-
-			checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
-			const block = getNodeBlock(rows, rowIndex);
-			rows.splice(block.start, block.end - block.start);
-			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+			await processFileRows(vault, fileHandle, (rows) => {
+				checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
+				const block = getNodeBlock(rows, rowIndex);
+				rows.splice(block.start, block.end - block.start);
+				return true;
+			}, prepareFileContentsForWrite);
 		},
 
 		async moveSourceBlockRow(id, draggedRowIndex, targetRowIndex, position, targetDepth) {
@@ -1005,38 +744,37 @@ export function createTaskActions({
 			if (!entry) throw new Error("Task is no longer on the board; refresh the board and try again.");
 
 			const { fileHandle } = entry.metadata;
-			const rows = await readFileRows(vault, fileHandle);
+			await processFileRows(vault, fileHandle, (rows) => {
+				checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
+				const draggedBlock = getNodeBlock(rows, draggedRowIndex);
+				const parentCardRow = rows[entry.task.rowIndex];
+				if (parentCardRow == null) throw new Error("Task changed in the source file; refresh the board and try again.");
+				const parentCardIndentation = parentCardRow.match(/^\s*/)?.[0] ?? "";
+				const stepChar = detectIndentationStep(rows);
 
-			checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
-			const draggedBlock = getNodeBlock(rows, draggedRowIndex);
-			const parentCardRow = rows[entry.task.rowIndex];
-			if (parentCardRow == null) throw new Error("Task changed in the source file; refresh the board and try again.");
-			const parentCardIndentation = parentCardRow.match(/^\s*/)?.[0] ?? "";
-			const stepChar = detectIndentationStep(rows);
+				const safeTargetDepth = Math.max(1, targetDepth);
+				const newRootIndentation = parentCardIndentation + stepChar.repeat(safeTargetDepth);
+				const blockRows = rows.slice(draggedBlock.start, draggedBlock.end).map((row) => {
+					if (!row) return "";
+					return newRootIndentation + removeContainerPrefix(row, draggedBlock.indentation);
+				});
 
-			const safeTargetDepth = Math.max(1, targetDepth);
-			const newRootIndentation = parentCardIndentation + stepChar.repeat(safeTargetDepth);
-			const blockRows = rows.slice(draggedBlock.start, draggedBlock.end).map((row) => {
-				if (!row) return "";
-				return newRootIndentation + removeContainerPrefix(row, draggedBlock.indentation);
-			});
+				const targetBlock = getNodeBlock(rows, targetRowIndex);
+				if (targetBlock.start >= draggedBlock.start && targetBlock.start < draggedBlock.end) return false;
+				let insertIndex = position === "before" ? targetBlock.start : targetBlock.end;
 
-			const targetBlock = getNodeBlock(rows, targetRowIndex);
-			if (targetBlock.start >= draggedBlock.start && targetBlock.start < draggedBlock.end) return;
-			let insertIndex = position === "before" ? targetBlock.start : targetBlock.end;
+				// Remove dragged block
+				rows.splice(draggedBlock.start, blockRows.length);
 
-			// Remove dragged block
-			rows.splice(draggedBlock.start, blockRows.length);
+				// Adjust insertIndex
+				if (draggedBlock.start < insertIndex) {
+					insertIndex -= blockRows.length;
+				}
 
-			// Adjust insertIndex
-			if (draggedBlock.start < insertIndex) {
-				insertIndex -= blockRows.length;
-			}
-
-			// Insert block
-			rows.splice(insertIndex, 0, ...blockRows);
-
-			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+				// Insert block
+				rows.splice(insertIndex, 0, ...blockRows);
+				return true;
+			}, prepareFileContentsForWrite);
 		},
 
 		async applyPropertyEdits(id, edits) {
@@ -1157,90 +895,7 @@ export function createTaskActions({
 			editorView?.editor.setCursor(rowIndex);
 		},
 
-		getTargetDestination,
-
-		pickFileForNewTask(column, e, onTargetSelected, forceShowPicker = false) {
-			if (!forceShowPicker) {
-				const destination = getTargetDestination();
-				if (destination) {
-					onTargetSelected(destination.target);
-					return;
-				}
-			}
-
-			// Wrap onTargetSelected to persist last-used file when picking through the menu
-			const onFileSelectedWithPersist = (file: TFile) => {
-				setLastUsedTaskFile(file.path);
-				onTargetSelected(file);
-			};
-
-			const files = vault
-				.getMarkdownFiles()
-				.filter((file) => isInScope(file.path))
-				.sort((a, b) => a.path.localeCompare(b.path));
-
-			const target = e.target as HTMLButtonElement | undefined;
-			if (!target) {
-				return;
-			}
-
-			const boundingRect = target.getBoundingClientRect();
-			const y = boundingRect.top + boundingRect.height / 2;
-			const x = boundingRect.left + boundingRect.width / 2;
-
-			// Pinned rows: the default (★) first, then Today's daily note
-			// when it isn't already the default.
-			const defaultTaskFilePath = getDefaultTaskFile();
-			const defaultIsDailyNote = defaultTaskFilePath === DAILY_NOTE_TARGET;
-			const dailyNote = getDailyNoteState();
-			const onDailyNoteSelected = (target: DailyNoteDestination) => {
-				setLastUsedTaskFile(DAILY_NOTE_TARGET);
-				onTargetSelected(target);
-			};
-			const pinnedEntries: PinnedPickerEntry[] = [];
-			if (defaultTaskFilePath && !defaultIsDailyNote) {
-				pinnedEntries.push(defaultFilePickerEntry(defaultTaskFilePath, onFileSelectedWithPersist));
-			}
-			if (dailyNote || defaultIsDailyNote) {
-				pinnedEntries.push(dailyNotePickerEntry(dailyNote, defaultIsDailyNote, onDailyNoteSelected));
-			}
-
-			showFilePickerMenu({
-				files,
-				position: { x, y },
-				pinnedEntries,
-				onFileSelected: onFileSelectedWithPersist,
-			});
-		},
-
-		async createTask(target, content, column, additionalTags = [], propertyValues = {}, groupProperty = null, additionalText = []) {
-			const insert = (contents: string) => {
-				const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(contents) : undefined;
-				const taskLine = buildNewTaskLine({
-					content,
-					column,
-					columnDefinitions: getColumnDefinitions(),
-					getPlacementTagsForColumn,
-					propertySchemaOption: getPropertySchemaOption(),
-					additionalTags,
-					propertyValues,
-					groupProperty,
-					additionalText,
-					noteTags,
-				});
-				return insertNewTask(contents, taskLine, getTaskInsertionSettings());
-			};
-
-			// A new daily note is written once, with the task already in it.
-			const { file, written } = await prepareTarget(target, insert);
-			if (written) return;
-
-			const contents = await vault.read(file);
-			const nextContents = insert(contents);
-			await vault.modify(file, prepareFileContentsForWrite
-				? prepareFileContentsForWrite(file, nextContents)
-				: nextContents);
-		},
+		...creationActions,
 	};
 }
 

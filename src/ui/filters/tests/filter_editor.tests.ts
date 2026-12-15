@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tick } from "svelte";
 import FilterEditor from "../filter_editor.svelte";
+import BoardFilterBar from "../BoardFilterBar.svelte";
 import { parseFilterQuery } from "../filter_query";
 
 vi.mock("obsidian", () => ({ setIcon: vi.fn() }));
@@ -155,5 +156,68 @@ describe("clause editor", () => {
 		await tick();
 		expect(document.querySelector(".exclude-toggle")?.getAttribute("aria-checked")).toBe("true");
 		expect(onChange).toHaveBeenLastCalledWith("-tag:travel");
+	});
+});
+
+describe("BoardFilterBar suggestions", () => {
+	let bar: BoardFilterBar | undefined;
+	afterEach(() => {
+		bar?.$destroy();
+		bar = undefined;
+	});
+
+	it("autocompletes tag: prefix and then suggests board tags", async () => {
+		bar = new BoardFilterBar({
+			target: document.body,
+			props: {
+				filterQueryText: "",
+				appliedQueryText: "",
+				filterSyntaxError: "",
+				draftQuery: parseFilterQuery("", ["due"]),
+				dateFilterKeys: [{ key: "due", label: "Due" }],
+				availableTags: ["Project-B", "UnrelatedTag", "cat"],
+				taskFilePaths: ["tasks/Even more tasks.md"],
+				propertyKeys: [],
+				propertyValues: new Map(),
+				savedFilterEntries: [],
+				onApplyFilter: () => true,
+				onClearFilter: vi.fn(),
+				onApplySavedFilter: vi.fn(),
+				onDeleteSavedFilter: vi.fn(),
+				onSaveFilter: vi.fn(),
+			},
+		});
+		await tick();
+
+		const inputEl = document.querySelector<HTMLInputElement>("input.filter-bar-input")!;
+		inputEl.focus();
+		inputEl.value = "ta";
+		inputEl.setSelectionRange(2, 2);
+		inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+		await tick();
+
+		expect(Array.from(document.querySelectorAll(".suggestion-label"), (n) => n.textContent)).toEqual(["tag:"]);
+
+		// Accept tag: via Tab
+		inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+		await tick();
+		await tick();
+
+		expect(inputEl.value).toBe("tag:");
+		expect(Array.from(document.querySelectorAll(".suggestion-label"), (n) => n.textContent)).toEqual([
+			"Project-B",
+			"UnrelatedTag",
+			"cat",
+		]);
+
+		// Narrow by typing
+		inputEl.value = "tag:c";
+		inputEl.setSelectionRange(5, 5);
+		inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+		await tick();
+		expect(Array.from(document.querySelectorAll(".suggestion-label"), (n) => n.textContent)).toEqual([
+			"cat",
+			"Project-B",
+		]);
 	});
 });
