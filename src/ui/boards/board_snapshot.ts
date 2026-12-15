@@ -18,6 +18,7 @@ import {
 	inheritedSettingsFromGlobalSettings,
 	type GlobalSettings,
 } from "../settings/global_settings";
+import { PARSE_SETTING_KEYS } from "../settings/setting_descriptors";
 import {
 	getProtectedBoardFolderPath,
 	resolveScopeFilter,
@@ -61,25 +62,9 @@ export interface BoardSnapshot extends BoardScope {
 
 // The resolved settings that can change which tasks a board parses: file
 // selection (scope/excludes) and task parsing (columns, markers, schema,
-// subtasks). Display-only settings — visibility, filters, sort, grouping,
-// collapse — are deliberately absent: they are applied after parsing, so
-// changing them must not force a re-parse.
-export const PARSE_SETTING_KEYS = [
-	"columns",
-	"scope",
-	"scopeFolders",
-	"excludePaths",
-	"consolidateTags",
-	"inheritNoteTags",
-	"doneStatusMarkers",
-	"cancelledStatusMarkers",
-	"ignoredStatusMarkers",
-	"replaceArchiveTagWithStatus",
-	"archiveStatusMarkers",
-	"excludedTaskTags",
-	"propertySchema",
-	"treatNestedTasksAsSubtasks",
-] as const satisfies readonly (keyof SettingValues)[];
+// subtasks). Derived from `SETTING_DESCRIPTORS` so new parse settings stay
+// in sync automatically.
+export { PARSE_SETTING_KEYS };
 
 /**
  * Resolves a board's settings the way a live KanbanView does — builtin

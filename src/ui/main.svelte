@@ -19,6 +19,7 @@
 	import type { Task } from "./tasks/task";
 	import ArchiveColumn from "./board/archive_column.svelte";
 	import type { ArchivePageReader } from "./tasks/archive_reader";
+	import { ARCHIVE_READ_SETTING_KEYS } from "./settings/setting_descriptors";
 	import BoardMatrixDesktop from "./board/board_matrix_desktop.svelte";
 	import BoardList from "./board/board_list.svelte";
 	import { listCellKey, shouldUseListRenderer, shouldUseMobileBoardLayout } from "./board/list_layout";
@@ -1295,11 +1296,12 @@
 		settingsStore.pinOverrides(["showArchivedColumn"]);
 		requestSave();
 	}
-	$: archiveResetKey = JSON.stringify([$currentPathStore, $todayStore, appliedQueryText,
-		$settingsStore.columns, $settingsStore.consolidateTags, $settingsStore.inheritNoteTags, $settingsStore.doneStatusMarkers,
-		$settingsStore.cancelledStatusMarkers, $settingsStore.ignoredStatusMarkers,
-		$settingsStore.replaceArchiveTagWithStatus, $settingsStore.archiveStatusMarkers,
-		$settingsStore.excludedTaskTags, $settingsStore.treatNestedTasksAsSubtasks, $settingsStore.propertySchema]);
+	$: archiveResetKey = JSON.stringify([
+		$currentPathStore,
+		$todayStore,
+		appliedQueryText,
+		...ARCHIVE_READ_SETTING_KEYS.map((key) => $settingsStore[key]),
+	]);
 	$: archiveMatches = (task: Task) => taskMatchesFilterQuery(task, appliedQuery, $todayStore);
 
 	async function handleOpenSettings() {

@@ -11,6 +11,14 @@ import {
 	defaultSettings,
 } from "../settings_store";
 import {
+	ARCHIVE_READ_SETTING_KEYS,
+	BOARD_DEFAULT_SETTING_KEYS,
+	getSectionDefaultSettingKeys,
+	PARSE_SETTING_KEYS,
+	SETTING_DESCRIPTORS,
+	type SettingsSectionId,
+} from "../setting_descriptors";
+import {
 	createInheritedSettingsStore,
 	createGlobalSettingsStore,
 	type GlobalSettings,
@@ -535,4 +543,35 @@ it("drops a cleared global quickAction default without throwing", () => {
 		undefined,
 	);
 	expect(updated.boardDefaults).not.toHaveProperty("quickAction");
+});
+
+describe("SETTING_DESCRIPTORS registry invariants", () => {
+	const sections: SettingsSectionId[] = [
+		"columns",
+		"task-properties",
+		"task-colors",
+		"new-tasks",
+		"scope",
+		"display",
+		"status-markers",
+		"quick-action",
+	];
+
+	it("partitions every globalDefault setting into exactly one SettingsModal section", () => {
+		const fromSections = sections.flatMap((section) => getSectionDefaultSettingKeys(section));
+		expect(new Set(fromSections)).toEqual(new Set(BOARD_DEFAULT_SETTING_KEYS));
+		expect(fromSections).toHaveLength(BOARD_DEFAULT_SETTING_KEYS.length);
+	});
+
+	it("keeps parse and archive-read keys aligned with descriptor flags", () => {
+		for (const key of ARCHIVE_READ_SETTING_KEYS) {
+			expect(SETTING_DESCRIPTORS[key].affectsArchiveRead).toBe(true);
+		}
+		for (const key of PARSE_SETTING_KEYS) {
+			expect(SETTING_DESCRIPTORS[key].affectsParse).toBe(true);
+		}
+		expect(PARSE_SETTING_KEYS).toContain("replaceArchiveTagWithStatus");
+		expect(PARSE_SETTING_KEYS).toContain("archiveStatusMarkers");
+		expect(ARCHIVE_READ_SETTING_KEYS).toContain("scope");
+	});
 });

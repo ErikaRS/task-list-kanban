@@ -68,36 +68,10 @@ export interface GlobalSettingsStore extends Writable<GlobalSettings> {
 	get(): GlobalSettings;
 }
 
-export const BOARD_DEFAULT_SETTING_KEYS = [
-	"taskColors",
-	"quickAction",
-	"newTaskHeading",
-	"newTaskPosition",
-	"dailyNotePath",
-	"columns",
-	"uncategorizedColumnName",
-	"doneColumnName",
-	"uncategorizedVisibility",
-	"doneVisibility",
-	"doneStatusMarkers",
-	"cancelledStatusMarkers",
-	"ignoredStatusMarkers",
-	"replaceArchiveTagWithStatus",
-	"archiveStatusMarkers",
-	"keepColumnTagOnCompletion",
-	"statusMarkerOrder",
-	"propertySchema",
-	"treatNestedTasksAsSubtasks",
-	"scope",
-	"excludePaths",
-	"excludedTags",
-	"excludedTaskTags",
-	"showFilepath",
-	"consolidateTags",
-	"inheritNoteTags",
-	"collapseEmptySections",
-	"propertyDisplay",
-] as const satisfies readonly (keyof SettingValues)[];
+import {
+	BOARD_DEFAULT_SETTING_KEYS,
+} from "./setting_descriptors";
+export { BOARD_DEFAULT_SETTING_KEYS };
 
 export const defaultGlobalSettings: GlobalSettings = {
 	version: GLOBAL_SETTINGS_VERSION,
