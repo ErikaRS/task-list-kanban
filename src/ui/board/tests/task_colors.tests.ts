@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { PropertySchemaOption as Schema } from "../../../parsing/properties";
+import { describe, expect, it, vi } from "vitest";
+import { getSchemaImpl, PropertySchemaOption as Schema } from "../../../parsing/properties";
 import { emptyTaskColors, parseTaskColors, resolveTaskAccent, taskColorValidationError, type TaskColorSettings } from "../task_colors";
 import { parseTask } from "../../tasks/tests/task_test_helpers";
 
@@ -91,6 +91,25 @@ describe("task accents", () => {
 		const config = colors({ source: "tag", defaultColor: fallback, tags: [{ tag: "hass", color: green }] });
 		expect(resolveTaskAccent({ path: "a.md", originalLine: "- [ ] Sensor", effectiveTags: new Set(["hass"]) }, config, Schema.None)).toBe(green);
 		expect(resolveTaskAccent({ path: "a.md", originalLine: "- [ ] Sensor -#hass", effectiveTags: new Set() }, config, Schema.None)).toBe(fallback);
+	});
+
+	it("reuses pre-parsed task.properties when schema matches and falls back when schema differs", () => {
+		const tasksSchema = getSchemaImpl(Schema.TasksPlugin);
+		const parsed = parseTask("- [x] Task ⏫ [priority:: HIGH]", { propertySchema: tasksSchema });
+		const priorityConfig = colors({ source: "priority", defaultColor: fallback, priority: {
+			tasks: [{ value: 4, color: red }], dataview: [{ value: "high", color: blue }],
+		} });
+		const statusConfig = colors({ source: "status", status: { tasks: [{ marker: "x", color: green }] } });
+
+		const spy = vi.spyOn(tasksSchema, "parseProperties");
+		try {
+			expect(resolveTaskAccent(parsed, priorityConfig, Schema.TasksPlugin)).toBe(red);
+			expect(resolveTaskAccent(parsed, statusConfig, Schema.TasksPlugin)).toBe(green);
+			expect(spy).not.toHaveBeenCalled();
+			expect(resolveTaskAccent(parsed, priorityConfig, Schema.Dataview)).toBe(blue);
+		} finally {
+			spy.mockRestore();
+		}
 	});
 });
 

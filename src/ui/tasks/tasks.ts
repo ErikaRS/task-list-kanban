@@ -1,11 +1,12 @@
 import { getTagsFromContent } from "../../parsing/tags/tags";
-import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
+import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import type { TFile, Vault } from "obsidian";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
 	Task,
+	type PrecomputedTaskReading,
 } from "./task";
 import type { SettingValues } from "../settings/settings_store";
 import { getSchemaImpl } from "../../parsing/properties/index";
@@ -15,7 +16,7 @@ import {
 	type SourceBlockNode,
 } from "./source_block";
 import { buildTaskForest, type TaskNode } from "./task_tree";
-import { effectiveTaskLineFacts, isStatusMatch, readTaskLine, taskColumn, taskVisibility } from "./task_reading";
+import { isStatusMatch, readTaskLine, resolveTaskColumn, taskVisibility } from "./task_reading";
 import { cardPolicy, deriveCards, type CardBoard, type VisibilityOf } from "./task_cards";
 import type { ColumnDefinition, ColumnPlacementTagTable } from "../columns/columns";
 import { get, type Readable } from "svelte/store";
@@ -132,10 +133,12 @@ export async function updateMapsFromFile({
 		if (statusMarkersByFileHandle) {
 			statusMarkersByFileHandle.set(fileHandle, countStatusMarkers(nodesByRowIndex.values()));
 		}
-		for (const card of deriveCards(forest, cardBoardFromSourceTree(nodesByRowIndex, parseContext), cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
+		const cardBoard = cardBoardFromSourceTree(nodesByRowIndex, parseContext);
+		for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
 			const { node, scope } = card;
 			const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], fileHandle,
-				node.rowIndex, parseContext, sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node);
+				node.rowIndex, parseContext, sourceChildrenOf(nodesByRowIndex, node), node.source, scope, node,
+				cardBoard.getPrecomputed(node));
 			cacheParsedTask({ task, rowIndex: node.rowIndex, fileHandle, tasksByTaskId, metadataByTaskId, newTaskIds });
 			previousTaskIds.delete(task.id);
 		}
@@ -223,6 +226,11 @@ export function visibilityFromSourceTree(nodesByRowIndex: ReadonlyMap<number, So
 	};
 }
 
+export type SourceTreeCardBoard = CardBoard & {
+	/** Returns the reading/placement already computed while deriving columns, if any. */
+	getPrecomputed(node: TaskNode): PrecomputedTaskReading | undefined;
+};
+
 /**
  * A board's reading of a file's task nodes, for card derivations: their
  * visibility as `buildSourceTree` read it, and their columns and
@@ -231,17 +239,27 @@ export function visibilityFromSourceTree(nodesByRowIndex: ReadonlyMap<number, So
 export function cardBoardFromSourceTree(
 	nodesByRowIndex: ReadonlyMap<number, SourceBlockNode>,
 	parseContext: ConstructorParameters<typeof Task>[3],
-): CardBoard {
+): SourceTreeCardBoard {
+	const noteTags = parseContext.noteTags ?? EMPTY_NOTE_TAGS;
+	const precomputedByNode = new Map<TaskNode, PrecomputedTaskReading>();
 	return {
 		visibilityOf: visibilityFromSourceTree(nodesByRowIndex),
 		isCancelled: (node) => isStatusMatch(node.status, parseContext.cancelledStatusMarkers),
-		columnOf: (node, parentColumn) => taskColumn(
-			effectiveTaskLineFacts(node, parseContext.noteTags),
-			readTaskLine(node.rawLine, node.status, parseContext),
-			parentColumn,
-			parseContext.columnDefinitions,
-			parseContext.propertySchema.id,
-		),
+		columnOf: (node, parentColumn) => {
+			const { effectiveTags, cancelledNoteTags } = computeEffectiveTags(node.content, node.tags, noteTags);
+			const facts = { rawLine: node.rawLine, status: node.status, content: node.content, tags: effectiveTags };
+			const reading = readTaskLine(node.rawLine, node.status, parseContext);
+			const { column, placement } = resolveTaskColumn(
+				facts,
+				reading,
+				parentColumn,
+				parseContext.columnDefinitions,
+				parseContext.propertySchema.id,
+			);
+			precomputedByNode.set(node, { effectiveTags, cancelledNoteTags, reading, placement });
+			return column;
+		},
+		getPrecomputed: (node) => precomputedByNode.get(node),
 	};
 }
 

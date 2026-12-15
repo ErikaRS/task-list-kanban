@@ -156,12 +156,14 @@ export class ArchivePageReader {
 			if (this.sourceCache?.contents !== contents) this.sourceCache = { contents, sources: parseMarkdownSource(contents) };
 			const tree = buildSourceTree({ rows, sources: this.sourceCache.sources, fileHandle: file, parseContext: fileContext, excludedTaskTags: config.excludedTaskTags });
 			const forest = buildTaskForest(tree.roots, file.path);
-			const archivedCards = deriveCards(forest, cardBoardFromSourceTree(tree.nodesByRowIndex, fileContext), cardPolicy(config.nested), "archived");
+			const cardBoard = cardBoardFromSourceTree(tree.nodesByRowIndex, fileContext);
+			const archivedCards = deriveCards(forest, cardBoard, cardPolicy(config.nested), "archived");
 			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
 				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
-					fileContext, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node);
+					fileContext, sourceChildrenOf(tree.nodesByRowIndex, node), node.source, scope, node,
+					cardBoard.getPrecomputed(node));
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };
 				cards.push({ task, file, row: node.rowIndex, raw: node.rawLine });

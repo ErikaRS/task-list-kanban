@@ -9,6 +9,7 @@ import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from 
 import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
 import type { ColumnDefinition, ColumnTag } from "../columns/columns";
 import {
+	getColumnPrioritySchema,
 	isPlacementTag,
 	type PriorityColumnSchema,
 	resolveMatchedColumnDefinition,
@@ -95,18 +96,18 @@ export function taskVisibility(
 	excludedTaskTags: ReadonlySet<string>,
 ): TaskVisibility {
 	const effective = effectiveTaskLineFacts(facts, settings.noteTags);
-	if (isStatusMatch(effective.status, settings.ignoredStatusMarkers)
-		|| Array.from(effective.tags).some((tag) => excludedTaskTags.has(tag.toLowerCase()))) {
+	if (isStatusMatch(effective.status, settings.ignoredStatusMarkers)) {
 		return "ignored";
 	}
-	return isArchivedTaskString(
-		effective.rawLine,
-		settings.replaceArchiveTagWithStatus ?? false,
-		settings.archiveStatusMarkers ?? "",
-		settings.noteTags,
-	)
-		? "archived"
-		: "visible";
+	for (const tag of effective.tags) {
+		if (excludedTaskTags.has(tag.toLowerCase())) {
+			return "ignored";
+		}
+	}
+	const archived = settings.replaceArchiveTagWithStatus
+		? isStatusMatch(effective.status, settings.archiveStatusMarkers ?? "")
+		: effective.tags.has("archived");
+	return archived ? "archived" : "visible";
 }
 
 export type TaskLineReading = {
@@ -159,7 +160,7 @@ export function placeTaskLine(
 	{ statusPlaces = true }: { statusPlaces?: boolean } = {},
 ): TaskPlacement {
 	const matched = resolveMatchedColumnDefinition(columnDefinitions, {
-		tags: new Set(facts.tags),
+		tags: facts.tags,
 		content: facts.content,
 		status: statusPlaces ? facts.status : undefined,
 		priority: getTaskPriorityMatchValue(propertySchema, reading.properties),
@@ -168,11 +169,21 @@ export function placeTaskLine(
 			: propertySchema === PropertySchemaOption.Dataview
 			? PropertySchemaOption.Dataview
 			: undefined,
-		priorities: getTaskPriorityMatchValues(facts.rawLine),
+		priorities: getTaskPriorityMatchValues(facts.rawLine, columnDefinitions, propertySchema, reading.properties),
 	});
-	const taggedColumn = matched && (usesTextMatching(matched) || Array.from(facts.tags).some((tag) => isPlacementTag(matched, tag)))
-		? matched.id
-		: undefined;
+	let taggedColumn: ColumnTag | undefined;
+	if (matched) {
+		if (usesTextMatching(matched)) {
+			taggedColumn = matched.id;
+		} else {
+			for (const tag of facts.tags) {
+				if (isPlacementTag(matched, tag)) {
+					taggedColumn = matched.id;
+					break;
+				}
+			}
+		}
+	}
 	return { matched, column: reading.done ? undefined : columnFromLine(facts, matched), taggedColumn };
 }
 
@@ -182,6 +193,34 @@ export type BoardColumn = ColumnTag | "done" | "uncategorised";
 /** Whether a subtask's status places it (SPEC 0070): open (`[ ]`) can't be told from unset, so it never does. */
 export function subtaskStatusPlaces(status: string): boolean {
 	return status !== " ";
+}
+
+/**
+ * Resolves a task line's board column together with the `TaskPlacement`
+ * computed along the way (when placement ran), so callers that build a card
+ * immediately afterward don't need to run `placeTaskLine` a second time.
+ */
+export function resolveTaskColumn(
+	facts: TaskLineFacts,
+	reading: TaskLineReading,
+	parentColumn: BoardColumn | undefined,
+	columnDefinitions: ColumnDefinition[],
+	propertySchema: PropertySchemaOption,
+): { column: BoardColumn; placement?: TaskPlacement } {
+	if (parentColumn === undefined) {
+		if (reading.done) return { column: "done" };
+		const placement = placeTaskLine(facts, reading, columnDefinitions, propertySchema);
+		return { column: placement.column ?? "uncategorised", placement };
+	}
+	if (reading.done || reading.cancelled) return { column: parentColumn };
+	const placement = placeTaskLine(
+		facts,
+		reading,
+		columnDefinitions,
+		propertySchema,
+		{ statusPlaces: subtaskStatusPlaces(facts.status) },
+	);
+	return { column: placement.column ?? parentColumn, placement };
 }
 
 /**
@@ -198,12 +237,7 @@ export function taskColumn(
 	columnDefinitions: ColumnDefinition[],
 	propertySchema: PropertySchemaOption,
 ): BoardColumn {
-	if (parentColumn === undefined) {
-		return reading.done ? "done" : placeTaskLine(facts, reading, columnDefinitions, propertySchema).column ?? "uncategorised";
-	}
-	if (reading.done || reading.cancelled) return parentColumn;
-	return placeTaskLine(facts, reading, columnDefinitions, propertySchema, { statusPlaces: subtaskStatusPlaces(facts.status) }).column
-		?? parentColumn;
+	return resolveTaskColumn(facts, reading, parentColumn, columnDefinitions, propertySchema).column;
 }
 
 function columnFromLine(facts: TaskLineFacts, matched: ColumnDefinition | undefined): ColumnTag | "done" | undefined {
@@ -232,15 +266,38 @@ function getTaskPriorityMatchValue(
 	return undefined;
 }
 
-function getTaskPriorityMatchValues(rawLine: string): Partial<Record<PriorityColumnSchema, string | undefined>> {
-	return {
-		[PropertySchemaOption.TasksPlugin]: getTaskPriorityMatchValue(
+function getTaskPriorityMatchValues(
+	rawLine: string,
+	columnDefinitions: ColumnDefinition[],
+	activeSchema: PropertySchemaOption,
+	activeProperties: TaskPropertyMap,
+): Partial<Record<PriorityColumnSchema, string | undefined>> | undefined {
+	let needsTasks = false;
+	let needsDataview = false;
+	for (const column of columnDefinitions) {
+		if (!usesPriorityMatching(column)) continue;
+		const schema = getColumnPrioritySchema(column);
+		if (schema === PropertySchemaOption.TasksPlugin) needsTasks = true;
+		else if (schema === PropertySchemaOption.Dataview) needsDataview = true;
+	}
+	if (!needsTasks && !needsDataview) return undefined;
+
+	const priorities: Partial<Record<PriorityColumnSchema, string | undefined>> = {};
+	if (needsTasks) {
+		priorities[PropertySchemaOption.TasksPlugin] = getTaskPriorityMatchValue(
 			PropertySchemaOption.TasksPlugin,
-			getSchemaImpl(PropertySchemaOption.TasksPlugin).parseProperties(rawLine),
-		),
-		[PropertySchemaOption.Dataview]: getTaskPriorityMatchValue(
+			activeSchema === PropertySchemaOption.TasksPlugin
+				? activeProperties
+				: getSchemaImpl(PropertySchemaOption.TasksPlugin).parseProperties(rawLine),
+		);
+	}
+	if (needsDataview) {
+		priorities[PropertySchemaOption.Dataview] = getTaskPriorityMatchValue(
 			PropertySchemaOption.Dataview,
-			getSchemaImpl(PropertySchemaOption.Dataview).parseProperties(rawLine),
-		),
-	};
+			activeSchema === PropertySchemaOption.Dataview
+				? activeProperties
+				: getSchemaImpl(PropertySchemaOption.Dataview).parseProperties(rawLine),
+		);
+	}
+	return priorities;
 }

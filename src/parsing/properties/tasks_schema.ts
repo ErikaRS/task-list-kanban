@@ -77,26 +77,37 @@ type ParsedField = {
 	value: string | number | Date | null;
 };
 
+const DATE_FIELD_PATTERNS: ReadonlyArray<{ key: string; regex: RegExp }> = DATE_FIELDS.flatMap((field) =>
+	field.emojis.map((emoji) => ({
+		key: field.key,
+		regex: new RegExp(`${escapeRegExp(emoji)}\\s*(${DATE_ONLY_PATTERN})`, "gu"),
+	})),
+);
+
+const PRIORITY_REGEX = new RegExp(
+	Array.from(PRIORITY_VALUES.keys()).map(escapeRegExp).join("|"),
+	"gu",
+);
+
+const RECURRENCE_REGEX = new RegExp(
+	`🔁\\s*(.+?)(?=\\s*(?:${METADATA_EMOJIS.map(escapeRegExp).join("|")})(?:\\s*${DATE_ONLY_PATTERN})?|$)`,
+	"gu",
+);
+
 function parseDateFields(rawLine: string): ParsedField[] {
-	return DATE_FIELDS.flatMap((field) =>
-		field.emojis.flatMap((emoji) => {
-			const regex = new RegExp(`${escapeRegExp(emoji)}\\s*(${DATE_ONLY_PATTERN})`, "gu");
-			return [...rawLine.matchAll(regex)].map((match) => ({
-				index: match.index ?? Number.MAX_SAFE_INTEGER,
-				endIndex: (match.index ?? 0) + match[0].length,
-				key: field.key,
-				rawValue: match[0],
-				value: match[1] ? parseDateOnly(match[1]) : null,
-			}));
-		})
+	return DATE_FIELD_PATTERNS.flatMap(({ key, regex }) =>
+		[...rawLine.matchAll(regex)].map((match) => ({
+			index: match.index ?? Number.MAX_SAFE_INTEGER,
+			endIndex: (match.index ?? 0) + match[0].length,
+			key,
+			rawValue: match[0],
+			value: match[1] ? parseDateOnly(match[1]) : null,
+		})),
 	);
 }
 
 function parsePriorityFields(rawLine: string): ParsedField[] {
-	const priorityPattern = Array.from(PRIORITY_VALUES.keys()).map(escapeRegExp).join("|");
-	const regex = new RegExp(priorityPattern, "gu");
-
-	return [...rawLine.matchAll(regex)].map((match) => ({
+	return [...rawLine.matchAll(PRIORITY_REGEX)].map((match) => ({
 		index: match.index ?? Number.MAX_SAFE_INTEGER,
 		endIndex: (match.index ?? 0) + match[0].length,
 		key: "priority",
@@ -106,10 +117,7 @@ function parsePriorityFields(rawLine: string): ParsedField[] {
 }
 
 function parseRecurrenceFields(rawLine: string): ParsedField[] {
-	const metadataPattern = METADATA_EMOJIS.map(escapeRegExp).join("|");
-	const regex = new RegExp(`🔁\\s*(.+?)(?=\\s*(?:${metadataPattern})(?:\\s*${DATE_ONLY_PATTERN})?|$)`, "gu");
-
-	return [...rawLine.matchAll(regex)]
+	return [...rawLine.matchAll(RECURRENCE_REGEX)]
 		.map((match) => {
 			const value = match[1]?.trim() ?? "";
 			const rawValue = match[0].trimEnd();

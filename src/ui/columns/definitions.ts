@@ -125,7 +125,7 @@ export function columnRuleSignature(column: ColumnDefinition): string {
 }
 
 export interface ColumnMatchContext {
-	tags: Set<string>;
+	tags: ReadonlySet<string>;
 	content?: string;
 	status?: string;
 	priority?: string;
@@ -133,8 +133,8 @@ export interface ColumnMatchContext {
 	priorities?: Partial<Record<PriorityColumnSchema, string | undefined>>;
 }
 
-function normalizeColumnMatchContext(context: Set<string> | ColumnMatchContext): ColumnMatchContext {
-	return context instanceof Set ? { tags: context } : context;
+function normalizeColumnMatchContext(context: ReadonlySet<string> | ColumnMatchContext): ColumnMatchContext {
+	return "tags" in context ? context : { tags: context };
 }
 
 export function getColumnStatus(column: ColumnDefinition | undefined): string | undefined {

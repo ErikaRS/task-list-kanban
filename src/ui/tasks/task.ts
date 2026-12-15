@@ -24,7 +24,7 @@ import { PropertySchemaOption, type PropertySchema, type TaskPropertyMap } from 
 import { getSchemaImpl } from "../../parsing/properties";
 import { getOrderedStatusMarkers } from "../../parsing/properties/comparators";
 import type { StatusRoleSettings } from "./status_choices";
-import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine, subtaskStatusPlaces, type BoardColumn } from "./task_reading";
+import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine, subtaskStatusPlaces, type BoardColumn, type TaskLineReading, type TaskPlacement } from "./task_reading";
 import { coveredSourceNodes, WHOLE_SUBTREE_SCOPE, type CardScope } from "./task_cards";
 import { acceptsSubtaskRowDrop as rowDropAccepted, movedCardDrop } from "./subtask_drops";
 
@@ -261,6 +261,13 @@ function getNextStatusMarker(
 	return { status: nextMarker, done: false };
 }
 
+export interface PrecomputedTaskReading {
+	readonly effectiveTags?: ReadonlySet<string>;
+	readonly cancelledNoteTags?: ReadonlySet<string>;
+	readonly reading?: TaskLineReading;
+	readonly placement?: TaskPlacement;
+}
+
 export class Task {
 	readonly properties: TaskPropertyMap;
 	readonly sourceChildren: SourceBlockNode[];
@@ -284,23 +291,27 @@ export class Task {
 		 * parsers; tasks built on their own (tests, previews) have none.
 		 */
 		readonly node?: TaskNode,
+		precomputed?: PrecomputedTaskReading,
 	) {
-		this.originalLine = sourceLines(rawContent)[0] ?? rawContent;
-		const { blockLink, indentation, status, content } = parseTaskLineFacts(rawContent);
+		this.originalLine = node ? node.rawLine : (sourceLines(rawContent)[0] ?? rawContent);
+		const { blockLink, indentation, status, content } = node ?? parseTaskLineFacts(rawContent);
 		this.blockLink = blockLink;
 
 		this.sourceChildren = sourceChildren;
-		const lineTags = getTagsFromContent(content);
+		const lineTags = node ? new Set(node.tags) : getTagsFromContent(content);
 		const noteTags = context.noteTags && context.noteTags.size > 0
-			? new Set(context.noteTags)
-			: new Set<string>();
-		const { effectiveTags, cancelledNoteTags } = computeEffectiveTags(content, lineTags, noteTags);
+			? context.noteTags
+			: EMPTY_NOTE_TAGS;
+		const { effectiveTags, cancelledNoteTags } =
+			precomputed?.effectiveTags && precomputed.cancelledNoteTags
+				? { effectiveTags: precomputed.effectiveTags, cancelledNoteTags: precomputed.cancelledNoteTags }
+				: computeEffectiveTags(content, lineTags, noteTags);
 		const tags = new Set(effectiveTags);
 
-		this._id = createTaskNodeId(content, fileHandle.path, rowIndex);
+		this._id = node ? node.id : createTaskNodeId(content, fileHandle.path, rowIndex);
 		this._lineTags = lineTags;
 		this._noteTags = noteTags;
-		this._cancelledNoteTags = cancelledNoteTags;
+		this._cancelledNoteTags = new Set(cancelledNoteTags);
 		this.effectiveTags = effectiveTags;
 		this.content = stripActiveOptOutMarkersFromContent(content, noteTags);
 		this.rawTextContent = content;
@@ -311,11 +322,11 @@ export class Task {
 		// Done-ness, properties, and column are readings of the line under
 		// this board's settings (SPEC 0069).
 		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags };
-		const reading = readTaskLine(rawContent, this._displayStatus, context);
+		const reading = precomputed?.reading ?? readTaskLine(rawContent, this._displayStatus, context);
 		// A card that sits under another task is placed by its own signals,
 		// where an open status is none (SPEC 0070); the policy made it a card
 		// because those signals put it in a different column.
-		const placement = placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption,
+		const placement = precomputed?.placement ?? placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption,
 			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus) });
 		const matchedColumn = placement.matched;
 		this.properties = reading.properties;
@@ -386,7 +397,7 @@ export class Task {
 	private ignoredStatusMarkers: string;
 	private replaceArchiveTagWithStatus: boolean;
 	private archiveStatusMarkers: string;
-	private propertySchemaOption: PropertySchemaOption;
+	readonly propertySchemaOption: PropertySchemaOption;
 
 	private _done: boolean;
 	get done(): boolean {
@@ -459,7 +470,7 @@ export class Task {
 	get lineTags(): ReadonlySet<string> {
 		return this._lineTags;
 	}
-	private _noteTags: Set<string>;
+	private _noteTags: ReadonlySet<string>;
 	/** Note-level frontmatter tags active for this task (empty when inheritNoteTags is off). */
 	get noteTags(): ReadonlySet<string> {
 		return this._noteTags;

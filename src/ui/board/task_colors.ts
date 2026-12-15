@@ -1,5 +1,5 @@
 import { getTagsFromContent, isValidTag } from "../../parsing/tags/tags";
-import { getSchemaImpl, PropertySchemaOption } from "../../parsing/properties";
+import { getSchemaImpl, PropertySchemaOption, type TaskPropertyMap } from "../../parsing/properties";
 import { parseIsoDate, parseNumber } from "../../parsing/properties/value_parsers";
 
 export const TASK_COLOR_SOURCES = ["column", "file", "tag", "status", "priority"] as const;
@@ -127,6 +127,8 @@ interface ColorTask {
 	originalLine: string;
 	column?: string;
 	effectiveTags?: ReadonlySet<string>;
+	properties?: TaskPropertyMap;
+	propertySchemaOption?: PropertySchemaOption;
 }
 
 /** Display only. Always read the original header, never the cleaned display tags. */
@@ -156,7 +158,9 @@ export function resolveTaskAccent(
 	} else {
 		const active = taskColorSchema(schema);
 		if (active) {
-			const properties = getSchemaImpl(schema).parseProperties(task.originalLine);
+			const properties = task.properties && task.propertySchemaOption === schema
+				? task.properties
+				: getSchemaImpl(schema).parseProperties(task.originalLine);
 			if (colors.source === "status") {
 				color = colors.status[active]?.find(rule => rule.marker === properties.get("status")?.value)?.color;
 			} else if (colors.source === "priority") {

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { readable } from "svelte/store";
 import { getTagsFromContent } from "../../../parsing/tags/tags";
 import { getSchemaImpl } from "../../../parsing/properties";
 import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
-import { buildSourceTree } from "../tasks";
+import { buildSourceTree, updateMapsFromFile } from "../tasks";
 import { buildTaskForest } from "../task_tree";
 import { Task } from "../task";
 import { placeTaskLine, readTaskLine, taskVisibility, type TaskLineFacts } from "../task_reading";
@@ -132,5 +133,52 @@ describe("reading a node matches its card (SPEC 0069)", () => {
 		}
 		expect(forest.tasks.map((node) => placeTaskLine(node, readTaskLine(node.rawLine, node.status, context), columns, PropertySchemaOption.TasksPlugin).column))
 			.toEqual(["todo", "started", undefined, "high", "done"]);
+	});
+
+	it("parses properties once per task in updateMapsFromFile and preserves done taggedColumn", async () => {
+		const dvHigh = column({
+			id: "dv-high",
+			label: "DV High",
+			matchMode: "priority",
+			matchPriority: "high",
+			matchPropertySchema: PropertySchemaOption.Dataview,
+		});
+		const parseSpy = vi.spyOn(tasksSchema, "parseProperties");
+		const tasksByTaskId = new Map<string, Task>();
+		const fileHandle = { path: "plan.md" } as never;
+		try {
+			await updateMapsFromFile({
+				fileHandle,
+				tasksByTaskId,
+				metadataByTaskId: new Map(),
+				taskIdsByFileHandle: new Map(),
+				vault: {
+					read: async () => [
+						"- [ ] Open task #later 📅 2026-06-15",
+						"- [ ] Cross-schema [priority:: high]",
+						"- [x] Done with kept tag #later",
+					].join("\n"),
+				},
+				columnDefinitionsStore: readable([todo, later, dvHigh]),
+				columnPlacementTagTableStore: readable({} as never),
+				consolidateTags: false,
+				doneStatusMarkers: "xX",
+				cancelledStatusMarkers: "-",
+				ignoredStatusMarkers: "",
+				excludedTaskTags: new Set(),
+				propertySchema: tasksSchema,
+				treatNestedTasksAsSubtasks: false,
+			});
+			// 3 task lines → 3 calls total (never re-parsed inside `new Task`).
+			expect(parseSpy).toHaveBeenCalledTimes(3);
+			const parsed = Array.from(tasksByTaskId.values());
+			expect(parsed.map((t) => [t.column, t.taggedColumn])).toEqual([
+				["later", "later"],
+				["dv-high", undefined],
+				[undefined, "later"],
+			]);
+		} finally {
+			parseSpy.mockRestore();
+		}
 	});
 });
