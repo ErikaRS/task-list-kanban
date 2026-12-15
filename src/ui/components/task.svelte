@@ -353,7 +353,7 @@
 	}
 
 	// Render markdown content using Obsidian's MarkdownRenderer
-	async function renderMarkdown(mode: CardActionMode) {
+	async function renderMarkdown(contentToRender: string) {
 		if (!previewContainerEl) return;
 
 		// Unload previous component before re-rendering
@@ -368,7 +368,6 @@
 		markdownComponent = new Component();
 
 		// Render with full task markdown to preserve Obsidian status DOM/styling.
-		const contentToRender = renderTaskMarkdown();
 		await MarkdownRenderer.render(
 			app,
 			contentToRender,
@@ -380,11 +379,30 @@
 
 		// Set up event handlers after rendering
 		wireRenderedMarkdownLinks(previewContainerEl, app, task.path);
-		postProcessRenderedContent(mode);
+		postProcessRenderedContent();
+	}
+
+	function syncPrimaryCheckboxMode(mode: CardActionMode, isReadonly: boolean) {
+		const primaryCheckbox = previewContainerEl?.querySelector<HTMLInputElement>(PRIMARY_TASK_CHECKBOX_SELECTOR);
+		if (!primaryCheckbox) return;
+
+		if (mode !== "done" || isReadonly) {
+			primaryCheckbox.disabled = true;
+			primaryCheckbox.tabIndex = -1;
+			primaryCheckbox.style.visibility = "hidden";
+			primaryCheckbox.setAttribute("aria-hidden", "true");
+			primaryCheckbox.removeAttribute("aria-label");
+		} else {
+			primaryCheckbox.disabled = false;
+			primaryCheckbox.removeAttribute("tabindex");
+			primaryCheckbox.style.removeProperty("visibility");
+			primaryCheckbox.removeAttribute("aria-hidden");
+			primaryCheckbox.setAttribute("aria-label", "Advance status");
+		}
 	}
 
 	// Post-process rendered content for safety and compatibility
-	function postProcessRenderedContent(mode: CardActionMode) {
+	function postProcessRenderedContent() {
 		if (!previewContainerEl) return;
 
 		function stopPropagation(e: Event) {
@@ -392,8 +410,11 @@
 		}
 
 		function handlePrimaryCheckboxClick(e: Event) {
-			e.preventDefault();
 			e.stopPropagation();
+			if (cardActionMode !== "done" || readonly) {
+				return;
+			}
+			e.preventDefault();
 			void taskActions?.toggleDone(task.id);
 		}
 
@@ -408,23 +429,8 @@
 			primaryCheckbox.addEventListener('mousedown', stopPropagation);
 			primaryCheckbox.addEventListener('mouseup', stopPropagation);
 			primaryCheckbox.addEventListener('keypress', stopPropagation);
-
-			if (mode !== "done" || readonly) {
-				primaryCheckbox.disabled = true;
-				primaryCheckbox.tabIndex = -1;
-				primaryCheckbox.style.visibility = "hidden";
-				primaryCheckbox.setAttribute("aria-hidden", "true");
-				primaryCheckbox.addEventListener('click', stopPropagation);
-			} else {
-				primaryCheckbox.disabled = false;
-				primaryCheckbox.style.removeProperty("visibility");
-				primaryCheckbox.removeAttribute("aria-hidden");
-				primaryCheckbox.setAttribute(
-					"aria-label",
-					"Advance status"
-				);
-				primaryCheckbox.addEventListener('click', handlePrimaryCheckboxClick);
-			}
+			primaryCheckbox.addEventListener('click', handlePrimaryCheckboxClick);
+			syncPrimaryCheckboxMode(cardActionMode, readonly);
 		}
 
 		// Nested markdown checkboxes are always non-interactive.
@@ -445,15 +451,18 @@
 		lastRenderedMarkdownKey = "";
 	}
 	$: if (task && (task.content || (!consolidateTags && task.tags.size > 0)) && task.displayStatus && propertyDisplay && !isEditing && previewContainerEl) {
+		const source = renderTaskMarkdown(consolidateTags, excludedTags);
 		const markdownKey = JSON.stringify({
-			source: renderTaskMarkdown(consolidateTags, excludedTags),
+			source,
 			path: task.path,
-			cardActionMode,
 		});
 		if (markdownKey !== lastRenderedMarkdownKey) {
 			lastRenderedMarkdownKey = markdownKey;
-			void renderMarkdown(cardActionMode);
+			void renderMarkdown(source);
 		}
+	}
+	$: if (previewContainerEl && !isEditing) {
+		syncPrimaryCheckboxMode(cardActionMode, readonly);
 	}
 
 	// Cleanup on destroy
@@ -470,7 +479,9 @@
 	$: visibleTags = Array.from(task.tags).filter(t => !excludedTagNames.includes(t.toLowerCase()));
 	$: shouldconsolidateTags = consolidateTags && visibleTags.length > 0;
 	$: dateEditingEnabled = getPropertyWriteAdapter(propertySchemaOption) !== null;
-	$: displayProperties = task.properties ? toDisplayProperties(task.properties) : [];
+	$: displayProperties = task.properties && (propertyDisplay === PropertyDisplayMode.Pretty || dateEditingEnabled)
+		? toDisplayProperties(task.properties)
+		: [];
 	$: dateDisplayProperties = dateEditingEnabled
 		? displayProperties
 			.filter((prop) => editableDatePropertyKeys.has(prop.key))

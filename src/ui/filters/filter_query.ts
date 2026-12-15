@@ -442,28 +442,46 @@ export function taskMatchesFilterQuery(
 ): boolean {
 	let descendants: TreeItem[] | undefined;
 	let texts: string[] | undefined;
-	let tags: Set<string> | undefined;
+	let tags: ReadonlySet<string> | undefined;
+	let lowerPath: string | undefined;
 	const getDescendants = () => descendants ??= task.searchedSourceChildren?.length
 		? flattenTreeItems(task.searchedSourceChildren)
 		: [];
 	return query.clauses.every((clause) => clause.atoms.some((atom) => {
 		let matches: boolean;
 		switch (atom.kind) {
-			case "content":
+			case "content": {
 				texts ??= [task.content, task.searchedContinuation ?? "", ...getDescendants().map(getSourceNodeText)].map((text) => text.toLowerCase());
-				matches = texts.some((text) => text.includes(atom.value.toLowerCase()));
+				const needle = atom.value.toLowerCase();
+				matches = texts.some((text) => text.includes(needle));
 				break;
+			}
 			case "tag":
 				if (!tags) {
-					tags = new Set(task.tags);
-					for (const tag of getTagsFromContent(task.searchedContinuation ?? "")) tags.add(tag);
-					for (const node of getDescendants()) {
-						for (const tag of getTagsFromContent(getSourceNodeText(node))) tags.add(tag);
+					const continuation = task.searchedContinuation ?? "";
+					const hasExtraChildren = (task.searchedSourceChildren?.length ?? 0) > 0;
+					if (!continuation.includes("#") && !hasExtraChildren) {
+						tags = task.tags;
+					} else {
+						const collected = new Set(task.tags);
+						if (continuation.includes("#")) {
+							for (const tag of getTagsFromContent(continuation)) collected.add(tag);
+						}
+						for (const node of getDescendants()) {
+							const text = getSourceNodeText(node);
+							if (text.includes("#")) {
+								for (const tag of getTagsFromContent(text)) collected.add(tag);
+							}
+						}
+						tags = collected;
 					}
 				}
 				matches = tags.has(atom.value);
 				break;
-			case "file": matches = task.path.toLowerCase().includes(atom.value.toLowerCase()); break;
+			case "file":
+				lowerPath ??= task.path.toLowerCase();
+				matches = lowerPath.includes(atom.value.toLowerCase());
+				break;
 			case "date": matches = taskMatchesDateConditions(task, [atom.condition], today); break;
 			case "property": matches = taskMatchesPropertyAtom(task.properties, atom.key, atom.match); break;
 		}

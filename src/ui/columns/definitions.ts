@@ -1,4 +1,4 @@
-import { findTextLiteralMatches } from "../../parsing/text_literals/text_literals";
+import { createTextLiteralMatcher, type TextLiteralMatch } from "../../parsing/text_literals/text_literals";
 import type { Brand } from "src/brand";
 import { kebab } from "src/parsing/kebab/kebab";
 import { formatPriorityColumnLabel } from "src/parsing/properties/display";
@@ -170,11 +170,35 @@ export function normalizePriorityMatchValue(
 	return schema === PropertySchemaOption.Dataview ? trimmed.toLowerCase() : trimmed;
 }
 
+type CachedColumnMatcher = {
+	label: string;
+	matchMode: ColumnMatchMode;
+	nameTag: string;
+	textMatcher?: (content: string) => TextLiteralMatch[];
+};
+
+const columnMatcherCache = new WeakMap<ColumnDefinition, CachedColumnMatcher>();
+
+function getCachedColumnMatcher(column: ColumnDefinition): CachedColumnMatcher {
+	const cached = columnMatcherCache.get(column);
+	if (cached && cached.label === column.label && cached.matchMode === column.matchMode) {
+		return cached;
+	}
+	const next: CachedColumnMatcher = {
+		label: column.label,
+		matchMode: column.matchMode,
+		nameTag: column.matchMode === "name" ? kebab(column.label) : "",
+		textMatcher: column.matchMode === "text" ? createTextLiteralMatcher(column.label.trim()) : undefined,
+	};
+	columnMatcherCache.set(column, next);
+	return next;
+}
+
 export function matchesColumnDefinition(column: ColumnDefinition, context: Set<string> | ColumnMatchContext): boolean {
 	const { tags: taskTags, content, status, priority, prioritySchema, priorities } = normalizeColumnMatchContext(context);
 
 	if (usesTextMatching(column)) {
-		return findTextLiteralMatches(content ?? "", getColumnText(column) ?? "").length > 0;
+		return (getCachedColumnMatcher(column).textMatcher?.(content ?? "").length ?? 0) > 0;
 	}
 
 	if (usesStatusMatching(column)) {
@@ -198,7 +222,7 @@ export function matchesColumnDefinition(column: ColumnDefinition, context: Set<s
 		return explicitTags.length > 0 && explicitTags.every((tag) => taskTags.has(tag));
 	}
 
-	const derivedTag = getNameModeWriteTag(column);
+	const derivedTag = getCachedColumnMatcher(column).nameTag;
 	for (const tag of taskTags) {
 		if (kebab(tag) === derivedTag) {
 			return true;
@@ -251,7 +275,7 @@ export function isPlacementTag(column: ColumnDefinition, tag: string): boolean {
 	if (usesTagMatching(column)) {
 		return getColumnWriteTags(column).includes(tag);
 	}
-	return kebab(tag) === getNameModeWriteTag(column);
+	return kebab(tag) === getCachedColumnMatcher(column).nameTag;
 }
 
 export function getColumnHeaderTags(column: ColumnDefinition): string[] {

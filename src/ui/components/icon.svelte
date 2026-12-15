@@ -1,24 +1,19 @@
 <script lang="ts">
 	import { setIcon } from "obsidian";
-	import { onMount } from "svelte";
 
 	export let name: string;
 	export let size: number = 16; // Default icon size in pixels
 	export let opacity: number = 1;
 	export let ariaLabel: string | undefined = undefined;
 
-	let element: HTMLSpanElement;
+	let element: HTMLSpanElement | undefined;
+	let renderedElement: HTMLSpanElement | undefined;
+	let renderedName: string | undefined;
 
-	onMount(() => {
-		if (element) {
-			setIcon(element, name);
-		}
-	});
-
-	$: {
-		if (element && name) {
-			setIcon(element, name);
-		}
+	$: if (element && name && (element !== renderedElement || name !== renderedName)) {
+		renderedElement = element;
+		renderedName = name;
+		setIcon(element, name);
 	}
 </script>
 

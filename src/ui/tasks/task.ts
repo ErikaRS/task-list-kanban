@@ -160,11 +160,11 @@ export class Task {
 
 		// What the card shows: placement tags and `#done` leave the displayed
 		// tags and, unless tags are consolidated, the displayed text.
-		for (const tag of Array.from(tags)) {
+		for (const tag of tags) {
 			// A done task's column tags are ordinary tags: Done takes priority, and
 			// rewriting the task (e.g. editing its text) must keep every tag.
 			if (this._done) {
-				if (context.consolidateTags) {
+				if (context.consolidateTags && lineTags.has(tag)) {
 					displayContent = this.stripTagFromContent(displayContent, tag);
 				}
 				continue;
@@ -172,7 +172,7 @@ export class Task {
 
 			if (tag === "done") {
 				tags.delete(tag);
-				if (!context.consolidateTags) {
+				if (!context.consolidateTags && lineTags.has(tag)) {
 					displayContent = this.stripTagFromContent(displayContent, tag);
 				}
 				continue;
@@ -180,11 +180,11 @@ export class Task {
 
 			if (matchedColumn && isPlacementTag(matchedColumn, tag)) {
 				tags.delete(tag);
-				if (!context.consolidateTags) {
+				if (!context.consolidateTags && lineTags.has(tag)) {
 					displayContent = this.stripTagFromContent(displayContent, tag);
 				}
 			}
-			if (context.consolidateTags) {
+			if (context.consolidateTags && lineTags.has(tag)) {
 				displayContent = this.stripTagFromContent(displayContent, tag);
 			}
 		}
@@ -308,6 +308,7 @@ export class Task {
 	}
 
 	private stripTagFromContent(value: string, tag: string): string {
+		if (!value.includes("#")) return value;
 		const escapedTag = escapeRegExp(tag);
 		return value
 			.replace(new RegExp(`(^|\\s)#${escapedTag}(?=$|\\s|[^-_/\\p{L}\\p{N}])`, "gu"), "$1")
@@ -376,8 +377,9 @@ export class Task {
 
 	/** The nested source rows filters search, as the card scope covers them. */
 	get searchedSourceChildren(): readonly TreeItem[] {
-		return coveredSourceNodes(this.sourceChildren, this.scope.coverage.filters, this.scope);
+		return this._searchedSourceChildren ??= coveredSourceNodes(this.sourceChildren, this.scope.coverage.filters, this.scope);
 	}
+	private _searchedSourceChildren?: readonly TreeItem[];
 
 	/** The task's own continuation lines, when filters reach past its first line. */
 	get searchedContinuation(): string {
@@ -422,8 +424,9 @@ export class Task {
 	}
 
 	get previewContinuation(): string {
-		return this.source ? paragraphContinuation(this.source) : "";
+		return this._previewContinuation ??= this.source ? paragraphContinuation(this.source) : "";
 	}
+	private _previewContinuation?: string;
 
 	/** The status a click on a subtask's marker advances it to, or null if the row isn't a subtask. */
 	nextSourceTaskRowStatus(rowIndex: number, statusMarkerOrder: string): string | null {
@@ -480,14 +483,16 @@ export class Task {
 
 	/** Progress over visible subtasks; archived ones are not counted. */
 	get subtaskProgress(): { closed: number; total: number; percentage: number } {
+		if (this._subtaskProgress) return this._subtaskProgress;
 		const subtasks = getVisibleSourceTaskDescendants(
 			coveredSourceNodes(this.sourceChildren, this.scope.coverage.progress, this.scope),
 			(node) => this.sourceTaskVisibility(node),
 		);
 		const closed = subtasks.filter((node) => this.isSourceTaskClosed(node)).length;
 		const total = subtasks.length;
-		return { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };
+		return this._subtaskProgress = { closed, total, percentage: total > 0 ? Math.round((closed / total) * 100) : 0 };
 	}
+	private _subtaskProgress?: { closed: number; total: number; percentage: number };
 
 	isSourceTaskLineComplete(rawLine: string): boolean {
 		const parsed = parseSourceTaskLine(rawLine);

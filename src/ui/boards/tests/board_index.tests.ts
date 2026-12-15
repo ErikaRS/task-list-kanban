@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { get } from "svelte/store";
+import type { App, EventRef, TFile } from "obsidian";
 import {
+	createBoardIndex,
 	movePathRelativeTo,
 	resolveBoardList,
 	rewriteBoardListPaths,
@@ -188,5 +191,69 @@ describe("rewriteBoardPath", () => {
 		expect(rewriteBoardPath("projects-old/Work.md", "projects", "active")).toBe(
 			"projects-old/Work.md",
 		);
+	});
+});
+
+describe("createBoardIndex incremental updates", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal("window", globalThis);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.useRealTimers();
+	});
+
+	it("ignores non-board note edits without rescanning and tracks board additions/deletions", () => {
+		const board = { path: "Board.md", basename: "Board", parent: { path: "" } } as unknown as TFile;
+		const note = { path: "Notes/Daily.md", basename: "Daily", parent: { path: "Notes" } } as unknown as TFile;
+		const isBoard = new Set<string>(["Board.md"]);
+		const cacheHandlers = new Map<string, (...args: unknown[]) => void>();
+		const vaultHandlers = new Map<string, (...args: unknown[]) => void>();
+		const getMarkdownFiles = vi.fn(() => [board, note]);
+		const app = {
+			vault: {
+				getMarkdownFiles,
+				on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+					vaultHandlers.set(event, fn);
+					return {} as EventRef;
+				}),
+			},
+			metadataCache: {
+				getFileCache: (file: TFile) =>
+					isBoard.has(file.path) ? { frontmatter: { kanban_plugin: "{}" } } : {},
+				on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+					cacheHandlers.set(event, fn);
+					return {} as EventRef;
+				}),
+			},
+		} as unknown as App;
+
+		const index = createBoardIndex(app, () => {});
+		expect(get(index.store).map((e) => e.path)).toEqual(["Board.md"]);
+		expect(getMarkdownFiles).toHaveBeenCalledTimes(1);
+
+		// Editing an ordinary note must not trigger a full vault scan.
+		cacheHandlers.get("changed")!(note);
+		vi.advanceTimersByTime(300);
+		expect(getMarkdownFiles).toHaveBeenCalledTimes(1);
+		expect(get(index.store).map((e) => e.path)).toEqual(["Board.md"]);
+
+		// Turning the note into a board adds it incrementally.
+		isBoard.add(note.path);
+		cacheHandlers.get("changed")!(note);
+		vi.advanceTimersByTime(300);
+		expect(getMarkdownFiles).toHaveBeenCalledTimes(1);
+		expect(get(index.store).map((e) => e.path)).toEqual(["Board.md", "Notes/Daily.md"]);
+
+		// Deleting a board removes it incrementally.
+		isBoard.delete(board.path);
+		cacheHandlers.get("deleted")!(board);
+		vi.advanceTimersByTime(300);
+		expect(getMarkdownFiles).toHaveBeenCalledTimes(1);
+		expect(get(index.store).map((e) => e.path)).toEqual(["Notes/Daily.md"]);
+
+		index.destroy();
 	});
 });

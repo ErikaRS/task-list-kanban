@@ -7,6 +7,7 @@ import { createTaskActions, type TaskActions } from "./actions";
 import type { SettingValues } from "../settings/settings_store";
 import { shouldIncludeFilePath } from "./scope";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
+import { compareLocaleStrings } from "../../parsing/properties/comparators";
 import type { PrepareFileContentsForWrite } from "./source_line_editor";
 import type { DailyNoteSource } from "./daily_note";
 import type { FileTaskForestCache } from "./file_forest_cache";
@@ -57,7 +58,7 @@ export function createTasksStore(
 		tasksStore.set(
 			[...tasksByTaskId.values()].sort((a, b) => {
 				if (a.path !== b.path) {
-					return a.path.localeCompare(b.path);
+					return compareLocaleStrings(a.path, b.path);
 				}
 				return a.rowIndex - b.rowIndex;
 			})
@@ -87,7 +88,20 @@ export function createTasksStore(
 		return shouldIncludeFilePath(file.path, getFilenameFilter(), getExcludeFilter(), getBoardFolderPath());
 	}
 
-	function processFile(fileHandle: TFile) {
+	function removeTrackedFile(fileHandle: TFile): boolean {
+		const hadMarkers = statusMarkersByFileHandle.delete(fileHandle);
+		const tasksToDelete = taskIdsByFileHandle.get(fileHandle);
+		if (!tasksToDelete) return hadMarkers;
+
+		for (const taskId of tasksToDelete) {
+			tasksByTaskId.delete(taskId);
+			metadataByTaskId.delete(taskId);
+		}
+		taskIdsByFileHandle.delete(fileHandle);
+		return true;
+	}
+
+	function processFile(fileHandle: TFile, { publish = true }: { publish?: boolean } = {}) {
 		const generation = initialisationGeneration;
 		return updateMapsFromFile({
 			fileHandle,
@@ -103,7 +117,7 @@ export function createTasksStore(
 		}).then(
 			(success) => {
 				if (generation !== initialisationGeneration) return false;
-				debounceSetTasks();
+				if (publish) debounceSetTasks();
 				return success;
 			},
 			(error: unknown) => {
@@ -122,8 +136,11 @@ export function createTasksStore(
 		statusMarkersByFileHandle.clear();
 		publishTasksImmediately();
 
-		const results = await Promise.all(vault.getMarkdownFiles()
-			.filter(shouldHandle).map(processFile));
+		const results = await Promise.all(
+			vault.getMarkdownFiles()
+				.filter(shouldHandle)
+				.map((file) => processFile(file, { publish: false })),
+		);
 		if (generation !== initialisationGeneration) return;
 		publishTasksImmediately();
 		// Failed reads must not make saved view state look redundant.
@@ -148,25 +165,28 @@ export function createTasksStore(
 
 	registerEvent(
 		vault.on("delete", (fileHandle) => {
-			if (fileHandle instanceof TFile) {
-				statusMarkersByFileHandle.delete(fileHandle);
-				const tasksToDelete = taskIdsByFileHandle.get(fileHandle);
-				if (!tasksToDelete) return;
-
-				for (const taskId of tasksToDelete) {
-					tasksByTaskId.delete(taskId);
-					metadataByTaskId.delete(taskId);
-				}
-				taskIdsByFileHandle.delete(fileHandle);
+			if (fileHandle instanceof TFile && removeTrackedFile(fileHandle)) {
 				debounceSetTasks();
 			}
 		})
 	);
 
 	registerEvent(
-		vault.on("rename", (fileHandle) => {
-			if (fileHandle instanceof TFile) {
-				void initialise();
+		vault.on("rename", (fileHandle, oldPath) => {
+			if (!(fileHandle instanceof TFile)) return;
+			const hadTracked = taskIdsByFileHandle.has(fileHandle) || statusMarkersByFileHandle.has(fileHandle);
+			const inScopeNow = shouldHandle(fileHandle);
+			const wasInScope = typeof oldPath === "string"
+				? shouldIncludeFilePath(oldPath, getFilenameFilter(), getExcludeFilter(), getBoardFolderPath())
+				: hadTracked;
+			if (!hadTracked && !inScopeNow && !wasInScope) {
+				return;
+			}
+			removeTrackedFile(fileHandle);
+			if (inScopeNow) {
+				void processFile(fileHandle);
+			} else if (hadTracked) {
+				debounceSetTasks();
 			}
 		})
 	);

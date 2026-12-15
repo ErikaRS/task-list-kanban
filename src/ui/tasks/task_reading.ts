@@ -33,27 +33,30 @@ export type TaskLineFacts = {
 
 /**
  * Common helper to check if a checkbox status matches any of the provided markers.
- * Properly handles multi-codepoint Unicode characters using Array.from.
+ * Properly handles single BMP and astral (surrogate-pair) Unicode code points
+ * without allocating intermediate arrays.
  */
 export function isStatusMatch(statusContent: string | undefined, markers: string): boolean {
 	if (!statusContent || !markers) return false;
 
-	// Convert to arrays of Unicode code points to handle multi-codepoint chars
-	const contentChars = Array.from(statusContent);
-	const markersChars = Array.from(markers);
-
-	// Valid checkbox content must be exactly one code point
-	// Note: This will work correctly for most emoji and Unicode characters
-	// though it may not handle complex grapheme clusters perfectly
-	if (contentChars.length !== 1) {
-		return false;
+	if (statusContent.length === 1) {
+		const code = statusContent.charCodeAt(0);
+		if (code < 0xd800 || code > 0xdfff) {
+			return markers.includes(statusContent);
+		}
+		// Unpaired lone surrogate: fall back to code-point comparison.
+		return Array.from(markers).includes(statusContent);
 	}
 
-	const singleChar = contentChars[0];
-	if (!singleChar) return false;
+	if (statusContent.length === 2) {
+		const first = statusContent.charCodeAt(0);
+		const second = statusContent.charCodeAt(1);
+		if (first >= 0xd800 && first <= 0xdbff && second >= 0xdc00 && second <= 0xdfff) {
+			return markers.includes(statusContent);
+		}
+	}
 
-	// Check if the checkbox content matches any of the provided markers
-	return markersChars.includes(singleChar);
+	return false;
 }
 
 /** Returns line facts with effective tags (line tags + uncancelled note tags, SPEC 0067). */

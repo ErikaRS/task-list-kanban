@@ -550,3 +550,49 @@ it("displays note tags like line tags and never writes them back when editing", 
 	textarea.blur(); await saved; await tick();
 	expect(contents).toBe("---\ntags: [hass, doing]\n---\n- [ ] Fix kitchen sensor -#doing");
 });
+
+it("updates primary checkbox mode without re-rendering markdown when cardActionMode changes", async () => {
+	const h = await fixture("- [ ] Ship release");
+	vi.mocked(MarkdownRenderer.render).mockImplementationOnce(async (_app, _source, container: HTMLElement) => {
+		const ul = document.createElement("ul");
+		const li = document.createElement("li");
+		li.className = "task-list-item";
+		const input = document.createElement("input");
+		input.type = "checkbox";
+		input.className = "task-list-item-checkbox";
+		li.append(input, " Ship release");
+		ul.append(li);
+		container.append(ul);
+	});
+	const boardContext = writable(createBoardContext({ taskActions: h.actions, cardActionMode: "done" }));
+	vi.mocked(MarkdownRenderer.render).mockClear();
+	component = new TaskComponent({
+		target: h.host,
+		context: new Map([[BOARD_CONTEXT, boardContext]]),
+		props: { task: h.task, displayColumn: "uncategorised", displaySecondaryId: "" },
+	});
+	await tick(); await Promise.resolve(); await tick();
+
+	const checkbox = h.host.querySelector<HTMLInputElement>("input.task-primary-checkbox")!;
+	expect(checkbox).not.toBeNull();
+	expect(vi.mocked(MarkdownRenderer.render)).toHaveBeenCalledTimes(1);
+	expect(checkbox.disabled).toBe(false);
+	expect(checkbox.getAttribute("aria-hidden")).toBeNull();
+	expect(checkbox.getAttribute("aria-label")).toBe("Advance status");
+
+	boardContext.update((c) => ({ ...c, cardActionMode: "select" }));
+	await tick();
+	expect(vi.mocked(MarkdownRenderer.render)).toHaveBeenCalledTimes(1);
+	expect(checkbox.disabled).toBe(true);
+	expect(checkbox.tabIndex).toBe(-1);
+	expect(checkbox.getAttribute("aria-hidden")).toBe("true");
+	expect(checkbox.style.visibility).toBe("hidden");
+
+	boardContext.update((c) => ({ ...c, cardActionMode: "done" }));
+	await tick();
+	expect(vi.mocked(MarkdownRenderer.render)).toHaveBeenCalledTimes(1);
+	expect(checkbox.disabled).toBe(false);
+	expect(checkbox.hasAttribute("tabindex")).toBe(false);
+	expect(checkbox.getAttribute("aria-hidden")).toBeNull();
+	expect(checkbox.getAttribute("aria-label")).toBe("Advance status");
+});

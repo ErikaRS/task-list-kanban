@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-None.
+- [0072 — Performance Pass (UI Reactivity, Vault I/O, and Hot Loops)](SPEC_0072__IN_PROGRESS__PERFORMANCE_PASS.md) — UI reactivity, vault/archive/dashboard I/O, and parsing/matching/sorting hot-loop optimizations preserving architecture clarity.
 
 ## Completed and historical specs
 
@@ -88,7 +88,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0072**. Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0073**. Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

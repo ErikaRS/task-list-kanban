@@ -17,6 +17,12 @@ export interface PropertyCompareOptions {
 	propertySchema?: PropertySchemaOption;
 }
 
+const defaultCollator = new Intl.Collator();
+
+export function compareLocaleStrings(a: string, b: string): number {
+	return defaultCollator.compare(a, b);
+}
+
 /**
  * Compares two parsed property values with typed ordering.
  *
@@ -36,7 +42,7 @@ export function compareValues(
 	if (typeof a === "number" && typeof b === "number") {
 		return a - b;
 	}
-	return String(a).localeCompare(String(b));
+	return defaultCollator.compare(String(a), String(b));
 }
 
 export function getPriorityWeight(value: string | number | Date): number | null {
@@ -146,14 +152,23 @@ export function compareStatusMarkerValues(
 	} else if (bRank !== undefined) {
 		result = 1;
 	} else {
-		result = aMarker.localeCompare(bMarker);
+		result = defaultCollator.compare(aMarker, bMarker);
 	}
 
 	return direction === "desc" ? -result : result;
 }
 
+const RANK_MAP_CACHE_LIMIT = 64;
+const statusOrderRankCache = new Map<string, Map<string, number>>();
+const markerRankCache = new Map<string, Map<string, number>>();
+
 function createStatusMarkerRankMap(statusMarkerOrder: string): Map<string, number> {
-	return createMarkerRankMap(getOrderedStatusMarkers(statusMarkerOrder).join(""));
+	const cached = statusOrderRankCache.get(statusMarkerOrder);
+	if (cached) return cached;
+	const map = buildMarkerRankMap(getOrderedStatusMarkers(statusMarkerOrder));
+	if (statusOrderRankCache.size >= RANK_MAP_CACHE_LIMIT) statusOrderRankCache.clear();
+	statusOrderRankCache.set(statusMarkerOrder, map);
+	return map;
 }
 
 export function getOrderedStatusMarkers(statusMarkerOrder: string): string[] {
@@ -165,8 +180,17 @@ export function getOrderedStatusMarkers(statusMarkerOrder: string): string[] {
 }
 
 function createMarkerRankMap(markers: string): Map<string, number> {
+	const cached = markerRankCache.get(markers);
+	if (cached) return cached;
+	const map = buildMarkerRankMap(Array.from(markers));
+	if (markerRankCache.size >= RANK_MAP_CACHE_LIMIT) markerRankCache.clear();
+	markerRankCache.set(markers, map);
+	return map;
+}
+
+function buildMarkerRankMap(markers: Iterable<string>): Map<string, number> {
 	const rankByMarker = new Map<string, number>();
-	for (const marker of Array.from(markers)) {
+	for (const marker of markers) {
 		if (!rankByMarker.has(marker)) {
 			rankByMarker.set(marker, rankByMarker.size);
 		}

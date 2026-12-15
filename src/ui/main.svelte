@@ -13,7 +13,7 @@
 		type DefaultColumns,
 		createCollapsedColumnsStore,
 	} from "./columns/columns";
-	import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "./board/board_context";
+	import { BOARD_CONTEXT, boardContextsEqual, createBoardContext, type BoardContext } from "./board/board_context";
 	import type { Task } from "./tasks/task";
 	import ArchiveColumn from "./board/archive_column.svelte";
 	import type { ArchivePageReader } from "./tasks/archive_reader";
@@ -23,7 +23,16 @@
 	import { listCellKey, shouldUseListRenderer, shouldUseMobileBoardLayout } from "./board/list_layout";
 	import { mobileKeyboardBoardLayout } from "./mobile_editor_layout";
 	import { mobileVisibleBottom } from "./mobile_visible_area";
-	import { boardDisplayProps, presentBoard, resolveBoardFilter, toggleBoardSectionCollapse, boardFoldStateChanged } from "./board/board_presentation";
+	import {
+		boardDisplayProps,
+		boardPresentationSettingsKey,
+		presentBoard,
+		resolveBoardFilter,
+		toggleBoardSectionCollapse,
+		boardFoldStateChanged,
+		type BoardFilter,
+		type BoardPresentation,
+	} from "./board/board_presentation";
 	import ViewEditor from "./view_editor.svelte";
 	import {
 		normalizeTagIncludeList,
@@ -512,7 +521,7 @@
 	}
 
 	function updateMobilePanelPosition() {
-		if (!isMobileBoardLayout || !boardContentEl) return;
+		if (!isMobileBoardLayout || !boardContentEl || (!viewEditorExpanded && !sourceFilePopoverExpanded)) return;
 		const rect = boardContentEl.getBoundingClientRect();
 		const viewport = window.visualViewport;
 		const top = Math.max(rect.top, viewport?.offsetTop ?? 0);
@@ -657,11 +666,13 @@
 				? writeBoardFilterState(next, view.query)
 				: next;
 		});
-		if (view.showArchivedColumn !== undefined) settingsStore.pinOverrides(["showArchivedColumn"]);
-		if (view.layout !== undefined) settingsStore.pinOverrides(["layout"]);
-		if (view.columnSizing !== undefined) settingsStore.pinOverrides(["columnSizing"]);
-		if (view.flowDirection !== undefined) settingsStore.pinOverrides(["flowDirection"]);
-		if (view.columnWidth !== undefined) settingsStore.pinOverrides(["columnWidth"]);
+		const keysToPin: (keyof SettingValues)[] = [];
+		if (view.showArchivedColumn !== undefined) keysToPin.push("showArchivedColumn");
+		if (view.layout !== undefined) keysToPin.push("layout");
+		if (view.columnSizing !== undefined) keysToPin.push("columnSizing");
+		if (view.flowDirection !== undefined) keysToPin.push("flowDirection");
+		if (view.columnWidth !== undefined) keysToPin.push("columnWidth");
+		if (keysToPin.length > 0) settingsStore.pinOverrides(keysToPin);
 		if (view.group?.source.kind === "tag-prefix") {
 			tagGroupInputMode = tagGroupInputModeForSource(view.group.source);
 		}
@@ -729,15 +740,57 @@
 
 	// Which tasks show and where is decided in board_presentation.ts, shared
 	// with the embedded board (SPEC 0057). Add presentation rules there, not
-	// inline here.
-	$: presentation = presentBoard({
-		tasks: $tasksStore,
-		settings: $settingsStore,
-		filter: appliedFilter,
-		collapsedColumns: $collapsedColumnsStore,
-		foldsReady: $tasksReadyStore,
-		today: $todayStore,
-	});
+	// inline here. Memoized on presentation-affecting inputs so display-only
+	// setting edits (e.g. card width, intent, colors) skip re-filtering/sorting.
+	let lastPresentationInputs: {
+		tasks: Task[];
+		settingsKey: string;
+		filter: BoardFilter;
+		foldsReady: boolean;
+		todayTime: number;
+		result: BoardPresentation;
+	} | undefined;
+
+	function getPresentation(
+		tasks: Task[],
+		settings: SettingValues,
+		filter: BoardFilter,
+		collapsedColumns: Iterable<string>,
+		foldsReady: boolean,
+		today: Date,
+	): BoardPresentation {
+		const settingsKey = boardPresentationSettingsKey(settings, collapsedColumns);
+		const todayTime = today.getTime();
+		if (
+			lastPresentationInputs &&
+			lastPresentationInputs.tasks === tasks &&
+			lastPresentationInputs.settingsKey === settingsKey &&
+			lastPresentationInputs.filter === filter &&
+			lastPresentationInputs.foldsReady === foldsReady &&
+			lastPresentationInputs.todayTime === todayTime
+		) {
+			return lastPresentationInputs.result;
+		}
+		const result = presentBoard({
+			tasks,
+			settings,
+			filter,
+			collapsedColumns,
+			foldsReady,
+			today,
+		});
+		lastPresentationInputs = { tasks, settingsKey, filter, foldsReady, todayTime, result };
+		return result;
+	}
+
+	$: presentation = getPresentation(
+		$tasksStore,
+		$settingsStore,
+		appliedFilter,
+		$collapsedColumnsStore,
+		$tasksReadyStore,
+		$todayStore,
+	);
 	// Persist expiry only after all task files have loaded, never from a
 	// transient empty/partial index or an invalid filter.
 	$: if ($tasksReadyStore && !appliedFilter.error && boardFoldStateChanged($settingsStore, presentation.foldState)) {
@@ -757,21 +810,26 @@
 	// Display settings for the Table and List renderers, shared with embedded
 	// boards. Add new ones in boardDisplayProps, not as props here.
 	$: displayProps = boardDisplayProps($settingsStore);
-	$: boardContextStore.set(createBoardContext({
-		app,
-		taskActions,
-		columnData: $columnDataStore,
-		...displayProps,
-		cardActionMode,
-		workflowColumns: columns,
-		targetTaskFile,
-		targetFileIsDefault,
-		isManualOrder,
-		manualOrder,
-		reorderEnabled,
-		onToggleCollapse: toggleColumnCollapse,
-		onToggleGroupCollapse: toggleGroupCollapse,
-	}));
+	$: {
+		const nextContext = createBoardContext({
+			app,
+			taskActions,
+			columnData: $columnDataStore,
+			...displayProps,
+			cardActionMode,
+			workflowColumns: columns,
+			targetTaskFile,
+			targetFileIsDefault,
+			isManualOrder,
+			manualOrder,
+			reorderEnabled,
+			onToggleCollapse: toggleColumnCollapse,
+			onToggleGroupCollapse: toggleGroupCollapse,
+		});
+		if (!boardContextsEqual(get(boardContextStore), nextContext)) {
+			boardContextStore.set(nextContext);
+		}
+	}
 	$: responsiveCardWidth = isMobileViewport && columnsClientWidth > 0
 		? Math.max(200, Math.min(columnWidth, columnsClientWidth - 2))
 		: columnWidth;

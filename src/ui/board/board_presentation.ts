@@ -115,10 +115,60 @@ export function boardDisplayProps(settings: SettingValues) {
 
 export type BoardDisplayProps = ReturnType<typeof boardDisplayProps>;
 
+/**
+ * The exact slice of `SettingValues` that `presentBoard`, `deriveBoardMatrix`,
+ * and `resolveBoardSectionFolds` read. Typing `BoardPresentationInput.settings`
+ * against this list guarantees display-only settings (e.g. `columnWidth`,
+ * `intent`, `taskColors`) cannot trigger or drift from presentation caching.
+ */
+export const PRESENTATION_SETTING_KEYS = [
+	"columns",
+	"columnOrderMode",
+	"sortProperty",
+	"sortDirection",
+	"statusMarkerOrder",
+	"doneStatusMarkers",
+	"propertySchema",
+	"manualOrder",
+	"collapsedColumns",
+	"collapsedGroups",
+	"collapsedCells",
+	"expandedSections",
+	"collapseEmptySections",
+	"uncategorizedVisibility",
+	"uncategorizedColumnName",
+	"doneVisibility",
+	"doneColumnName",
+	"flowDirection",
+	"groupSource",
+	"groupDirection",
+	"excludedTags",
+	"showArchivedColumn",
+] as const satisfies readonly (keyof SettingValues)[];
+
+export type BoardPresentationSettings = Pick<
+	SettingValues,
+	(typeof PRESENTATION_SETTING_KEYS)[number]
+>;
+
+export function boardPresentationSettingsKey(
+	settings: BoardPresentationSettings,
+	collapsedColumns?: Iterable<string>,
+): string {
+	const values: Record<string, unknown> = {};
+	for (const key of PRESENTATION_SETTING_KEYS) {
+		values[key] = settings[key];
+	}
+	if (collapsedColumns !== undefined) {
+		values.collapsedColumns = Array.from(collapsedColumns);
+	}
+	return JSON.stringify(values);
+}
+
 export interface BoardPresentationInput {
 	/** Every parsed task in the board's scope. */
 	tasks: Task[];
-	settings: SettingValues;
+	settings: BoardPresentationSettings;
 	filter: BoardFilter;
 	/**
 	 * Collapsed column ids. The full board keeps these in a session store
@@ -207,7 +257,9 @@ function collapsedField(kind: BoardSectionKind): "collapsedColumns" | "collapsed
 	return kind === "column" ? "collapsedColumns" : kind === "group" ? "collapsedGroups" : "collapsedCells";
 }
 
-function readBoardFoldState(settings: SettingValues): BoardFoldState {
+function readBoardFoldState(
+	settings: Pick<SettingValues, "collapsedColumns" | "collapsedGroups" | "collapsedCells" | "expandedSections">,
+): BoardFoldState {
 	return {
 		collapsedColumns: [...(settings.collapsedColumns ?? [])],
 		collapsedGroups: [...(settings.collapsedGroups ?? [])],
@@ -223,7 +275,7 @@ export function boardFoldStateChanged(settings: SettingValues, next: BoardFoldSt
 
 function resolveBoardSectionFolds(
 	base: BoardMatrix,
-	settings: SettingValues,
+	settings: BoardPresentationSettings,
 	ready: boolean,
 ): { matrix: BoardMatrix; foldState: BoardFoldState } {
 	const foldState = readBoardFoldState(settings);

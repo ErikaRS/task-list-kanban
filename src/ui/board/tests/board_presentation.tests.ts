@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	boardPresentationSettingsKey,
 	boardTaskCountLabel,
 	boardSectionKey,
 	toggleBoardSectionCollapse,
@@ -193,5 +194,21 @@ describe("empty section collapse", () => {
 		expect(result.matrix.primaryAxis.find(b => b.id === "doing")?.collapsed).toBe(true);
 		expect(result.foldState.collapsedColumns).toEqual(["doing"]);
 		expect(result.foldState.expandedSections).toEqual([]);
+	});
+
+	it("presentation key ignores display-only settings and tracks presentation settings", () => {
+		const baseKey = boardPresentationSettingsKey(defaultSettings);
+		const displayChanged: SettingValues = {
+			...defaultSettings,
+			columnWidth: 480,
+			columnSizing: "fill",
+			intent: "Focus on Q4",
+			showFilepath: false,
+			cardActionMode: "select",
+		};
+		expect(boardPresentationSettingsKey(displayChanged)).toBe(baseKey);
+
+		expect(boardPresentationSettingsKey({ ...defaultSettings, sortDirection: "desc" })).not.toBe(baseKey);
+		expect(boardPresentationSettingsKey(defaultSettings, ["doing"])).not.toBe(baseKey);
 	});
 });

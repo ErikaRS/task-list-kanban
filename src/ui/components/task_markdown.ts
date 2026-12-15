@@ -17,8 +17,10 @@ export function renderTaskMarkdownSource({
 	const trailing = first.match(/[ \t]+$/)?.[0] ?? "";
 	let contentWithBlockLink = blockLink ? (trailing ? first.slice(0, -trailing.length) : first) + ` ^${blockLink}` + trailing : first;
 
-	for (const tag of excludedTags) {
-		contentWithBlockLink = stripTagFromRenderedContent(contentWithBlockLink, tag);
+	if (excludedTags.length > 0 && contentWithBlockLink.includes("#")) {
+		for (const tag of excludedTags) {
+			contentWithBlockLink = stripTagFromRenderedContent(contentWithBlockLink, tag);
+		}
 	}
 
 	const indentedContinuationLines = [contentWithBlockLink, ...rest.map(line => line ? "  " + line : line)].join("\n");

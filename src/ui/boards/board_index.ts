@@ -25,20 +25,19 @@ export function createBoardIndex(
 	registerEvent: (eventRef: EventRef) => void,
 ): BoardIndex {
 	const store = writable<BoardIndexEntry[]>([]);
+	const entriesByPath = new Map<string, BoardIndexEntry>();
 	let lastSerialized = JSON.stringify([]);
 	let recomputeTimer: number | undefined;
+	let needsFullScan = false;
 
-	const recompute = () => {
-		const entries = sortBoardEntries(
-			app.vault
-				.getMarkdownFiles()
-				.filter((file) => isBoardFile(app, file))
-				.map((file) => ({
-					path: file.path,
-					name: file.basename,
-					folder: file.parent?.path ?? "",
-				})),
-		);
+	const toEntry = (file: TFile): BoardIndexEntry => ({
+		path: file.path,
+		name: file.basename,
+		folder: file.parent?.path ?? "",
+	});
+
+	const publish = () => {
+		const entries = sortBoardEntries([...entriesByPath.values()]);
 		const serialized = JSON.stringify(entries);
 		if (serialized !== lastSerialized) {
 			lastSerialized = serialized;
@@ -46,24 +45,76 @@ export function createBoardIndex(
 		}
 	};
 
-	const scheduleRecompute = () => {
+	const fullRecompute = () => {
+		entriesByPath.clear();
+		for (const file of app.vault.getMarkdownFiles()) {
+			if (isBoardFile(app, file)) {
+				entriesByPath.set(file.path, toEntry(file));
+			}
+		}
+		publish();
+	};
+
+	const scheduleFlush = (fullScan: boolean) => {
+		if (fullScan) {
+			needsFullScan = true;
+		}
 		if (recomputeTimer) {
 			window.clearTimeout(recomputeTimer);
 		}
 		recomputeTimer = window.setTimeout(() => {
 			recomputeTimer = undefined;
-			recompute();
+			const runFull = needsFullScan;
+			needsFullScan = false;
+			if (runFull) {
+				fullRecompute();
+			} else {
+				publish();
+			}
 		}, 250);
 	};
 
-	registerEvent(app.metadataCache.on("changed", scheduleRecompute));
-	registerEvent(app.metadataCache.on("deleted", scheduleRecompute));
+	registerEvent(
+		app.metadataCache.on("changed", (file) => {
+			if (!file) {
+				scheduleFlush(true);
+				return;
+			}
+			const existing = entriesByPath.get(file.path);
+			if (isBoardFile(app, file)) {
+				const next = toEntry(file);
+				if (
+					existing &&
+					existing.name === next.name &&
+					existing.folder === next.folder
+				) {
+					return;
+				}
+				entriesByPath.set(file.path, next);
+				scheduleFlush(false);
+			} else if (existing) {
+				entriesByPath.delete(file.path);
+				scheduleFlush(false);
+			}
+		}),
+	);
+	registerEvent(
+		app.metadataCache.on("deleted", (file) => {
+			if (!file) {
+				scheduleFlush(true);
+				return;
+			}
+			if (entriesByPath.delete(file.path)) {
+				scheduleFlush(false);
+			}
+		}),
+	);
 	// Fires once the initial vault scan completes, which may be after
 	// plugin load — the immediate compute below can see an empty cache.
-	registerEvent(app.metadataCache.on("resolved", scheduleRecompute));
-	registerEvent(app.vault.on("rename", scheduleRecompute));
+	registerEvent(app.metadataCache.on("resolved", () => scheduleFlush(true)));
+	registerEvent(app.vault.on("rename", () => scheduleFlush(true)));
 
-	recompute();
+	fullRecompute();
 
 	return {
 		store: { subscribe: store.subscribe },

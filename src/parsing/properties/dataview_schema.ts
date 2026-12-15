@@ -103,6 +103,9 @@ export class DataviewSchema implements PropertySchema {
 
 	parseProperties(rawLine: string): TaskPropertyMap {
 		const properties = createPropertyMapWithStatus(rawLine);
+		if (!rawLine.includes("::")) {
+			return properties;
+		}
 		const enclosedFields = parseEnclosedFields(rawLine);
 		const fields = [
 			...enclosedFields,

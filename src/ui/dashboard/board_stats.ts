@@ -241,8 +241,13 @@ export function createBoardStatsService(
 			if (destroyed) {
 				return;
 			}
+			const filesByPath = host.getFileByPath
+				? undefined
+				: new Map(host.getMarkdownFiles().map((file) => [file.path, file]));
 			for (const path of paths) {
-				const boardFile = host.getMarkdownFiles().find((file) => file.path === path);
+				const boardFile = host.getFileByPath
+					? host.getFileByPath(path)
+					: filesByPath?.get(path);
 				if (boardFile && pathScopeHasDateTemplate(host.getBoardPathScope?.(boardFile))) {
 					dynamicScopePaths.add(path);
 				}

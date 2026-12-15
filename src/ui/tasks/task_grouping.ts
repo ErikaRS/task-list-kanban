@@ -1,6 +1,7 @@
 import { createTextLiteralMatcher } from "../../parsing/text_literals/text_literals";
 import type { Task } from "./task";
 import {
+	compareLocaleStrings,
 	compareStatusMarkerValues,
 	compareValues,
 	getPriorityWeight,
@@ -60,9 +61,7 @@ export function deriveGroupBuckets(
 		return applyGroupDirection(buckets, groupDirection);
 	}
 	if (source.kind === "file") {
-		const paths = [...new Set(tasks.map((task) => task.path))].sort((a, b) =>
-			a.localeCompare(b),
-		);
+		const paths = [...new Set(tasks.map((task) => task.path))].sort(compareLocaleStrings);
 
 		if (paths.length === 0) {
 			return [
@@ -101,7 +100,7 @@ export function deriveGroupBuckets(
 		}
 
 		const buckets: GroupBucket[] = [...folders]
-			.sort((a, b) => a.localeCompare(b))
+			.sort(compareLocaleStrings)
 			.map((folder) => ({
 				id: createFolderGroupBucketId(folder),
 				label: folder,
@@ -178,7 +177,7 @@ export function deriveGroupBuckets(
 		}
 
 		const sortedFullTags = Array.from(tagMap.entries())
-			.sort((a, b) => a[0].localeCompare(b[0]))
+			.sort((a, b) => compareLocaleStrings(a[0], b[0]))
 			.map((entry) => entry[1]);
 
 		const buckets: GroupBucket[] = sortedFullTags.map((fullTag) => {
@@ -325,7 +324,7 @@ function resolveTaskGroupTag(
 	// Pick the alphabetically first matching tag so swimlane assignment is
 	// deterministic regardless of the order tags appear in the source line.
 	return candidateTags
-		.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))[0] ?? null;
+		.sort((a, b) => compareLocaleStrings(a.toLowerCase(), b.toLowerCase()))[0] ?? null;
 }
 
 /**

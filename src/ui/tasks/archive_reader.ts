@@ -13,6 +13,7 @@ import { formatLocalDate, getPropertyWriteAdapter, PropertySchemaOption } from "
 
 export const ARCHIVE_PAGE_SIZE = 50;
 export const ARCHIVE_CURSOR_LIMIT = 64;
+const ARCHIVE_YIELD_BUDGET_MS = 16;
 type Cursor = { path: string; row: number };
 export type ArchiveCard = { task: Task; file: TFile; row: number; raw: string };
 type Page = { cards: ArchiveCard[]; page: number; more: boolean; loading: boolean; message: string; progress: string; error: string };
@@ -144,15 +145,25 @@ export class ArchivePageReader {
 		const files = this.vault.getMarkdownFiles().filter(file => config.includes(file.path))
 			.sort((a, b) => a.path.localeCompare(b.path));
 		let processed = 0;
-		const checkpoint = async () => {
-			await yieldToUI();
+		let lastYield = Date.now();
+		const assertCurrent = () => {
 			if (generation !== this.generation || !this.active) throw new Error("Scan cancelled");
+		};
+		const checkpoint = async (progressPath?: string) => {
+			assertCurrent();
+			if (Date.now() - lastYield < ARCHIVE_YIELD_BUDGET_MS) return;
+			if (progressPath) {
+				this.state.update(state => ({ ...state, progress: `Reading ${progressPath}` }));
+			}
+			await yieldToUI();
+			lastYield = Date.now();
+			assertCurrent();
 		};
 		for (const file of files) {
 			if (cursor && file.path.localeCompare(cursor.path) < 0) continue;
-			await checkpoint();
-			this.state.update(state => ({ ...state, progress: `Reading ${file.path}` }));
+			await checkpoint(file.path);
 			const contents = await this.vault.read(file);
+			assertCurrent();
 			const parsed = this.forestCache.get(file.path, contents);
 			if (parsed.forest.tasks.length === 0) continue;
 			const noteTags = config.context.inheritNoteTags ? parsed.noteTags : EMPTY_NOTE_TAGS;
@@ -160,7 +171,7 @@ export class ArchivePageReader {
 			const cardBoard = createCardBoard(fileContext, config.excludedTaskTags);
 			const archivedCards = deriveCards(parsed.forest, cardBoard, cardPolicy(config.nested), "archived");
 			for (const { node, scope } of archivedCards) {
-				if (++processed % 256 === 0) await checkpoint();
+				if (++processed % 256 === 0) await checkpoint(file.path);
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
 				const task = new Task(node.rawLine, file, node.rowIndex,
 					fileContext, node.items, node.source, scope, node, cardBoard.getPrecomputed(node));

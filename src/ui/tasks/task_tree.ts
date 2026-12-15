@@ -3,7 +3,7 @@
 // list block is a `NoteNode`. Cards, columns, visibility, counts, and
 // filters are derived from this tree per board, never stored on it.
 import { getTagsFromContent } from "../../parsing/tags/tags";
-import { parseMarkdownSource, sourceLines, type MarkdownSource } from "./markdown_source";
+import { parseMarkdownSource, type MarkdownSource } from "./markdown_source";
 import { createTaskNodeId, tryParseTaskLineFacts } from "./task";
 
 export type TreeItem = TaskNode | NoteNode;
@@ -86,8 +86,16 @@ export function buildTaskForestFromSources(sources: readonly MarkdownSource[], p
 	const tasks: TaskNode[] = [];
 	const roots: TreeItem[] = [];
 
+	function firstLine(raw: string): string {
+		for (let i = 0; i < raw.length; i += 1) {
+			const code = raw.charCodeAt(i);
+			if (code === 10 || code === 13) return raw.slice(0, i);
+		}
+		return raw;
+	}
+
 	function build(source: MarkdownSource, parent: TreeItem | undefined): { item: TreeItem; hasTask: boolean } {
-		const rawLine = sourceLines(source.raw)[0] ?? "";
+		const rawLine = firstLine(source.raw);
 		const facts = source.listPrefix ? tryParseTaskLineFacts(rawLine) : null;
 		const items: TreeItem[] = [];
 		const base = {
@@ -150,12 +158,25 @@ export function enclosingTask(item: TreeItem): TaskNode | undefined {
 	return parent;
 }
 
+function collectTreeItems(items: readonly TreeItem[], out: TreeItem[]): void {
+	for (const item of items) {
+		out.push(item);
+		if (item.items.length > 0) {
+			collectTreeItems(item.items, out);
+		}
+	}
+}
+
 /** Every item under `item`, depth first, in file order. */
 export function descendantsOf(item: TreeItem): TreeItem[] {
-	return item.items.flatMap((child) => [child, ...descendantsOf(child)]);
+	const out: TreeItem[] = [];
+	collectTreeItems(item.items, out);
+	return out;
 }
 
 /** Flattens a slice of tree items depth first, in file order. */
 export function flattenTreeItems(items: readonly TreeItem[]): TreeItem[] {
-	return items.flatMap((item) => [item, ...flattenTreeItems(item.items)]);
+	const out: TreeItem[] = [];
+	collectTreeItems(items, out);
+	return out;
 }

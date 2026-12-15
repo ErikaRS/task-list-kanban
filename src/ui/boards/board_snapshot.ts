@@ -37,6 +37,8 @@ import type { Task } from "../tasks/task";
  */
 export interface BoardSnapshotHost {
 	getMarkdownFiles(): TFile[];
+	/** Optional O(1) lookup by vault path; falls back to scanning `getMarkdownFiles()`. */
+	getFileByPath?(path: string): TFile | undefined;
 	cachedRead(file: TFile): Promise<string>;
 	/** The board's `kanban_plugin` frontmatter payload (may be empty/invalid). */
 	getBoardSettingsPayload(file: TFile): string;
@@ -77,11 +79,14 @@ export function resolveBoardScope(
 	boardPath: string,
 	now: Date,
 ): BoardScope | undefined {
-	const files = host.getMarkdownFiles();
-	const boardFile = files.find((file) => file.path === boardPath);
+	const files = host.getFileByPath ? undefined : host.getMarkdownFiles();
+	const boardFile = host.getFileByPath
+		? host.getFileByPath(boardPath)
+		: files!.find((file) => file.path === boardPath);
 	if (!boardFile) {
 		return undefined;
 	}
+	const markdownFiles = files ?? host.getMarkdownFiles();
 
 	let settings = resolveSettings(
 		parseSettingsOverrides(host.getBoardSettingsPayload(boardFile)),
@@ -108,7 +113,7 @@ export function resolveBoardScope(
 	);
 	const excludePaths = settings.excludePaths ?? [];
 	const excludeFilter = excludePaths.length > 0 ? excludePaths : null;
-	const inScopeFiles = files.filter((file) =>
+	const inScopeFiles = markdownFiles.filter((file) =>
 		shouldIncludeFilePath(
 			file.path,
 			scopeFilter,
@@ -141,7 +146,9 @@ export function boardParseKey(
 	return JSON.stringify({ settings: relevantSettings, files, ...extra });
 }
 
-/** Parses every in-scope file through the live board's parser. */
+const PARSE_CONCURRENCY = 12;
+
+/** Parses every in-scope file through the live board's parser with bounded read concurrency. */
 export async function parseBoardTasks(
 	host: Pick<BoardSnapshotHost, "cachedRead" | "forestCache">,
 	settings: SettingValues,
@@ -153,17 +160,38 @@ export async function parseBoardTasks(
 	const metadataByTaskId = new Map<string, Metadata>();
 	const taskIdsByFileHandle = new Map<TFile, Set<string>>();
 
-	for (const fileHandle of inScopeFiles) {
-		await updateMapsFromFile({
-			fileHandle,
-			tasksByTaskId,
-			metadataByTaskId,
-			taskIdsByFileHandle,
-			vault: { read: (file) => host.cachedRead(file) },
-			columnDefinitionsStore,
-			forestCache: host.forestCache,
-			...markerSettings,
-		});
+	for (let start = 0; start < inScopeFiles.length; start += PARSE_CONCURRENCY) {
+		const batch = inScopeFiles.slice(start, start + PARSE_CONCURRENCY);
+		const contentsByFile = new Map<TFile, string>();
+		const readErrors = new Map<TFile, Error>();
+		await Promise.all(
+			batch.map(async (file) => {
+				try {
+					contentsByFile.set(file, await host.cachedRead(file));
+				} catch (error) {
+					readErrors.set(file, error instanceof Error ? error : new Error(String(error)));
+				}
+			}),
+		);
+		for (const fileHandle of batch) {
+			await updateMapsFromFile({
+				fileHandle,
+				tasksByTaskId,
+				metadataByTaskId,
+				taskIdsByFileHandle,
+				vault: {
+					read: (file) => {
+						const readError = readErrors.get(file);
+						return readError
+							? Promise.reject(readError)
+							: Promise.resolve(contentsByFile.get(file) ?? "");
+					},
+				},
+				columnDefinitionsStore,
+				forestCache: host.forestCache,
+				...markerSettings,
+			});
+		}
 	}
 
 	return [...tasksByTaskId.values()];

@@ -7,7 +7,7 @@ import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
 import { updateMapsFromFile } from "../tasks";
 import { parseTaskForest } from "../task_tree";
 import { Task } from "../task";
-import { placeTaskLine, readTaskLine, resolveBoardColumn, taskVisibility, type TaskLineFacts } from "../task_reading";
+import { isStatusMatch, placeTaskLine, readTaskLine, resolveBoardColumn, taskVisibility, type TaskLineFacts } from "../task_reading";
 
 const column = (definition: Omit<ColumnDefinition, "id" | "matchTags"> & { id: string; matchTags?: string[] }) =>
 	({ matchTags: [], ...definition, id: definition.id as ColumnTag }) as ColumnDefinition;
@@ -182,5 +182,18 @@ describe("resolveBoardColumn", () => {
 		expect(resolveBoardColumn({ done: false, column: "archived" })).toBeNull();
 		expect(resolveBoardColumn({ done: false, column: "todo" })).toBe("todo");
 		expect(resolveBoardColumn({ done: false, column: undefined })).toBe("uncategorised");
+	});
+});
+
+describe("isStatusMatch", () => {
+	it("matches single BMP and astral Unicode markers while rejecting multi-codepoint inputs", () => {
+		expect(isStatusMatch("x", "xX✓")).toBe(true);
+		expect(isStatusMatch("✓", "xX✓")).toBe(true);
+		expect(isStatusMatch("🔥", "x🔥✓")).toBe(true);
+		expect(isStatusMatch("🚀", "x🔥✓")).toBe(false);
+		expect(isStatusMatch("xx", "xX")).toBe(false);
+		expect(isStatusMatch("🔥🔥", "🔥")).toBe(false);
+		expect(isStatusMatch("", "xX")).toBe(false);
+		expect(isStatusMatch("x", "")).toBe(false);
 	});
 });

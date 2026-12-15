@@ -157,6 +157,78 @@ describe("createTasksStore", () => {
 		expect(taskSnapshots.at(-1)?.[0]).not.toBe(secondTask);
 		expect(taskSnapshots.at(-1)?.[0]?.content).toBe("Keep me refreshed");
 	});
+
+	it("handles file renames incrementally without rescanning untouched files", async () => {
+		const kept = createFile("scope/kept.md");
+		const moving = createFile("scope/old.md");
+		const outside = createFile("other/outside.md");
+		const contents = new Map([
+			["scope/kept.md", "- [ ] Kept #todo"],
+			["scope/old.md", "- [ ] Moving #todo"],
+			["other/outside.md", "- [ ] Outside #todo"],
+		]);
+		const vault = createVault([kept, moving, outside], contents);
+		const { initialise, taskSnapshots } = createStoreHarness(vault, () => ["scope"]);
+
+		await initialise();
+		expect(taskSnapshots.at(-1)?.map((t) => `${t.path}:${t.content}`)).toEqual([
+			"scope/kept.md:Kept",
+			"scope/old.md:Moving",
+		]);
+		vault.read.mockClear();
+
+		// Unrelated outside rename triggers no reads.
+		outside.path = "other/renamed.md";
+		vault.emit("rename", outside, "other/outside.md");
+		await settleStoreUpdates();
+		expect(vault.read).not.toHaveBeenCalled();
+
+		// In-scope rename only re-reads the renamed file.
+		moving.path = "scope/new.md";
+		contents.set("scope/new.md", "- [ ] Moving #todo");
+		vault.emit("rename", moving, "scope/old.md");
+		await settleStoreUpdates();
+		expect(vault.read).toHaveBeenCalledTimes(1);
+		expect(vault.read).toHaveBeenCalledWith(moving);
+		expect(taskSnapshots.at(-1)?.map((t) => `${t.path}:${t.content}`)).toEqual([
+			"scope/kept.md:Kept",
+			"scope/new.md:Moving",
+		]);
+		vault.read.mockClear();
+
+		// Moving out of scope drops its tasks without reading other files.
+		moving.path = "other/archived.md";
+		vault.emit("rename", moving, "scope/new.md");
+		await settleStoreUpdates();
+		expect(vault.read).not.toHaveBeenCalled();
+		expect(taskSnapshots.at(-1)?.map((t) => `${t.path}:${t.content}`)).toEqual([
+			"scope/kept.md:Kept",
+		]);
+	});
+
+	it("does not publish partial snapshots during initialise", async () => {
+		const first = createFile("first.md");
+		const second = createFile("second.md");
+		let finishSecond!: (content: string) => void;
+		const vault = createVault([first, second], new Map());
+		vault.read.mockImplementation((file) =>
+			file === first
+				? Promise.resolve("- [ ] First #todo")
+				: new Promise<string>((resolve) => { finishSecond = resolve; }),
+		);
+		const { initialise, snapshots } = createStoreHarness(vault, () => null);
+		snapshots.length = 0;
+
+		const pending = initialise();
+		await Promise.resolve();
+		await vi.advanceTimersByTimeAsync(100);
+		// Only the initial empty reset should have been published before second finishes.
+		expect(snapshots).toEqual([[]]);
+
+		finishSecond("- [ ] Second #todo");
+		await pending;
+		expect(snapshots.at(-1)?.map((t) => t.content)).toEqual(["First", "Second"]);
+	});
 });
 
 describe("known status markers (SPEC 0063)", () => {
@@ -231,7 +303,7 @@ function createStoreHarness(
 
 function createVault(files: TFile[], contents: Map<string, string>) {
 	let currentFiles = files;
-	const handlers = new Map<string, Array<(file: TFile) => void>>();
+	const handlers = new Map<string, Array<(...args: unknown[]) => void>>();
 	return {
 		get files() {
 			return currentFiles;
@@ -241,15 +313,15 @@ function createVault(files: TFile[], contents: Map<string, string>) {
 		},
 		getMarkdownFiles: vi.fn(() => currentFiles),
 		read: vi.fn(async (file: TFile) => contents.get(file.path) ?? ""),
-		on: vi.fn((eventName: string, handler: (file: TFile) => void) => {
+		on: vi.fn((eventName: string, handler: (...args: unknown[]) => void) => {
 			const eventHandlers = handlers.get(eventName) ?? [];
 			eventHandlers.push(handler);
 			handlers.set(eventName, eventHandlers);
 			return {};
 		}),
-		emit(eventName: string, file: TFile) {
+		emit(eventName: string, ...args: unknown[]) {
 			for (const handler of handlers.get(eventName) ?? []) {
-				handler(file);
+				handler(...args);
 			}
 		},
 	};

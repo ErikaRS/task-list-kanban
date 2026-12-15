@@ -10,6 +10,7 @@ import {
 import {
 	ColumnOrderMode,
 	compareByProperty,
+	compareLocaleStrings,
 	type SortDirection,
 } from "../../parsing/properties/comparators";
 import { computeDisplayOrder } from "../tasks/manual_order";
@@ -52,7 +53,26 @@ export interface BoardMatrix {
 export function deriveBoardMatrix(
 	tasks: Task[],
 	columns: ColumnDefinition[],
-	settings: SettingValues,
+	settings: Pick<
+		SettingValues,
+		| "columnOrderMode"
+		| "sortProperty"
+		| "sortDirection"
+		| "statusMarkerOrder"
+		| "doneStatusMarkers"
+		| "propertySchema"
+		| "manualOrder"
+		| "collapsedColumns"
+		| "collapsedGroups"
+		| "uncategorizedVisibility"
+		| "uncategorizedColumnName"
+		| "doneVisibility"
+		| "doneColumnName"
+		| "flowDirection"
+		| "groupSource"
+		| "groupDirection"
+		| "excludedTags"
+	>,
 	today: Date = getToday(),
 ): BoardMatrix {
 	const tasksByPrimary: Record<string, Task[]> = {
@@ -276,7 +296,7 @@ function compareByFile(a: Task, b: Task): number {
 	if (a.path === b.path) {
 		return a.rowIndex - b.rowIndex;
 	}
-	return a.path.localeCompare(b.path);
+	return compareLocaleStrings(a.path, b.path);
 }
 
 function sortTasksByProperty(

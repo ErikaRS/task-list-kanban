@@ -115,7 +115,7 @@ export function stripActiveOptOutMarkersFromContent(
 	content: string,
 	noteTags: ReadonlySet<string>,
 ): string {
-	if (noteTags.size === 0) return content;
+	if (noteTags.size === 0 || !content.includes("-#")) return content;
 	return stripOptOutSpans(content, noteTags).replace(/[ \t]{2,}/g, " ").trim();
 }
 
@@ -142,8 +142,9 @@ export function computeEffectiveTags(
 		seenLower.add(tag.toLowerCase());
 	}
 
+	const hasPossibleOptOut = content.includes("-#");
 	for (const noteTag of noteTags) {
-		if (hasOptOutMarker(content, noteTag)) {
+		if (hasPossibleOptOut && hasOptOutMarker(content, noteTag)) {
 			cancelledNoteTags.add(noteTag);
 			continue;
 		}

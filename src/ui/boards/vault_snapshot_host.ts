@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import { TFile, type App } from "obsidian";
 import type { GlobalSettings } from "../settings/global_settings";
 import { toSettingsPayload } from "../kanban_frontmatter";
 import { PATH_SCOPE_FRONTMATTER_KEY, parsePathScope } from "../tasks/path_scope";
@@ -17,6 +17,10 @@ export function createVaultSnapshotHost(
 ): BoardSnapshotHost {
 	return {
 		getMarkdownFiles: () => app.vault.getMarkdownFiles(),
+		getFileByPath: (path) => {
+			const file = app.vault.getAbstractFileByPath(path);
+			return file instanceof TFile ? file : undefined;
+		},
 		cachedRead: (file) => app.vault.cachedRead(file),
 		getBoardSettingsPayload: (file) =>
 			toSettingsPayload(app.metadataCache.getFileCache(file)?.frontmatter?.["kanban_plugin"]),

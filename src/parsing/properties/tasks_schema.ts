@@ -92,6 +92,11 @@ const PRIORITY_REGEX = new RegExp(
 	"gu",
 );
 
+const ANY_METADATA_EMOJI_REGEX = new RegExp(
+	METADATA_EMOJIS.map(escapeRegExp).join("|"),
+	"u",
+);
+
 const RECURRENCE_REGEX = new RegExp(
 	`🔁\\s*(.+?)(?=\\s*(?:${METADATA_EMOJIS.map(escapeRegExp).join("|")})(?:\\s*${DATE_ONLY_PATTERN})?|$)`,
 	"gu",
@@ -142,6 +147,9 @@ export class TasksPluginSchema implements PropertySchema {
 
 	parseProperties(rawLine: string): TaskPropertyMap {
 		const properties = createPropertyMapWithStatus(rawLine);
+		if (!ANY_METADATA_EMOJI_REGEX.test(rawLine)) {
+			return properties;
+		}
 		const parsedFields = [
 			...parseDateFields(rawLine),
 			...parsePriorityFields(rawLine),

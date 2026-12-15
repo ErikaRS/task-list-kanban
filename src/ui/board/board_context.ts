@@ -5,7 +5,7 @@ import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { EMPTY_COLUMN_DATA, type ColumnData, type ColumnTag } from "../columns/columns";
 import type { CardActionMode } from "../selection/card_action_mode";
 import { PropertyDisplayMode } from "../settings/settings_store";
-import type { NewTaskTarget, TaskActions } from "../tasks/actions";
+import { isDailyNoteDestination, type NewTaskTarget, type TaskActions } from "../tasks/actions";
 import type { ManualOrderStore } from "../tasks/manual_order";
 import type { PrimaryBucketId, SecondaryBucketId } from "./board_matrix";
 import type { BoardDisplayProps } from "./board_presentation";
@@ -67,4 +67,47 @@ export function createBoardContext(overrides: Partial<BoardContext> = {}): Board
 		onToggleGroupCollapse: () => {},
 		...overrides,
 	};
+}
+
+function sameTargetTaskFile(a: NewTaskTarget | null, b: NewTaskTarget | null): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	if (isDailyNoteDestination(a) && isDailyNoteDestination(b)) {
+		return (
+			a.path === b.path &&
+			a.file === b.file &&
+			JSON.stringify(a.source) === JSON.stringify(b.source)
+		);
+	}
+	return false;
+}
+
+export function boardContextsEqual(a: BoardContext, b: BoardContext): boolean {
+	if (a === b) return true;
+	return (
+		a.app === b.app &&
+		a.taskActions === b.taskActions &&
+		a.onOpenCard === b.onOpenCard &&
+		a.showFilepath === b.showFilepath &&
+		a.consolidateTags === b.consolidateTags &&
+		a.propertyDisplay === b.propertyDisplay &&
+		a.propertySchemaOption === b.propertySchemaOption &&
+		a.treatNestedTasksAsSubtasks === b.treatNestedTasksAsSubtasks &&
+		a.uncategorizedColumnName === b.uncategorizedColumnName &&
+		a.doneColumnName === b.doneColumnName &&
+		a.columnSizing === b.columnSizing &&
+		a.cardActionMode === b.cardActionMode &&
+		a.targetFileIsDefault === b.targetFileIsDefault &&
+		a.isManualOrder === b.isManualOrder &&
+		a.reorderEnabled === b.reorderEnabled &&
+		a.onToggleCollapse === b.onToggleCollapse &&
+		a.onToggleGroupCollapse === b.onToggleGroupCollapse &&
+		sameTargetTaskFile(a.targetTaskFile, b.targetTaskFile) &&
+		JSON.stringify(a.columnData) === JSON.stringify(b.columnData) &&
+		JSON.stringify(a.taskColors) === JSON.stringify(b.taskColors) &&
+		JSON.stringify(a.quickAction) === JSON.stringify(b.quickAction) &&
+		JSON.stringify(a.excludedTags) === JSON.stringify(b.excludedTags) &&
+		JSON.stringify(a.workflowColumns) === JSON.stringify(b.workflowColumns) &&
+		JSON.stringify(a.manualOrder) === JSON.stringify(b.manualOrder)
+	);
 }

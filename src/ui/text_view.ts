@@ -39,6 +39,7 @@ import {
 	type ColumnDefinition,
 } from "./columns/columns";
 import { applyChangedColumnTagUpdates } from "./settings/column_rename_migration";
+import { PARSE_SETTING_KEYS } from "./settings/setting_descriptors";
 import type { SubtaskDeleteConfirmationForBoard } from "./settings/subtask_delete_confirmation";
 
 export const KANBAN_VIEW_NAME = "kanban-view";
@@ -176,6 +177,7 @@ export class KanbanView extends TextFileView {
 		pathScope?: PathScopeV2,
 	) {
 		const previousSettings = structuredClone(get(this.settingsStore));
+		const previousPathScopeJson = JSON.stringify(this.pathScope);
 		try {
 			await applyChangedColumnTagUpdates({
 				vault: this.app.vault,
@@ -216,7 +218,15 @@ export class KanbanView extends TextFileView {
 		if (options.clearedSettingKeys.length > 0) {
 			this.settingsStore.clearOverrides(options.clearedSettingKeys);
 		}
-		this.initialiseTasksStore();
+		const resolvedSettings = get(this.settingsStore);
+		const parseSettingsChanged =
+			JSON.stringify(this.pathScope) !== previousPathScopeJson ||
+			PARSE_SETTING_KEYS.some(
+				(key) => JSON.stringify(previousSettings[key]) !== JSON.stringify(resolvedSettings[key]),
+			);
+		if (parseSettingsChanged) {
+			this.initialiseTasksStore();
+		}
 		this.scheduleScopeRefresh();
 		this.requestSave();
 	}
