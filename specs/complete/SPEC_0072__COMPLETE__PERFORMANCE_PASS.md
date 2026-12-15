@@ -1,7 +1,8 @@
 # SPEC 0072 — Performance Pass (UI Reactivity, Vault I/O, and Hot Loops)
 
-Status: IN_PROGRESS
+Status: COMPLETE
 Implemented: 2026-12
+Implemented by: [b5af552](https://github.com/ErikaRS/task-list-kanban/commit/b5af552)
 
 ## Summary
 
@@ -86,9 +87,9 @@ Explicit performance pass across the board UI, vault scanning/archive/dashboard 
 4. ✅ Cache marker rank maps in `comparators.ts`, share `Intl.Collator` in sort loops, and avoid unnecessary allocations in `task_tree.ts`
 5. ✅ Run full quality gates (`npm run build`, `npm test`, `npm run lint`, `npm run communitylint`)
 
-## Manual Verification Checklist (Owner)
-- [ ] Toggle Done / Advance / Select card action modes on a board with many cards and verify checkboxes/action icons update immediately and remain interactive.
-- [ ] Drag the Card width slider and toggle display-only settings in SettingsModal (`taskColors`, `showFilepath`, `collapseEmptySections`) and verify smooth updates without clearing/flashing cards.
-- [ ] Open the Archive column on a board with many notes and verify pagination/progress remains responsive and accurate.
-- [ ] Rename a note inside and outside a board's scope and verify the board updates cleanly without flashing empty.
-- [ ] Spot-check an embedded board (`test-vault/obsidian-plugin-dev/Embedded Boards.md`) and dashboard counts.
+## Manual Verification Checklist (Owner) — Verified 2026-12-15
+- ✅ Toggle Done / Advance / Select card action modes on a board with many cards and verify checkboxes/action icons update immediately and remain interactive.
+- ✅ Drag the Card width slider and toggle display-only settings in SettingsModal (`taskColors`, `showFilepath`, `collapseEmptySections`) and verify smooth updates without clearing/flashing cards.
+- ✅ Open the Archive column on a board with many notes and verify pagination/progress remains responsive and accurate.
+- ✅ Rename a note inside and outside a board's scope and verify the board updates cleanly without flashing empty.
+- ✅ Spot-check an embedded board (`test-vault/obsidian-plugin-dev/Embedded Boards.md`) and dashboard counts.
