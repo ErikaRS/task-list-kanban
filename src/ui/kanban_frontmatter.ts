@@ -2,7 +2,6 @@ import { stringify } from "yaml";
 import { FRONTMATTER_DELIMITER, parseFrontmatter } from "../parsing/frontmatter";
 import {
 	parseSettingsOverrides,
-	resolveSettings,
 	toSettingsString,
 	ScopeOption,
 	type SettingValues,
@@ -16,10 +15,6 @@ import {
 } from "./tasks/path_scope";
 
 const KANBAN_PLUGIN_KEY = "kanban_plugin";
-
-export function parseKanbanSettingsFromViewData(data: string): SettingValues {
-	return resolveSettings(parseKanbanSettingsOverridesFromViewData(data));
-}
 
 /**
  * The sparse overrides actually stored in the file's frontmatter — what the

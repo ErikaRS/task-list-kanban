@@ -162,7 +162,7 @@ export class ArchivePageReader {
 			for (const { node, scope } of archivedCards) {
 				if (++processed % 256 === 0) await checkpoint();
 				if (cursor?.path === file.path && node.rowIndex < cursor.row) continue;
-				const task = new Task(node.rawLine as ConstructorParameters<typeof Task>[0], file, node.rowIndex,
+				const task = new Task(node.rawLine, file, node.rowIndex,
 					fileContext, node.items, node.source, scope, node, cardBoard.getPrecomputed(node));
 				if (!this.matches(task)) continue;
 				if (cards.length === ARCHIVE_PAGE_SIZE) return { cards, next: { path: file.path, row: node.rowIndex } };

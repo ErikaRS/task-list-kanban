@@ -16,7 +16,7 @@
 		type QuickActionSettings,
 	} from "../tasks/quick_action";
 	import Icon from "./icon.svelte";
-	import { placeStatusPicker } from "./status_picker";
+	import { bindAnchoredPopoverViewport, computeAnchoredPopoverStyle } from "./portal_popover";
 
 	export let anchor: HTMLElement;
 	export let quickAction: QuickActionSettings;
@@ -51,7 +51,7 @@
 	let dialogEl: HTMLDivElement | undefined;
 	let daysInputEl: HTMLInputElement | undefined;
 	let style = "visibility: hidden";
-	const win = anchor.ownerDocument.defaultView ?? window;
+	let unbindViewport: (() => void) | undefined;
 
 	$: parsedDays = /^\d+$/.test(daysInput.trim()) ? Number.parseInt(daysInput.trim(), 10) : null;
 	$: canDecrement = parsedDays === null || parsedDays > 0;
@@ -146,17 +146,7 @@
 
 	function reposition() {
 		if (!dialogEl) return;
-		const viewport = win.visualViewport;
-		const top = viewport?.offsetTop ?? 0;
-		const bottom = getVisibleBottom?.() ?? top + (viewport?.height ?? win.innerHeight);
-		const anchorRect = anchor.getBoundingClientRect();
-		dialogEl.style.maxHeight = "";
-		const placed = placeStatusPicker(
-			anchorRect,
-			{ width: dialogEl.offsetWidth, height: dialogEl.scrollHeight },
-			{ width: viewport?.width ?? win.innerWidth, top, bottom },
-		);
-		style = `left: ${Math.round(placed.left)}px; top: ${Math.round(placed.top)}px; max-height: ${Math.round(placed.maxHeight)}px`;
+		style = computeAnchoredPopoverStyle(anchor, dialogEl, getVisibleBottom);
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -192,28 +182,17 @@
 		}
 	}
 
-	function handleScroll(e: Event) {
-		if (e.target instanceof Node && dialogEl?.contains(e.target)) return;
-		onClose(false);
-	}
-
 	onMount(() => {
 		reposition();
 		void tick().then(() => {
 			reposition();
 			menuButtons()[0]?.focus({ preventScroll: true });
 		});
-		anchor.ownerDocument.addEventListener("scroll", handleScroll, true);
-		win.addEventListener("resize", reposition);
-		win.visualViewport?.addEventListener("resize", reposition);
-		win.visualViewport?.addEventListener("scroll", reposition);
+		unbindViewport = bindAnchoredPopoverViewport(anchor, () => dialogEl, reposition, onClose);
 	});
 
 	onDestroy(() => {
-		anchor.ownerDocument.removeEventListener("scroll", handleScroll, true);
-		win.removeEventListener("resize", reposition);
-		win.visualViewport?.removeEventListener("resize", reposition);
-		win.visualViewport?.removeEventListener("scroll", reposition);
+		unbindViewport?.();
 	});
 </script>
 

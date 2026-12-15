@@ -15,7 +15,7 @@ import {
 } from "../columns/definitions";
 import { changeColumnTransform } from "../tasks/column_change";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-import { readFileRows, writeFileRows } from "../tasks/source_line_editor";
+import { processFileRows } from "../tasks/source_line_editor";
 import { createCardBoard, getMarkerSettings } from "../tasks/tasks";
 import { parseTaskForest } from "../tasks/task_tree";
 import { cardPolicy } from "../tasks/task_cards";
@@ -98,78 +98,77 @@ async function updateFileForChangedColumns(
 	newColumnDefinitions: ColumnDefinition[],
 	settings: SettingValues,
 ) {
-	const rows = await readFileRows(vault, file);
-	const normalizedContents = rows.join("\n");
 	const markerSettings = getMarkerSettings(settings);
 	const oldPropertySchemaOption = settings.propertySchema ?? PropertySchemaOption.None;
-	const noteTags = markerSettings.inheritNoteTags
-		? getNoteTagsFromContents(normalizedContents)
-		: EMPTY_NOTE_TAGS;
-	const forest = parseTaskForest(normalizedContents, file.path);
-	if (forest.tasks.length === 0) {
-		return false;
-	}
-	const parseContext = {
-		columnDefinitions: oldColumnDefinitions,
-		...markerSettings,
-		noteTags,
-	};
-	const { visibilityOf } = createCardBoard(parseContext, markerSettings.excludedTaskTags);
 	const policy = cardPolicy(markerSettings.treatNestedTasksAsSubtasks);
 	const doneStatusMarker = Array.from(markerSettings.doneStatusMarkers)[0] ?? "x";
-	let changed = false;
 
-	for (const node of forest.tasks) {
-		if (visibilityOf(node) !== "visible") {
-			continue;
+	await processFileRows(vault, file, (rows) => {
+		const normalizedContents = rows.join("\n");
+		const noteTags = markerSettings.inheritNoteTags
+			? getNoteTagsFromContents(normalizedContents)
+			: EMPTY_NOTE_TAGS;
+		const forest = parseTaskForest(normalizedContents, file.path);
+		if (forest.tasks.length === 0) {
+			return false;
 		}
-		const reading = readTaskLine(node.rawLine, node.status, markerSettings);
-		// Done tasks are a record of finished work: board changes never touch them.
-		if (reading.done) {
-			continue;
-		}
-		const isNestedSubtask = policy.parentOf(node, visibilityOf) !== undefined;
-		if (isNestedSubtask && reading.cancelled) {
-			continue;
-		}
-		const placement = placeTaskLine(
-			effectiveTaskLineFacts(node, noteTags),
-			reading,
-			oldColumnDefinitions,
-			oldPropertySchemaOption,
-			{ statusPlaces: !isNestedSubtask || subtaskStatusPlaces(node.status) },
-		);
-		const targetColumnId = placement.column;
-		if (!targetColumnId || targetColumnId === "done") {
-			continue;
-		}
-		const changedColumn = changedColumnsById.get(targetColumnId);
-		if (!changedColumn) {
-			continue;
-		}
-
-		const row = rows[node.rowIndex];
-		if (row == null) {
-			continue;
-		}
-		const nextRow = changeColumnTransform(row, {
-			fromColumn: changedColumn.id as ColumnTag,
-			toColumn: changedColumn.id as ColumnTag,
-			columnDefinitions: newColumnDefinitions,
-			sourceColumnDefinitions: oldColumnDefinitions,
-			propertySchemaOption: getMigrationSchema(changedColumn, oldPropertySchemaOption),
-			doneStatusMarker,
+		const { visibilityOf } = createCardBoard({
+			columnDefinitions: oldColumnDefinitions,
+			...markerSettings,
 			noteTags,
-		});
-		if (nextRow !== row) {
-			rows[node.rowIndex] = nextRow;
-			changed = true;
-		}
-	}
+		}, markerSettings.excludedTaskTags);
+		let changed = false;
 
-	if (changed) {
-		await writeFileRows(vault, file, rows);
-	}
+		for (const node of forest.tasks) {
+			if (visibilityOf(node) !== "visible") {
+				continue;
+			}
+			const reading = readTaskLine(node.rawLine, node.status, markerSettings);
+			// Done tasks are a record of finished work: board changes never touch them.
+			if (reading.done) {
+				continue;
+			}
+			const isNestedSubtask = policy.parentOf(node, visibilityOf) !== undefined;
+			if (isNestedSubtask && reading.cancelled) {
+				continue;
+			}
+			const placement = placeTaskLine(
+				effectiveTaskLineFacts(node, noteTags),
+				reading,
+				oldColumnDefinitions,
+				oldPropertySchemaOption,
+				{ statusPlaces: !isNestedSubtask || subtaskStatusPlaces(node.status) },
+			);
+			const targetColumnId = placement.column;
+			if (!targetColumnId || targetColumnId === "done") {
+				continue;
+			}
+			const changedColumn = changedColumnsById.get(targetColumnId);
+			if (!changedColumn) {
+				continue;
+			}
+
+			const row = rows[node.rowIndex];
+			if (row == null) {
+				continue;
+			}
+			const nextRow = changeColumnTransform(row, {
+				fromColumn: changedColumn.id as ColumnTag,
+				toColumn: changedColumn.id as ColumnTag,
+				columnDefinitions: newColumnDefinitions,
+				sourceColumnDefinitions: oldColumnDefinitions,
+				propertySchemaOption: getMigrationSchema(changedColumn, oldPropertySchemaOption),
+				doneStatusMarker,
+				noteTags,
+			});
+			if (nextRow !== row) {
+				rows[node.rowIndex] = nextRow;
+				changed = true;
+			}
+		}
+
+		return changed;
+	});
 }
 
 function getMigrationSchema(

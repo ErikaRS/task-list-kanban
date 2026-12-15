@@ -1,19 +1,6 @@
 import type { TaskProperty, TaskPropertyMap } from "./property_schema";
 
-export const CANONICAL_PROPERTY_KEYS = [
-	"status",
-	"due",
-	"scheduled",
-	"start",
-	"done",
-	"created",
-	"priority",
-	"recurrence",
-] as const;
-
-export type CanonicalPropertyKey = typeof CANONICAL_PROPERTY_KEYS[number];
-
-const PROPERTY_KEY_ALIASES: Record<string, CanonicalPropertyKey> = {
+const PROPERTY_KEY_ALIASES: Record<string, string> = {
 	completion: "done",
 	repeat: "recurrence",
 };
@@ -46,17 +33,4 @@ export function getPropertyByKey(properties: TaskPropertyMap, key: string): Task
 	}
 
 	return undefined;
-}
-
-export function createCanonicalPropertyMap(properties: TaskPropertyMap): TaskPropertyMap {
-	const canonicalProperties: TaskPropertyMap = new Map();
-
-	for (const [propertyKey, property] of properties) {
-		const canonicalKey = normalizePropertyKey(propertyKey);
-		if (!canonicalProperties.has(canonicalKey)) {
-			canonicalProperties.set(canonicalKey, property);
-		}
-	}
-
-	return canonicalProperties;
 }

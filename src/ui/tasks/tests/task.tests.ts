@@ -8,12 +8,14 @@ import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
-	isTrackedTaskString,
+	tryParseTaskLineFacts,
 	validateCancelledStatusMarkers,
 	validateDoneStatusMarkers,
 	validateIgnoredStatusMarkers,
 	validateStatusMarkerOrder,
 } from "../task";
+import { taskVisibility } from "../task_reading";
+import { getTagsFromContent } from "src/parsing/tags/tags";
 import {
 	createNameModeColumns,
 	createPriorityModeColumns,
@@ -255,19 +257,39 @@ describe("Task", () => {
 			"- [[x]] some content",
 			"- [x](foo)",
 		])("does not identify %s as a task", (input) => {
-			expect(isTrackedTaskString(input)).toBe(false);
+			expect(tryParseTaskLineFacts(input)).toBeNull();
 		});
 	});
 });
 
+function visibilityOfLine(
+	rawLine: string,
+	settings: {
+		ignoredStatusMarkers?: string;
+		replaceArchiveTagWithStatus?: boolean;
+		archiveStatusMarkers?: string;
+	} = {},
+) {
+	const facts = tryParseTaskLineFacts(rawLine)!;
+	return taskVisibility(
+		{ rawLine, status: facts.status, content: facts.content, tags: getTagsFromContent(facts.content) },
+		{
+			ignoredStatusMarkers: settings.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,
+			replaceArchiveTagWithStatus: settings.replaceArchiveTagWithStatus,
+			archiveStatusMarkers: settings.archiveStatusMarkers,
+		},
+		new Set(),
+	);
+}
+
 describe("Ignored Status Markers", () => {
-	describe("isTrackedTaskString with ignored status markers", () => {
+	describe("taskVisibility with ignored status markers", () => {
 		it.each([
-			["- [-] Task with dash status #tag", undefined, true],
-			["- [❌] Cancelled with emoji #tag", "❌", false],
-			["- [~] Custom ignored task #tag", "-~", false],
-		])("tracks ignored markers for %s", (taskString, ignoredStatusMarkers, expected) => {
-			expect(isTrackedTaskString(taskString, ignoredStatusMarkers)).toBe(expected);
+			["- [-] Task with dash status #tag", undefined, "visible"],
+			["- [❌] Cancelled with emoji #tag", "❌", "ignored"],
+			["- [~] Custom ignored task #tag", "-~", "ignored"],
+		])("classifies ignored markers for %s", (taskString, ignoredStatusMarkers, expected) => {
+			expect(visibilityOfLine(taskString, { ignoredStatusMarkers })).toBe(expected);
 		});
 	});
 });
@@ -356,9 +378,9 @@ describe("Task archiving", () => {
 	});
 
 	it("ignores legacy archive tags when archive statuses replace them", () => {
-		expect(isTrackedTaskString("- [ ] Legacy #archived", "", true, "d")).toBe(true);
-		expect(isTrackedTaskString("- [d] Archive status #archived", "", true, "d")).toBe(false);
-		expect(isTrackedTaskString("- [D] Second archive status", "", true, "dD")).toBe(false);
+		expect(visibilityOfLine("- [ ] Legacy #archived", { replaceArchiveTagWithStatus: true, archiveStatusMarkers: "d" })).toBe("visible");
+		expect(visibilityOfLine("- [d] Archive status #archived", { replaceArchiveTagWithStatus: true, archiveStatusMarkers: "d" })).toBe("archived");
+		expect(visibilityOfLine("- [D] Second archive status", { replaceArchiveTagWithStatus: true, archiveStatusMarkers: "dD" })).toBe("archived");
 	});
 });
 

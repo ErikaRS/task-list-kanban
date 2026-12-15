@@ -7,15 +7,6 @@ If your plugin does not need CSS, delete this file.
 
 */
 
-.setting-item.column {
-	flex-direction: column;
-	align-items: stretch;
-}
-
-.setting-item.column .setting-item-control {
-	margin-top: var(--size-4-2);
-}
-
 /* Source rows supply one marker beside the rendered item. Their generated
    list wrapper is unwrapped, so paragraph/theme margins and padding must not add
    another gap between that marker and the text. Inner Markdown keeps its
@@ -64,12 +55,19 @@ If your plugin does not need CSS, delete this file.
 	box-sizing: border-box;
 }
 
+.task-list-kanban-view.task-list-kanban-view .settings-control {
+	gap: var(--size-2-1);
+}
+
 .task-list-kanban-view.task-list-kanban-view .view-editor-popover {
 	position: absolute;
 	top: calc(100% + 8px);
+	left: 0;
 	z-index: 200;
 	box-sizing: border-box;
 	width: max-content;
+	max-width: calc(100vw - var(--size-4-8));
+	max-height: min(680px, calc(100vh - 120px));
 	overflow: auto;
 }
 
@@ -92,6 +90,22 @@ If your plugin does not need CSS, delete this file.
 	font-weight: 600;
 	line-height: 1;
 	cursor: pointer;
+}
+
+.task-list-kanban-view.task-list-kanban-view .view-editor-toggle:hover {
+	background: var(--background-modifier-hover);
+}
+
+.task-list-kanban-view.task-list-kanban-view .view-editor-toggle.active {
+	background: var(--background-primary);
+	border-color: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+
+.task-list-kanban-view.task-list-kanban-view .view-editor-toggle .view-editor-chevron {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-muted);
 }
 
 .task-list-kanban-view.task-list-kanban-view .settings-control .clickable-icon {
@@ -295,6 +309,18 @@ If your plugin does not need CSS, delete this file.
 	min-width: 0;
 }
 
+.task-list-kanban-view.task-list-kanban-view .filter-editor .atom-value {
+	width: 100%;
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value {
+	flex: 1 1 130px;
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .property-key-anchor {
+	flex: 0 1 120px;
+}
+
 .task-list-kanban-view.task-list-kanban-view .filter-editor .atom-kind-control {
 	position: relative;
 	display: flex;
@@ -370,6 +396,7 @@ If your plugin does not need CSS, delete this file.
 	box-sizing: border-box;
 	background: var(--background-modifier-border);
 	border-radius: 999px;
+	transition: background-color 120ms ease;
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .exclude-thumb {
@@ -381,6 +408,8 @@ If your plugin does not need CSS, delete this file.
 	box-sizing: border-box;
 	background: var(--background-primary);
 	border-radius: 50%;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+	transition: transform 120ms ease;
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .exclude-toggle.active .exclude-track {
@@ -397,6 +426,7 @@ If your plugin does not need CSS, delete this file.
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .clause-join {
+	padding-left: var(--size-2-2);
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 	font-weight: 600;
@@ -407,9 +437,23 @@ If your plugin does not need CSS, delete this file.
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .section-label,
+.task-list-kanban-view.task-list-kanban-view .filter-editor .section-hint,
 .task-list-kanban-view.task-list-kanban-view .filter-editor .saved-toggle {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .section-label {
+	padding-top: var(--size-2-2);
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .section-hint {
+	margin: 0;
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .saved-section {
+	padding-top: var(--size-2-3);
+	border-top: 1px solid var(--background-modifier-border);
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .section-rows {
@@ -419,19 +463,10 @@ If your plugin does not need CSS, delete this file.
 	min-width: 0;
 }
 
-.task-list-kanban-view.task-list-kanban-view .filter-editor .editor-row,
-.task-list-kanban-view.task-list-kanban-view .filter-editor .save-row,
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-condition-row {
+.task-list-kanban-view.task-list-kanban-view .filter-editor .save-row {
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-2);
-	min-width: 0;
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .suggestion-anchor {
-	position: relative;
-	display: flex;
-	flex: 1 1 auto;
 	min-width: 0;
 }
 
@@ -510,6 +545,13 @@ If your plugin does not need CSS, delete this file.
 	padding: var(--size-2-1) 0;
 }
 
+.task-list-kanban-view.task-list-kanban-view .filter-editor .saved-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-1);
+	text-align: left;
+}
+
 .task-list-kanban-view.task-list-kanban-view .filter-editor .save-filter-btn {
 	flex: 0 0 auto;
 	padding: var(--size-2-2) var(--size-4-3);
@@ -517,15 +559,6 @@ If your plugin does not need CSS, delete this file.
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 999px;
 	color: var(--text-muted);
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value-toggle {
-	display: inline-flex;
-	align-items: stretch;
-	overflow: hidden;
-	background: var(--background-modifier-form-field, var(--background-primary));
-	border: var(--input-border-width, 1px) solid var(--background-modifier-border);
-	border-radius: var(--input-radius);
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .editor-search-btn {
@@ -577,6 +610,19 @@ If your plugin does not need CSS, delete this file.
 	white-space: nowrap;
 }
 
+.task-list-kanban-view.task-list-kanban-view .filter-editor .saved-filter-name.active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-editor .global-saved-badge {
+	padding: var(--size-2-1);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
 .task-list-kanban-view.task-list-kanban-view .filter-editor .save-filter-btn:disabled {
 	opacity: 0.5;
 	cursor: default;
@@ -626,6 +672,28 @@ If your plugin does not need CSS, delete this file.
 .task-list-kanban-view.task-list-kanban-view .filter-suggestions li:hover,
 .task-list-kanban-view.task-list-kanban-view .filter-suggestions li.selected {
 	background: var(--background-modifier-hover);
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-suggestions .suggestion-label {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-small);
+}
+
+.task-list-kanban-view.task-list-kanban-view .filter-suggestions .suggestion-detail {
+	flex: 0 0 auto;
+	margin-left: auto;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+@media (width <= 600px) {
+	.task-list-kanban-view.task-list-kanban-view .filter-editor .editor-section {
+		grid-template-columns: 1fr;
+	}
 }
 
 .task-list-kanban-view.task-list-kanban-view .filter-editor .saved-filter-list li {
@@ -1309,12 +1377,6 @@ If your plugin does not need CSS, delete this file.
 	cursor: grabbing;
 }
 
-.column-editor-fields {
-	display: flex;
-	gap: 10px;
-	min-width: 0;
-}
-
 .column-editor-summary {
 	display: grid;
 	grid-template-columns: minmax(180px, 1fr) 24px minmax(150px, auto);
@@ -1408,24 +1470,12 @@ If your plugin does not need CSS, delete this file.
 	background: var(--background-modifier-hover);
 }
 
-.column-editor-fields.column-editor-fields-inline {
-	align-items: center;
-	flex: 1 1 auto;
-	flex-wrap: wrap;
-	width: 100%;
-	padding: 1px 0 2px;
-}
-
 .column-editor-field {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
 	flex: 0 1 auto;
-}
-
-.column-editor-fields.column-editor-fields-inline .column-editor-field {
-	align-self: center;
 }
 
 .column-editor-field input,
@@ -1861,7 +1911,6 @@ If your plugin does not need CSS, delete this file.
 
 	.column-editor-intro,
 	.column-editor-summary,
-	.column-editor-fields.column-editor-fields-inline,
 	.column-editor-field {
 		flex-direction: column;
 		align-items: stretch;
@@ -1877,10 +1926,6 @@ If your plugin does not need CSS, delete this file.
 
 	.column-editor-row.is-bookend .column-editor-summary {
 		display: flex;
-	}
-
-	.column-editor-fields.column-editor-fields-inline {
-		gap: 12px;
 	}
 
 	.column-editor-field-label,
@@ -2420,10 +2465,6 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	min-height: 44px;
 }
 
-.setting-item.column .setting-item-control > input {
-	width: 100%;
-}
-
 .task-list-kanban-view.task-list-kanban-view .source-file-bulk-actions button {
 	min-height: 0;
 	margin: 0;
@@ -2442,32 +2483,6 @@ body.tlk-touch-dragging .task-list-kanban-view .mobile-create-task {
 	cursor: pointer;
 	font-size: var(--font-ui-small);
 	line-height: 1.2;
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value-toggle button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: var(--size-2-2) var(--size-2-3);
-	background: transparent;
-	border: 0;
-	border-radius: 0;
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value-toggle button + button {
-	border-left: var(--input-border-width, 1px) solid var(--background-modifier-border);
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value-toggle button.active {
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
-}
-
-.task-list-kanban-view.task-list-kanban-view .filter-editor .date-value-toggle button:hover {
-	background: var(--background-modifier-hover);
-	color: var(--text-normal);
 }
 
 .task-list-kanban-view .text-literal-list {

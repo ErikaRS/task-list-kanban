@@ -1,4 +1,4 @@
-import { createTextLiteralMatcher, findTextLiteralMatches } from "../../parsing/text_literals/text_literals";
+import { createTextLiteralMatcher } from "../../parsing/text_literals/text_literals";
 import type { Task } from "./task";
 import {
 	compareStatusMarkerValues,
@@ -286,42 +286,6 @@ function applyGroupDirection<T>(buckets: T[], groupDirection: SortDirection): T[
 	return groupDirection === "desc" ? [...buckets].reverse() : buckets;
 }
 
-export function taskBelongsToGroup(
-	task: Task,
-	bucket: GroupBucket,
-	excludedTags: string[] = [],
-	today: Date = getToday(),
-): boolean {
-	switch (bucket.source.kind) {
-		case "text": {
-			const literal = bucket.source.literals.find((value) => findTextLiteralMatches(task.textMatchContent, value).length > 0) ?? null;
-			return bucket.isDefault ? literal === null : literal === bucket.value;
-		}
-		case "file":
-			return bucket.value !== null && task.path === bucket.value;
-		case "folder": {
-			const folder = getTaskFolderPath(task.path);
-			return bucket.isDefault ? folder === null : folder === bucket.value;
-		}
-		case "tag-prefix": {
-			const groupTag = getTaskTagGroupValue(task, bucket.source, excludedTags);
-			const bucketValue = typeof bucket.value === "string" ? bucket.value : null;
-			return bucket.isDefault ? groupTag === null : groupTag?.toLowerCase() === bucketValue?.toLowerCase();
-		}
-		case "property": {
-			const value = task.properties.get(bucket.source.key)?.value ?? null;
-			if (isPropertyOverdueBucket(bucket)) {
-				return value !== null && isOverdueValue(value, today);
-			}
-			return bucket.isDefault
-				? value === null
-				: value !== null && bucket.value !== null && propertyValueKey(value) === propertyValueKey(bucket.value);
-		}
-		case "none":
-			return true;
-	}
-}
-
 export function getTaskTagGroupValue(
 	task: Task,
 	source: Extract<GroupSource, { kind: "tag-prefix" }>,
@@ -365,12 +329,9 @@ function resolveTaskGroupTag(
 }
 
 /**
- * Builds a function that maps a task to the id of the bucket it belongs to.
- *
- * The per-source setup (normalising the prefix, building the excluded-tag set
- * and the value→bucket lookup) happens once here rather than once per
- * (task × bucket) inside {@link taskBelongsToGroup}, keeping board derivation
- * linear in the number of tasks.
+ * Builds a function that maps a task to the id of the bucket it belongs to,
+ * hoisting per-source setup (normalising the prefix, excluded tags, and
+ * value→bucket lookup) out of the per-task loop.
  */
 export function createGroupAssigner(
 	buckets: GroupBucket[],
@@ -445,12 +406,6 @@ export function createGroupAssigner(
 	}
 
 	return () => defaultBucketId;
-}
-
-export function getFileGroupPath(bucket: GroupBucket): string | null {
-	return bucket.source.kind === "file" && typeof bucket.value === "string"
-		? bucket.value
-		: null;
 }
 
 function createFileGroupBucketId(path: string): string {

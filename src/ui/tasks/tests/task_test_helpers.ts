@@ -5,9 +5,11 @@ import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_DONE_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
-	isTrackedTaskString,
 	Task,
+	tryParseTaskLineFacts,
 } from "../task";
+import { taskVisibility } from "../task_reading";
+import { getTagsFromContent } from "src/parsing/tags/tags";
 import { NoneSchema } from "src/parsing/properties/none_schema";
 import { PropertySchemaOption, type PropertySchema } from "src/parsing/properties/property_schema";
 
@@ -75,16 +77,21 @@ const defaultColumns = createNameModeColumns(["column"]);
 export function parseTask(taskString: string, options: TaskParseOptions = {}): Task {
 	const columns = options.columns ?? defaultColumns;
 
-	expect(isTrackedTaskString(
-		taskString,
-		options.ignoredStatusMarkers,
-		options.replaceArchiveTagWithStatus,
-		options.archiveStatusMarkers,
-		options.noteTags,
-	)).toBe(true);
+	const facts = tryParseTaskLineFacts(taskString);
+	expect(facts).not.toBeNull();
+	expect(taskVisibility(
+		{ rawLine: taskString, status: facts!.status, content: facts!.content, tags: getTagsFromContent(facts!.content) },
+		{
+			ignoredStatusMarkers: options.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,
+			replaceArchiveTagWithStatus: options.replaceArchiveTagWithStatus,
+			archiveStatusMarkers: options.archiveStatusMarkers,
+			noteTags: options.noteTags,
+		},
+		new Set(),
+	)).toBe("visible");
 
 	return new Task(
-		taskString as ConstructorParameters<typeof Task>[0],
+		taskString,
 		{ path: options.path ?? "/" },
 		options.rowIndex ?? 0,
 		{

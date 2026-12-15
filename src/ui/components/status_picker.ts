@@ -1,5 +1,11 @@
-import { mount, unmount } from "svelte";
+import { mount } from "svelte";
 import type { StatusChoiceSection } from "../tasks/status_choices";
+import {
+	createSingletonPortalPopover,
+	placeAnchoredPopover,
+	resolvePopoverVisibleBottom,
+	type PortalAnchorOptions,
+} from "./portal_popover";
 import StatusPicker from "./StatusPicker.svelte";
 
 /** SPEC 0063: the same hold as SPEC 0062's touch drag and the Task Status plugin. */
@@ -9,100 +15,43 @@ const LONG_PRESS_SLOP_PX = 10;
 const CONTEXTMENU_GUARD_MS = 1000;
 /** The click a long-press produces arrives on release; a later one is a new tap. */
 const CLICK_SWALLOW_MS = 1000;
-const VIEWPORT_MARGIN_PX = 8;
-/** Clears Obsidian's mobile bottom navigation bar, as the mobile toolbar panels do. */
-export const MOBILE_NAV_BAR_PX = 72;
 
-export type StatusPickerOptions = {
-	/** The control the popover is placed against. */
-	anchor: HTMLElement;
-	/** Where focus goes when the picker closes; defaults to `anchor`. */
-	returnFocus?: HTMLElement;
+export { MOBILE_NAV_BAR_PX } from "./portal_popover";
+export const placeStatusPicker = placeAnchoredPopover;
+
+export type StatusPickerOptions = PortalAnchorOptions & {
 	sections: StatusChoiceSection[];
 	/** Highlighted only when every task being changed has it. */
 	currentMarker?: string;
 	label: string;
 	onPick: (marker: string) => void;
-	/** Bottom edge to keep the popover above (the mobile visible area). */
-	getVisibleBottom?: () => number;
 };
 
-type OpenPicker = { anchor: HTMLElement; component: ReturnType<typeof mount>; close: (restoreFocus: boolean) => void };
-let openPicker: OpenPicker | undefined;
+const portal = createSingletonPortalPopover<StatusPickerOptions>(
+	"tlk-status-picker-portal",
+	(target, options, close) =>
+		mount(StatusPicker, {
+			target,
+			props: {
+				anchor: options.anchor,
+				sections: options.sections,
+				currentMarker: options.currentMarker,
+				label: options.label,
+				getVisibleBottom: resolvePopoverVisibleBottom(options.anchor, options.getVisibleBottom),
+				onPick: (marker: string) => {
+					close(true);
+					options.onPick(marker);
+				},
+				onClose: close,
+			},
+		}),
+);
 
 /** Opens the picker, closing any other one first. */
-export function openStatusPicker(options: StatusPickerOptions): void {
-	closeStatusPicker(false);
-	const doc = options.anchor.ownerDocument;
-	const target = doc.body.createDiv({ cls: "tlk-status-picker-portal" });
-
-	let closed = false;
-	const picker: OpenPicker = {
-		anchor: options.anchor,
-		component: undefined as unknown as ReturnType<typeof mount>,
-		close: (restoreFocus) => {
-			if (closed) return;
-			closed = true;
-			if (openPicker === picker) openPicker = undefined;
-			void unmount(picker.component);
-			target.remove();
-			const focusTarget = options.returnFocus ?? options.anchor;
-			if (restoreFocus && focusTarget.isConnected) focusTarget.focus();
-		},
-	};
-	openPicker = picker;
-	picker.component = mount(StatusPicker, {
-		target,
-		props: {
-			anchor: options.anchor,
-			sections: options.sections,
-			currentMarker: options.currentMarker,
-			label: options.label,
-			getVisibleBottom: options.getVisibleBottom,
-			onPick: (marker: string) => {
-				picker.close(true);
-				options.onPick(marker);
-			},
-			onClose: (restoreFocus: boolean) => picker.close(restoreFocus),
-		},
-	});
-}
-
-export function closeStatusPicker(restoreFocus = true): void {
-	openPicker?.close(restoreFocus);
-}
-
+export const openStatusPicker = portal.open;
+export const closeStatusPicker = portal.close;
 /** Closes the picker when the control it was opened from goes away. */
-export function closeStatusPickerFor(anchor: HTMLElement): void {
-	if (openPicker?.anchor === anchor) openPicker.close(false);
-}
-
-export function isStatusPickerOpen(): boolean {
-	return openPicker !== undefined;
-}
-
-/**
- * Where the popover goes: below the anchor, or above it when it fits better
- * there, shifted sideways to stay in view. Its body scrolls when it is taller
- * than the space it gets.
- */
-export function placeStatusPicker(
-	anchor: { top: number; bottom: number; left: number },
-	popover: { width: number; height: number },
-	viewport: { width: number; top: number; bottom: number },
-): { left: number; top: number; maxHeight: number } {
-	const below = viewport.bottom - VIEWPORT_MARGIN_PX - anchor.bottom;
-	const above = anchor.top - viewport.top - VIEWPORT_MARGIN_PX;
-	const flip = popover.height > below && above > below;
-	const maxHeight = Math.max(0, flip ? above : below);
-	const height = Math.min(popover.height, maxHeight);
-	const maxLeft = viewport.width - VIEWPORT_MARGIN_PX - popover.width;
-	return {
-		left: Math.max(VIEWPORT_MARGIN_PX, Math.min(anchor.left, maxLeft)),
-		top: flip ? anchor.top - height : anchor.bottom,
-		maxHeight,
-	};
-}
+export const closeStatusPickerFor = portal.closeFor;
 
 export type StatusPickerGesture = { open: () => void } | undefined;
 

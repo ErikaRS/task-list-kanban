@@ -6,7 +6,7 @@
 	import {
 		filterQueryClauses,
 		parseFilterQueryResult,
-		serializeContentTerms,
+		serializeContentTerm,
 		serializeFilterQuery,
 		serializePropertyMatch,
 		TEXT_BY_OPERATOR,
@@ -99,7 +99,7 @@
 		}
 		if (!value) return "";
 		const text = atom.kind === "content"
-			? serializeContentTerms([value])
+			? serializeContentTerm(value)
 			: `${atom.kind}:${atom.kind === "file" && /\s/.test(value) ? `"${value}"` : value}`;
 		return atom.negative ? `-${text}` : text;
 	}
@@ -384,56 +384,3 @@
 	</div>
 	<div class="editor-actions"><button type="button" class="editor-clear-btn" on:click={onClear}>Clear</button><button type="button" class="editor-search-btn" on:click={submitSearch}>Search</button></div>
 </div>
-
-<style lang="scss">
-	.filter-editor {
-		position: absolute; top: 100%; left: 0; right: 0; z-index: 200;
-		margin-top: var(--size-2-1); padding: var(--size-4-4);
-		display: flex; flex-direction: column; gap: var(--size-4-3);
-		background: var(--background-primary); border: 1px solid var(--background-modifier-border);
-		border-radius: var(--radius-m); box-shadow: var(--shadow-s);
-		max-height: 70vh; overflow-y: auto;
-	}
-	.editor-section { display: grid; grid-template-columns: 72px 1fr; gap: var(--size-2-3); align-items: start; }
-	.section-label, .clause-join, .section-hint { color: var(--text-muted); font-size: var(--font-ui-small); }
-	.section-label { padding-top: var(--size-2-2); }
-	.section-rows { display: flex; flex-direction: column; gap: var(--size-2-2); min-width: 0; }
-	.section-hint { margin: 0; }
-	.clause-row { display: flex; flex-direction: column; gap: var(--size-2-1); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: var(--size-2-2); }
-	.clause-join { font-weight: 600; padding-left: var(--size-2-2); }
-	.atom-row { display: flex; flex-wrap: wrap; gap: var(--size-2-2); align-items: center; }
-	.atom-kind-control { position: relative; display: flex; flex: 0 0 112px; align-items: center; width: 112px; height: 32px; box-sizing: border-box; background: var(--background-modifier-form-field, var(--background-primary)); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); }
-	.atom-kind-control:focus-within { border-color: var(--interactive-accent); }
-	.atom-kind { width: 100%; min-width: 0; height: 100%; appearance: none; padding: 0 28px 0 var(--size-2-3); cursor: pointer; }
-	.atom-kind-chevron { position: absolute; right: var(--size-2-2); top: 50%; display: inline-flex; transform: translateY(-50%); pointer-events: none; color: var(--text-muted); }
-	.atom-value-anchor { position: relative; display: flex; flex: 1 1 140px; min-width: 0; }
-	.atom-value { width: 100%; }
-	.date-value { flex: 1 1 130px; }
-	.property-key-anchor { flex: 0 1 120px; }
-	input.text-input { min-width: 0; background: transparent; border: none; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; box-shadow: none; padding: var(--size-2-2) 0; }
-	input.text-input:focus-visible { border-bottom-color: var(--interactive-accent); outline: none; }
-	.clause-actions { display: flex; justify-content: space-between; }
-	.exclude-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; box-sizing: border-box; height: 32px; margin: 0; padding: 0 var(--size-2-1); gap: var(--size-2-2); background: transparent; color: var(--text-muted); border: 0; box-shadow: none; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1; }
-	.exclude-toggle.active { color: var(--text-normal); }
-	.exclude-track { position: relative; display: block; flex: 0 0 38px; width: 38px; height: 20px; box-sizing: border-box; background: var(--background-modifier-border); border-radius: 999px; transition: background-color 120ms ease; }
-	.exclude-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; box-sizing: border-box; background: var(--background-primary); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 120ms ease; }
-	.exclude-toggle.active .exclude-track { background: var(--interactive-accent); }
-	.exclude-toggle.active .exclude-thumb { transform: translateX(18px); }
-	.exclude-toggle:disabled { opacity: 0.5; cursor: default; }
-	.row-remove, .add-row-btn, .saved-toggle, .editor-clear-btn { background: transparent; color: var(--text-muted); border: none; box-shadow: none; cursor: pointer; }
-	.row-remove { font-size: 18px; padding: var(--size-2-1); }
-	.add-row-btn { align-self: flex-start; font-size: var(--font-ui-small); padding: var(--size-2-1); }
-	.save-row { display: flex; gap: var(--size-2-2); align-items: center; }
-	.save-row input { flex: 1 1 auto; }
-	.save-filter-btn { border: 1px solid var(--background-modifier-border); border-radius: 999px; padding: var(--size-2-2) var(--size-4-3); }
-	.saved-section { padding-top: var(--size-2-3); border-top: 1px solid var(--background-modifier-border); }
-	.saved-toggle { display: inline-flex; align-items: center; gap: var(--size-2-1); text-align: left; }
-	.saved-filter-list { margin: 0; padding: 0; list-style: none; }
-	.saved-filter-list li { display: flex; align-items: center; gap: var(--size-2-1); }
-	.saved-filter-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: transparent; border: none; box-shadow: none; padding: var(--size-2-1); }
-	.saved-filter-name.active { background: var(--interactive-accent); color: var(--text-on-accent); }
-	.global-saved-badge { color: var(--text-muted); font-size: var(--font-ui-smaller); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); padding: var(--size-2-1); }
-	.editor-actions { display: flex; justify-content: flex-end; gap: var(--size-2-3); padding-top: var(--size-2-3); border-top: 1px solid var(--background-modifier-border); }
-	.editor-search-btn { background: var(--interactive-accent); color: var(--text-on-accent); border: none; border-radius: 999px; padding: var(--size-2-2) var(--size-4-5); }
-	@media (max-width: 600px) { .editor-section { grid-template-columns: 1fr; } }
-</style>

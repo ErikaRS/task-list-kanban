@@ -3,7 +3,7 @@ import { get } from "svelte/store";
 import type { TFile, Vault } from "obsidian";
 import { ArchivePageReader, ARCHIVE_CURSOR_LIMIT } from "../archive_reader";
 import { getMarkerSettings } from "../tasks";
-import { isTrackedTaskString } from "../task";
+import { isArchivedTaskString } from "../task";
 import { defaultSettings, type SettingValues } from "../../settings/settings_store";
 import { PropertySchemaOption } from "../../../parsing/properties";
 
@@ -43,7 +43,7 @@ describe("archive pages", () => {
 		tag.reader.open(() => true);
 		await settle();
 		expect(get(tag.reader.state).cards.map(c => c.task.content)).toEqual(["Tag #archived", "Both #archived"]);
-		expect(isTrackedTaskString("- [x] Similar #archived-old")).toBe(true);
+		expect(isArchivedTaskString("- [x] Similar #archived-old")).toBe(false);
 		const status = harness({ "scope/a.md": source }, { replaceArchiveTagWithStatus: true, archiveStatusMarkers: "dD" });
 		status.reader.open(() => true);
 		await settle();

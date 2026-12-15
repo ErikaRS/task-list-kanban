@@ -531,26 +531,17 @@
 		flex-direction: column;
 	}
 
-	.view-editor-select {
-		flex: 1 1 auto;
-		min-width: 280px;
-		max-width: 360px;
-		height: var(--view-editor-control-height);
-		min-height: 0;
+	.view-editor-select,
+	.view-editor-text-input,
+	.grouping-prefix-input {
 		box-sizing: border-box;
-		background-color: transparent;
+		min-height: 0;
+		background: transparent;
 		border: none;
 		border-bottom: 1px solid var(--background-modifier-border);
 		border-radius: 0;
 		box-shadow: none;
-		padding: 0 var(--size-4-4) 0 0;
 		font-size: var(--font-ui-small);
-		line-height: var(--view-editor-control-height);
-
-		&:hover {
-			background-color: transparent;
-			box-shadow: none;
-		}
 
 		&:focus,
 		&:focus-visible {
@@ -560,27 +551,26 @@
 		}
 	}
 
+	.view-editor-select {
+		flex: 1 1 auto;
+		min-width: 280px;
+		max-width: 360px;
+		height: var(--view-editor-control-height);
+		padding: 0 var(--size-4-4) 0 0;
+		line-height: var(--view-editor-control-height);
+
+		&:hover {
+			background-color: transparent;
+			box-shadow: none;
+		}
+	}
+
 	.view-editor-text-input {
 		flex: 1 1 auto;
 		min-width: 0;
 		height: var(--view-editor-control-height);
-		min-height: 0;
-		box-sizing: border-box;
-		background: transparent;
-		border: none;
-		border-bottom: 1px solid var(--background-modifier-border);
-		border-radius: 0;
-		box-shadow: none;
 		padding: 0;
-		font-size: var(--font-ui-small);
 		line-height: var(--view-editor-control-height);
-
-		&:focus,
-		&:focus-visible {
-			border-bottom-color: var(--interactive-accent);
-			box-shadow: none;
-			outline: none;
-		}
 	}
 
 	.view-editor-intent-input {
@@ -704,19 +694,6 @@
 	.grouping-prefix-input {
 		width: 100%;
 		height: var(--tag-group-control-height);
-		font-size: var(--font-ui-small);
-		background: transparent;
-		border: none;
-		border-bottom: 1px solid var(--background-modifier-border);
-		border-radius: 0;
-		box-shadow: none;
-
-		&:focus,
-		&:focus-visible {
-			border-bottom-color: var(--interactive-accent);
-			box-shadow: none;
-			outline: none;
-		}
 	}
 
 	.card-width-control {

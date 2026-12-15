@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	emptyFilterQuery,
 	isEmptyFilterQuery,
-	parseContentTerms,
 	parseFilterQuery,
 	parseFilterQueryResult,
-	serializeContentTerms,
+	serializeContentTerm,
 	serializeFilterQuery,
 	taskMatchesFilterQuery,
 	type FilterableTask,
@@ -358,35 +357,11 @@ describe("limited CNF queries", () => {
 	});
 });
 
-describe("content term helpers (editor Content field)", () => {
-	it("splits bare words into independent terms and binds quoted phrases", () => {
-		expect(parseContentTerms('fix "big rocks" bug')).toEqual([
-			"fix",
-			"big rocks",
-			"bug",
-		]);
-	});
-
-	it("never interprets prefixes: everything is a content term", () => {
-		expect(parseContentTerms("tag:home due:<$TODAY")).toEqual([
-			"tag:home",
-			"due:<$TODAY",
-		]);
-	});
-
-	it("drops empty input and lone quotes", () => {
-		expect(parseContentTerms("")).toEqual([]);
-		expect(parseContentTerms('  "')).toEqual([]);
-	});
-
-	it("round-trips through the full query serialization", () => {
-		const terms = parseContentTerms('fix "big rocks"');
-		const queryText = serializeFilterQuery({
-			...emptyFilterQuery(),
-			contentTerms: terms,
-		});
-		expect(parseFilterQuery(queryText, DATE_KEYS).contentTerms).toEqual(terms);
-		expect(serializeContentTerms(terms)).toBe('fix "big rocks"');
+describe("serializeContentTerm", () => {
+	it("quotes phrases and prefix-like terms while leaving plain words unquoted", () => {
+		expect(serializeContentTerm("fix")).toBe("fix");
+		expect(serializeContentTerm("big rocks")).toBe('"big rocks"');
+		expect(serializeContentTerm("tag:home")).toBe('"tag:home"');
 	});
 });
 

@@ -7,6 +7,7 @@ export interface ConfirmModalOptions {
 	note?: string;
 	confirmText: string;
 	onConfirm: () => void | Promise<void>;
+	onClose?: () => void;
 }
 
 /**
@@ -56,5 +57,6 @@ export class ConfirmModal extends Modal {
 
 	onClose() {
 		this.contentEl.empty();
+		this.options.onClose?.();
 	}
 }

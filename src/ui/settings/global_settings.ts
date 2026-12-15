@@ -337,23 +337,6 @@ export function pickBoardDefaultSettings(
 	return picked;
 }
 
-export function setBoardDefault<K extends (typeof BOARD_DEFAULT_SETTING_KEYS)[number]>(
-	settings: GlobalSettings,
-	key: K,
-	value: SettingValues[K],
-): GlobalSettings {
-	const boardDefaults = { ...settings.boardDefaults };
-	if (value === undefined) {
-		delete boardDefaults[key];
-	} else {
-		boardDefaults[key] = cloneJson(value);
-	}
-	return {
-		...settings,
-		boardDefaults,
-	};
-}
-
 export function mergeChangedBoardDefaults(
 	originalDefaults: Partial<SettingValues>,
 	originalResolvedSettings: SettingValues,

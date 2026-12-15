@@ -53,12 +53,6 @@ export const createColumnStores = (
 	};
 };
 
-export const createColumnTagTableStore = (
-	settingsStore: Writable<SettingValues>,
-): Readable<ColumnTagTable> => {
-	return createColumnStores(settingsStore).columnTagTable;
-};
-
 export function isColumnTag(
 	input: ColumnTag | DefaultColumns,
 	columnTagTableStore: Readable<ColumnTagTable>,

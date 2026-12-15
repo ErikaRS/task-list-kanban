@@ -57,14 +57,3 @@ export function getVisibleBoardTasks(matrix: BoardMatrix, dashboardOpen: boolean
 	}
 	return output;
 }
-
-export function clearTaskIdsFromSelection(
-	selectionMap: Map<string, boolean>,
-	taskIds: string[],
-): Map<string, boolean> {
-	const next = new Map(selectionMap);
-	for (const id of taskIds) {
-		next.delete(id);
-	}
-	return next;
-}

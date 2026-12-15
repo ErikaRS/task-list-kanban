@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse as load, stringify as dump } from "yaml";
 import {
-	parseKanbanSettingsFromViewData,
 	parseKanbanPathScopeFromViewData,
 	parseKanbanSettingsOverridesFromViewData,
 	writeKanbanSettingsToViewData,
@@ -9,9 +8,13 @@ import {
 import { createPathScope, setPathScopeActive } from "../tasks/path_scope";
 import {
 	defaultSettings,
+	resolveSettings,
 	ScopeOption,
 	type SettingValues,
 } from "../settings/settings_store";
+
+const parseKanbanSettingsFromViewData = (data: string): SettingValues =>
+	resolveSettings(parseKanbanSettingsOverridesFromViewData(data));
 
 describe("kanban frontmatter helpers", () => {
 	it("preserves unrelated structured frontmatter while updating kanban settings", () => {

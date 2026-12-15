@@ -730,10 +730,6 @@ export function resolveSettings(
 	return { ...defaultSettings, ...inheritedSettings, ...overrides };
 }
 
-export function parseSettingsString(str: string): SettingValues {
-	return resolveSettings(parseSettingsOverrides(str));
-}
-
 export function parseSavedViewProperties(value: unknown): SavedViewProperties {
 	const parsed = savedViewPropertiesSchema.safeParse(value ?? {});
 	return parsed.success ? parsed.data : {};

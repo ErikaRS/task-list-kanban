@@ -34,7 +34,7 @@
 	import MobileTaskEditor from "./MobileTaskEditor.svelte";
 	import { canStartTaskDrag, hasTextSelectionWithin, setRowDragImage } from "./task_drag";
 	import { touchDrag, type TouchDragSource } from "../dnd/touch_drag";
-	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
+	import { openStatusPicker, statusPickerGesture } from "./status_picker";
 	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
 	import {
 		getEnabledQuickActionDateKeys,
@@ -43,7 +43,6 @@
 		isQuickActionConfigured,
 		type QuickActionSettings,
 	} from "../tasks/quick_action";
-	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		advanceCard,
 		nextAdvanceDestination,
@@ -143,14 +142,10 @@
 			void actions.applyQuickAction([task.id]);
 			return;
 		}
-		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
 		openQuickActionPopover({
 			anchor,
 			quickAction,
 			propertySchemaOption,
-			getVisibleBottom: Platform.isMobile
-				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
-				: undefined,
 			onApply: (dates) => {
 				void actions.applyQuickAction([task.id], dates);
 			},
@@ -200,7 +195,6 @@
 		const anchor = pickerAnchorEl;
 		if (!actions || !anchor) return;
 		const { ids, bulk } = statusPickerTargets();
-		const ownerWindow = anchor.ownerDocument.defaultView ?? window;
 		const title = task.content.length > 60 ? `${task.content.slice(0, 59)}…` : task.content;
 		openStatusPicker({
 			anchor,
@@ -214,9 +208,6 @@
 					(error: unknown) => new Notice(`Could not change status: ${error instanceof Error ? error.message : String(error)}`),
 				);
 			},
-			getVisibleBottom: Platform.isMobile
-				? () => Math.min(mobileVisibleBottom(anchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
-				: undefined,
 		});
 	}
 
@@ -1315,13 +1306,11 @@
 			padding-left: var(--task-row-icon-left);
 		}
 
-		.row-action {
+		.row-action,
+		.card-action {
 			display: inline-flex;
-			flex: 0 0 var(--task-row-icon-slot);
 			align-items: center;
 			justify-content: center;
-			width: var(--task-row-icon-slot);
-			height: var(--task-row-icon-slot);
 			min-height: 0;
 			margin: 0;
 			padding: 0;
@@ -1329,7 +1318,6 @@
 			border-radius: var(--radius-s);
 			box-shadow: none;
 			background: transparent;
-			color: var(--text-faint);
 			cursor: pointer;
 
 			&:hover {
@@ -1341,6 +1329,19 @@
 				outline: 2px solid var(--background-modifier-border-focus);
 				outline-offset: 1px;
 			}
+		}
+
+		.row-action {
+			flex: 0 0 var(--task-row-icon-slot);
+			width: var(--task-row-icon-slot);
+			height: var(--task-row-icon-slot);
+			color: var(--text-faint);
+		}
+
+		.card-action {
+			width: 24px;
+			height: 24px;
+			color: var(--text-muted);
 		}
 
 		// Chips and an empty row line up with the 18px button.
@@ -1566,32 +1567,5 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--size-2-1);
-	}
-
-	.card-action {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 24px;
-		height: 24px;
-		min-height: 0;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		border-radius: var(--radius-s);
-		box-shadow: none;
-		background: transparent;
-		color: var(--text-muted);
-		cursor: pointer;
-
-		&:hover {
-			background: var(--background-modifier-hover);
-			color: var(--text-normal);
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--background-modifier-border-focus);
-			outline-offset: 1px;
-		}
 	}
 </style>

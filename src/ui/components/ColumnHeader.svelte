@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Menu, Platform } from "obsidian";
+	import { Menu } from "obsidian";
 	import { onDestroy } from "svelte";
 	import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 	import {
@@ -9,8 +9,6 @@
 		type QuickActionSettings,
 	} from "../tasks/quick_action";
 	import { closeQuickActionPopoverFor, openQuickActionPopover } from "./quick_action_popover";
-	import { MOBILE_NAV_BAR_PX } from "./status_picker";
-	import { mobileVisibleBottom } from "../mobile_visible_area";
 	import {
 		type ColumnTag,
 		type DefaultColumns,
@@ -190,15 +188,11 @@
 						// After the menu closes and restores focus, so the popover keeps it.
 						window.setTimeout(() => {
 							activeQuickActionAnchor = menuAnchor;
-							const ownerWindow = menuAnchor.ownerDocument.defaultView ?? window;
 							openQuickActionPopover({
 								anchor: menuAnchor,
 								quickAction: actionConfig,
 								propertySchemaOption: schema,
 								targetCount: ids.length,
-								getVisibleBottom: Platform.isMobile
-									? () => Math.min(mobileVisibleBottom(menuAnchor, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
-									: undefined,
 								onApply: (dates) => {
 									void actions.applyQuickAction(ids, dates).then(() => {
 										clearColumnSelections(allIds);

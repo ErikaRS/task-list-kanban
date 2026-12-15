@@ -5,7 +5,7 @@ import { columnRuleSignature, getColumnHeaderSubtitle, getColumnWriteTags, migra
 import { archiveTransform, changeColumnTransform } from "../column_change";
 import { parseTask } from "./task_test_helpers";
 import { buildNewTaskLine } from "../task_line_builder";
-import { createGroupAssigner, deriveGroupBuckets, taskBelongsToGroup } from "../task_grouping";
+import { createGroupAssigner, deriveGroupBuckets } from "../task_grouping";
 import { getColumnValidationError } from "../../settings/column_validation";
 
 const textColumn = (id: string, literal: string): ColumnDefinition => ({ id: id as ColumnTag, label: literal, matchMode: "text", matchTags: [] });
@@ -136,7 +136,6 @@ describe("text lanes", () => {
 		const buckets = deriveGroupBuckets([], source);
 		const task = parseTask(line);
 		expect(createGroupAssigner([...buckets].reverse(), source)(task)).toBe(buckets[index]?.id);
-		expect(buckets.map((bucket) => taskBelongsToGroup(task, bucket))).toEqual(buckets.map((_, i) => i === index));
 	});
 	it("keeps differently cased lanes distinct in ids, assignment and membership", () => {
 		const exactSource = { kind: "text" as const, literals: ["@office", "@Office"] };
@@ -145,7 +144,6 @@ describe("text lanes", () => {
 		for (const [literal, index] of [["@office", 0], ["@Office", 1], ["@OFFICE", 2]] as const) {
 			const task = parseTask(`- [ ] Work ${literal}`);
 			expect(createGroupAssigner(buckets, exactSource)(task)).toBe(buckets[index]?.id);
-			expect(buckets.map((bucket) => taskBelongsToGroup(task, bucket))).toEqual(buckets.map((_, i) => i === index));
 		}
 	});
 });

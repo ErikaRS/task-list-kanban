@@ -1,5 +1,4 @@
 import { flattenTreeItems, type TaskNode, type TreeItem } from "./task_tree";
-import type { Brand } from "src/brand";
 import { editableMarkdownSource, legacyBreaksToMarkdown, markdownBlock, markdownBody, paragraphContinuation, sourceLines, type MarkdownSource } from "./markdown_source";
 import type {
 	ColumnDefinition,
@@ -20,7 +19,6 @@ import type { StatusRoleSettings } from "./status_choices";
 import { isArchivedTaskString, isStatusMatch, placeTaskLine, readTaskLine, resolveBoardColumn, subtaskStatusPlaces, taskVisibility, type BoardColumn, type TaskLineReading, type TaskPlacement, type TaskVisibility } from "./task_reading";
 import { coveredSourceNodes, WHOLE_SUBTREE_SCOPE, type CardScope, type VisibilityOf } from "./task_cards";
 import { acceptsSubtaskRowDrop as rowDropAccepted, movedCardDrop } from "./subtask_drops";
-import { DEFAULT_IGNORED_STATUS_MARKERS } from "./status_markers";
 import {
 	getVisibleSourceTaskDescendants,
 	parseSourceTaskLine,
@@ -97,7 +95,7 @@ export class Task {
 	readonly originalLine: string;
 
 	constructor(
-		rawContent: TaskString,
+		rawContent: string,
 		fileHandle: { path: string },
 		readonly rowIndex: number,
 		context: TaskParseContext,
@@ -567,31 +565,6 @@ function createMobileTaskId(value: string): string {
 	return [first, second]
 		.map((part) => (part >>> 0).toString(16).padStart(8, "0"))
 		.join("");
-}
-
-type TaskString = Brand<string, "TaskString">;
-
-export function isTrackedTaskString(
-	input: string,
-	ignoredStatusMarkers: string = DEFAULT_IGNORED_STATUS_MARKERS,
-	replaceArchiveTagWithStatus: boolean = false,
-	archiveStatusMarkers: string = "",
-	noteTags: ReadonlySet<string> = EMPTY_NOTE_TAGS,
-): input is TaskString {
-	if (isArchivedTaskString(input, replaceArchiveTagWithStatus, archiveStatusMarkers, noteTags)) {
-		return false;
-	}
-
-	const parsed = parseSourceTaskLine(input);
-	if (!parsed) {
-		return false;
-	}
-
-	if (isStatusMatch(parsed.status, ignoredStatusMarkers)) {
-		return false;
-	}
-
-	return true;
 }
 
 // begins with 0 or more whitespace chars

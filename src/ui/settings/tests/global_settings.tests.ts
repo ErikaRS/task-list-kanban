@@ -27,7 +27,6 @@ import {
 	parseGlobalSettings,
 	pickBoardDefaultSettings,
 	removeBoardPathFromGlobalSettings,
-	setBoardDefault,
 	serializeGlobalSettings,
 } from "../global_settings";
 import { buildSavedViewProperties } from "../global_view_draft";
@@ -465,19 +464,17 @@ describe("global settings inheritance", () => {
 		expect(get(boardStore).columnWidth).toBe(360);
 		expect(boardStore.getOverrides()).toEqual({});
 
-		globalSettings.update((settings) =>
-			setBoardDefault(
-				{
-					...settings,
-					defaultView: {
-						...settings.defaultView,
-						columnWidth: 420,
-					},
-				},
-				"scope",
-				ScopeOption.Folder,
-			),
-		);
+		globalSettings.update((settings) => ({
+			...settings,
+			boardDefaults: {
+				...settings.boardDefaults,
+				scope: ScopeOption.Folder,
+			},
+			defaultView: {
+				...settings.defaultView,
+				columnWidth: 420,
+			},
+		}));
 
 		expect(get(boardStore).scope).toBe(ScopeOption.Folder);
 		expect(get(boardStore).columnWidth).toBe(420);
@@ -536,13 +533,6 @@ it("drops a cleared global quickAction default without throwing", () => {
 		quickAction: undefined,
 	});
 	expect(merged).not.toHaveProperty("quickAction");
-
-	const updated = setBoardDefault(
-		{ version: 1, boardDefaults: initialDefaults },
-		"quickAction",
-		undefined,
-	);
-	expect(updated.boardDefaults).not.toHaveProperty("quickAction");
 });
 
 describe("SETTING_DESCRIPTORS registry invariants", () => {

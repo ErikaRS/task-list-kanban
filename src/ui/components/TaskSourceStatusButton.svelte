@@ -4,8 +4,7 @@
 	import type { TaskNode } from "../tasks/task_tree";
 	import type { Task } from "../tasks/task";
 	import TaskStatusMarker from "./TaskStatusMarker.svelte";
-	import { openStatusPicker, statusPickerGesture, MOBILE_NAV_BAR_PX } from "./status_picker";
-	import { mobileVisibleBottom } from "../mobile_visible_area";
+	import { openStatusPicker, statusPickerGesture } from "./status_picker";
 
 	export let task: Task;
 	export let taskActions: TaskActions;
@@ -25,7 +24,6 @@
 
 	// SPEC 0063: right-click or long-press picks any status in one step.
 	function openPicker() {
-		const ownerWindow = buttonEl.ownerDocument.defaultView ?? window;
 		const content = node.content.trim();
 		const title = content.length > 60 ? `${content.slice(0, 59)}…` : content;
 		openStatusPicker({
@@ -36,9 +34,6 @@
 			onPick: (marker) => {
 				taskActions.setSourceTaskStatus(task.id, node.rowIndex, marker).catch(reportFailure);
 			},
-			getVisibleBottom: Platform.isMobile
-				? () => Math.min(mobileVisibleBottom(buttonEl, ownerWindow), ownerWindow.innerHeight - MOBILE_NAV_BAR_PX)
-				: undefined,
 		});
 	}
 

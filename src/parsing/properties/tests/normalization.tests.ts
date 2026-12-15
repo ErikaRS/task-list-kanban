@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 import {
-	createCanonicalPropertyMap,
 	getPropertyAliases,
 	getPropertyByKey,
 	normalizePropertyKey,
@@ -44,12 +43,4 @@ test("getPropertyByKey prefers exact source key matches before canonical aliases
 
 	expect(getPropertyByKey(props, "done")?.key).toBe("done");
 	expect(getPropertyByKey(props, "completion")?.key).toBe("completion");
-});
-
-test("createCanonicalPropertyMap indexes first parsed source property by canonical key", () => {
-	const props = new DataviewSchema().parseProperties("- [ ] Task [completion:: 2024-01-20] [repeat:: every week]");
-	const canonical = createCanonicalPropertyMap(props);
-
-	expect(canonical.get("done")?.key).toBe("completion");
-	expect(canonical.get("recurrence")?.key).toBe("repeat");
 });

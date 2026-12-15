@@ -476,7 +476,7 @@ export function filterQueryClauses(query: FilterQuery): FilterClause[] {
  * (a superset of the recognized prefixes, since date keys vary by schema —
  * over-quoting is harmless and keeps the round-trip schema-independent).
  */
-function serializeContentTerm(term: string): string {
+export function serializeContentTerm(term: string): string {
 	const needsQuoting = /\s/.test(term) || /^[^\s:"]+:/.test(term) || term.startsWith('"') || term.startsWith("-") || term === "OR" || term.startsWith("(") || term.endsWith(")");
 	return needsQuoting ? `"${term}"` : term;
 }
@@ -498,22 +498,6 @@ export function serializePropertyMatch(match: PropertyMatch): string {
 		case "any-of": return match.values.map(serializePropertyValue).join(",");
 		case "compare": return `${TEXT_BY_OPERATOR[match.operator]}${serializePropertyValue(match.value)}`;
 	}
-}
-
-/**
- * Content-only parsing/serialization for the structured editor's Content
- * field: the same tokenizer and quoting rules as the full query (bare
- * words are independent terms, quotes bind a phrase), but every token is
- * a content term — prefixes are never interpreted.
- */
-export function parseContentTerms(text: string): string[] {
-	return tokenize(text)
-		.map(segmentsText)
-		.filter((term) => term !== "");
-}
-
-export function serializeContentTerms(terms: string[]): string {
-	return terms.map(serializeContentTerm).join(" ");
 }
 
 /**

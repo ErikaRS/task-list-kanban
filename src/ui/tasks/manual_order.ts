@@ -192,26 +192,6 @@ export function buildOrderEntries<T extends OrderableTask>(
 }
 
 /**
- * Prunes entries whose key no longer matches any present task, keeping the
- * remaining order. Returns the same array reference when nothing changed.
- */
-export function pruneEntries<T extends OrderableTask>(
-	entries: ManualOrderKey[] | undefined,
-	tasks: T[]
-): ManualOrderKey[] {
-	if (!entries || entries.length === 0) {
-		return entries ?? [];
-	}
-	const present = new Set<ManualOrderKey>();
-	for (const task of tasks) {
-		const key = taskKey(task);
-		if (key !== null) present.add(key);
-	}
-	const next = entries.filter((entry) => present.has(entry));
-	return next.length === entries.length ? entries : next;
-}
-
-/**
  * Removes a single task's entry from a column's order (the unpin operation).
  * Returns the same array reference when the key was absent.
  */

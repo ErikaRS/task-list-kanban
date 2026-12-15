@@ -9,7 +9,6 @@ import {
 	ensureRowBlockLink,
 	generateBlockLinkId,
 	manualOrderKey,
-	pruneEntries,
 	removeEntry,
 	taskKey,
 	type OrderableTask,
@@ -182,20 +181,6 @@ describe("buildOrderEntries", () => {
 			t.blockLink ? t.blockLink : "assigned"
 		);
 		expect(entries).toEqual(["file.md::la", "file.md::assigned"]);
-	});
-});
-
-describe("pruneEntries", () => {
-	it("drops entries with no present task", () => {
-		const a = task("a", "la");
-		const entries = [manualOrderKey("file.md", "la"), manualOrderKey("file.md", "gone")];
-		expect(pruneEntries(entries, [a])).toEqual([manualOrderKey("file.md", "la")]);
-	});
-
-	it("returns the same reference when nothing is stale", () => {
-		const a = task("a", "la");
-		const entries = [keyOf(a)];
-		expect(pruneEntries(entries, [a])).toBe(entries);
 	});
 });
 

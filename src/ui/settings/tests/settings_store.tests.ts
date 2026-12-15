@@ -5,8 +5,8 @@ import {
 	defaultSettings,
 	FlowDirection,
 	parseSettingsOverrides,
-	parseSettingsString,
 	PropertyDisplayMode,
+	resolveSettings,
 	ScopeOption,
 	toSettingsString,
 	type SavedFilter,
@@ -16,6 +16,10 @@ import { ColumnOrderMode } from "../../../parsing/properties/comparators";
 import { migrateColumnDefinitions } from "../../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID } from "../../tasks/task_grouping";
 import { emptyTaskColors, parseTaskColors } from "../../board/task_colors";
+
+function parseSettingsString(str: string) {
+	return resolveSettings(parseSettingsOverrides(str));
+}
 
 function parseSettings(overrides: Record<string, unknown>) {
 	return parseSettingsString(JSON.stringify(overrides));

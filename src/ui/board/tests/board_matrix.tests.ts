@@ -6,7 +6,7 @@ import { FlowDirection, VisibilityOption, type SettingValues, defaultSettings } 
 import { DEFAULT_GROUP_BUCKET_ID } from "../../tasks/task_grouping";
 import { ColumnOrderMode } from "../../../parsing/properties/comparators";
 import { UNIVERSAL_STATUS_PROPERTY_KEY } from "../../../parsing/properties/property_schema";
-import { isTrackedTaskString } from "../../tasks/task";
+import { isArchivedTaskString } from "../../tasks/task";
 import { createNameModeColumns, parseTask } from "../../tasks/tests/task_test_helpers";
 
 function taskWithProperty(
@@ -31,9 +31,9 @@ describe("deriveBoardMatrix", () => {
 		expect(matrix.cells["doing"]![DEFAULT_GROUP_BUCKET_ID]!.tasks).toEqual([]);
 	});
 
-	it("never tracks an archived task that keeps a column tag", () => {
-		expect(isTrackedTaskString("- [x] Shipped #doing #archived")).toBe(false);
-		expect(isTrackedTaskString("- [d] Shipped #doing", "", true, "d")).toBe(false);
+	it("treats an archived task that keeps a column tag as archived", () => {
+		expect(isArchivedTaskString("- [x] Shipped #doing #archived")).toBe(true);
+		expect(isArchivedTaskString("- [d] Shipped #doing", true, "d")).toBe(true);
 	});
 
 	it("derives empty matrix correctly", () => {

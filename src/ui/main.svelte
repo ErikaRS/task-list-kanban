@@ -48,7 +48,7 @@
 		writeBoardFilterState,
 		type SavedFilterEntry,
 	} from "./filters/filter_state";
-	import DeleteFilterModal from "./components/delete_filter_modal.svelte";
+	import { ConfirmModal } from "./settings/confirm_modal";
 	import {
 		parseFilterQueryResult,
 		serializeFilterQuery,
@@ -596,25 +596,40 @@
 		requestSave();
 	}
 
-	let savedFilterPendingDelete: SavedFilterEntry | undefined;
-	let savedViewPendingDelete: SavedViewListEntry | undefined;
+	let confirmModalOpen = false;
 	// The editor unmounts when the panel collapses; holding the saved-list
 	// zippy state here makes it stick across reopenings. Collapsed by
 	// default.
 	let savedFilterListExpanded = false;
 	let savedViewListExpanded = false;
 
-	function confirmDeleteSavedFilter() {
-		const pending = savedFilterPendingDelete;
-		savedFilterPendingDelete = undefined;
-		if (!pending || pending.isGlobal) {
-			return;
-		}
-		const localId = pending.id.startsWith("local:")
-			? pending.id.slice("local:".length)
-			: pending.id;
-		$settingsStore.savedViews = savedViews.filter((view) => view.id !== localId);
-		requestSave();
+	function confirmDeleteSaved(
+		title: string,
+		label: string,
+		isGlobal: boolean | undefined,
+		localId: string,
+	) {
+		if (isGlobal) return;
+		confirmModalOpen = true;
+		new ConfirmModal(app, {
+			title,
+			body: label,
+			confirmText: "Delete",
+			onConfirm: () => {
+				$settingsStore.savedViews = savedViews.filter((view) => view.id !== localId);
+				requestSave();
+			},
+			onClose: () => {
+				confirmModalOpen = false;
+			},
+		}).open();
+	}
+
+	function deleteSavedFilter(entry: SavedFilterEntry) {
+		const localId = entry.id.startsWith("local:")
+			? entry.id.slice("local:".length)
+			: entry.id;
+		confirmDeleteSaved("Delete saved filter?", entry.name ?? entry.query, entry.isGlobal, localId);
 	}
 
 	function saveCurrentView(name: string | undefined) {
@@ -657,19 +672,13 @@
 		requestSave();
 	}
 
-	function confirmDeleteSavedView() {
-		const pending = savedViewPendingDelete;
-		savedViewPendingDelete = undefined;
-		if (!pending || pending.isGlobal) {
-			return;
-		}
-		$settingsStore.savedViews = savedViews.filter((view) => view.id !== pending.id);
-		requestSave();
+	function deleteSavedView(view: SavedViewListEntry) {
+		confirmDeleteSaved("Delete saved view?", view.name, view.isGlobal, view.id);
 	}
 
 	function handleWindowKeydown(e: KeyboardEvent) {
 		// While the delete confirmation is open it owns Esc.
-		if (savedFilterPendingDelete || savedViewPendingDelete) {
+		if (confirmModalOpen) {
 			return;
 		}
 		if (e.key === "Escape" && filterEditorExpanded) {
@@ -686,7 +695,7 @@
 	}
 
 	function handleWindowMousedown(e: MouseEvent) {
-		if (savedFilterPendingDelete || savedViewPendingDelete) {
+		if (confirmModalOpen) {
 			return;
 		}
 		if (
@@ -1084,7 +1093,7 @@
 								currentViewProperties={currentSavedViewProperties}
 								onSaveCurrentView={saveCurrentView}
 								onApplySavedView={applySavedView}
-								onDeleteSavedView={(view) => (savedViewPendingDelete = view)}
+								onDeleteSavedView={deleteSavedView}
 								onToggleSavedViewList={(expanded) => (savedViewListExpanded = expanded)}
 							/>
 						</div>
@@ -1145,27 +1154,12 @@
 						onApplyFilter={applyFilter}
 						onClearFilter={clearFilter}
 						onApplySavedFilter={applySavedFilter}
-						onDeleteSavedFilter={(entry) => (savedFilterPendingDelete = entry)}
+						onDeleteSavedFilter={deleteSavedFilter}
 						onSaveFilter={saveCurrentFilter}
 					/>
 				</div>
 </BoardToolbarLayout>
 		</div>
-		{#if savedFilterPendingDelete}
-			<DeleteFilterModal
-				filterText={savedFilterPendingDelete.name ?? savedFilterPendingDelete.query}
-				onConfirm={confirmDeleteSavedFilter}
-				onCancel={() => (savedFilterPendingDelete = undefined)}
-			/>
-		{/if}
-		{#if savedViewPendingDelete}
-			<DeleteFilterModal
-				title="Delete saved view?"
-				filterText={savedViewPendingDelete.name}
-				onConfirm={confirmDeleteSavedView}
-				onCancel={() => (savedViewPendingDelete = undefined)}
-			/>
-		{/if}
 			<div class="board-main">
 				<MobileCreationHost session={mobileCreation} />
 				<div class="board-panes" class:with-archive={$settingsStore.showArchivedColumn} bind:clientWidth={boardPanesWidth}>
@@ -1296,107 +1290,6 @@
 			.settings-control {
 				opacity: 0.5;
 			}
-		}
-
-		.board-toolbar {
-			position: relative;
-			z-index: 120;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			gap: var(--size-2-2);
-			width: 100%;
-			max-width: min(1120px, calc(100% - var(--size-4-8)));
-			margin: 0 auto var(--size-4-2) auto;
-			line-height: 1;
-		}
-
-		// Positioning context for the expanded editor, which overlays the
-		// board content instead of pushing it down. Constrained and centered
-		// like a Google search bar rather than spanning the full board.
-		.filter-bar-container {
-			position: relative;
-			z-index: 100;
-			flex: 1 1 auto;
-			min-width: 0;
-			width: auto;
-			max-width: none;
-			margin: 0;
-		}
-
-		.view-control,
-		.source-file-control,
-		.settings-control {
-			position: relative;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			flex: 0 0 auto;
-			height: var(--view-toolbar-control-height);
-			box-sizing: border-box;
-		}
-
-		.settings-control {
-			gap: var(--size-2-1);
-		}
-
-		.settings-control :global(.clickable-icon) {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			width: var(--view-toolbar-control-height);
-			height: var(--view-toolbar-control-height);
-			box-sizing: border-box;
-			margin: 0;
-			border-radius: 999px;
-		}
-
-		.view-editor-toggle {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			gap: var(--size-2-2);
-			height: var(--view-toolbar-control-height);
-			min-height: 0;
-			box-sizing: border-box;
-			margin: 0;
-			padding: 0 var(--size-4-3);
-			border: var(--input-border-width, 1px) solid var(--background-modifier-border);
-			border-radius: 999px;
-			background: var(--background-primary);
-			box-shadow: var(--shadow-s);
-			color: var(--text-normal);
-			font-size: var(--font-ui-small);
-			font-weight: 600;
-			line-height: 1;
-			cursor: pointer;
-
-			&:hover {
-				background: var(--background-modifier-hover);
-			}
-
-			&.active {
-				background: var(--background-primary);
-				border-color: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
-				box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 18%, transparent);
-			}
-
-			.view-editor-chevron {
-				display: inline-flex;
-				align-items: center;
-				color: var(--text-muted);
-			}
-		}
-
-		.view-editor-popover {
-			position: absolute;
-			top: calc(100% + var(--view-editor-popover-gap));
-			left: 0;
-			z-index: 130;
-			width: max-content;
-			max-width: calc(100vw - var(--size-4-8));
-			max-height: min(680px, calc(100vh - 120px));
-			overflow: auto;
 		}
 
 		// Row: the full-height rail beside .board-body. The padding lives on

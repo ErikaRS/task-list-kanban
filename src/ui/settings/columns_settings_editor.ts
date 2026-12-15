@@ -8,7 +8,6 @@ import {
 	VisibilityOption,
 	type SettingValues,
 } from "./settings_store";
-import { isTrackedTaskString } from "../tasks/task";
 import {
 	DEFAULT_CANCELLED_STATUS_MARKERS,
 	DEFAULT_IGNORED_STATUS_MARKERS,
@@ -16,9 +15,9 @@ import {
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
 import { shouldIncludeFilePath } from "../tasks/scope";
-import { getTagsFromContent } from "src/parsing/tags/tags";
-import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
-import { parseSourceTaskLine } from "../tasks/source_block";
+import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
+import { effectiveTaskLineFacts, taskVisibility } from "../tasks/task_reading";
+import { parseTaskForest } from "../tasks/task_tree";
 import type { ColumnDefinition } from "../columns/columns";
 import {
 	columnRuleSignature,
@@ -105,15 +104,20 @@ export class ColumnsSettingsEditor {
 		const replaceArchiveTagWithStatus = settings.replaceArchiveTagWithStatus ?? false;
 		const archiveStatusMarkers = settings.archiveStatusMarkers ?? "";
 
+		const emptyExcludedTags = new Set<string>();
 		for (const file of files) {
 			const contents = await app.vault.cachedRead(file);
 			const noteTags = settings.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
-			for (const row of contents.split("\n")) {
-				if (!row || !isTrackedTaskString(row, ignoredStatusMarkers, replaceArchiveTagWithStatus, archiveStatusMarkers, noteTags)) continue;
-				const parsed = parseSourceTaskLine(row);
-				const rowContent = parsed ? parsed.content : row;
-				const { effectiveTags } = computeEffectiveTags(rowContent, getTagsFromContent(rowContent), noteTags);
-				for (const tag of effectiveTags) {
+			const forest = parseTaskForest(contents, file.path);
+			const visibilitySettings = {
+				ignoredStatusMarkers,
+				replaceArchiveTagWithStatus,
+				archiveStatusMarkers,
+				noteTags,
+			};
+			for (const node of forest.tasks) {
+				if (taskVisibility(node, visibilitySettings, emptyExcludedTags) !== "visible") continue;
+				for (const tag of effectiveTaskLineFacts(node, noteTags).tags) {
 					if (tag === "archived") continue;
 					tags.add(tag);
 				}

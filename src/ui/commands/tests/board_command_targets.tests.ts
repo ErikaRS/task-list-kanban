@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BoardMatrix, PrimaryBucketId } from "../../board/board_matrix";
 import {
-	clearTaskIdsFromSelection,
 	getVisibleBoardTasks,
 	getVisibleSelectedTaskIds,
 } from "../board_command_targets";
@@ -33,18 +32,6 @@ describe("board command targets", () => {
 
 		expect(getVisibleBoardTasks(matrix, false).map((task) => task.id)).toEqual(["a", "b", "c"]);
 		expect(getVisibleBoardTasks(matrix, true)).toEqual([]);
-	});
-
-	it("clears only affected selected task ids", () => {
-		const next = clearTaskIdsFromSelection(
-			new Map([
-				["a", true],
-				["b", true],
-			]),
-			["a"],
-		);
-
-		expect([...next.entries()]).toEqual([["b", true]]);
 	});
 });
 

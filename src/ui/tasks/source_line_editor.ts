@@ -61,19 +61,6 @@ export async function readFileRows(
 	return rows;
 }
 
-export async function writeFileRows(
-	vault: Vault,
-	fileHandle: TFile,
-	rows: string[],
-	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
-): Promise<void> {
-	const nextContents = serializeFileRows(rows);
-	const prepared = prepareFileContentsForWrite
-		? prepareFileContentsForWrite(fileHandle, nextContents)
-		: nextContents;
-	await vault.modify(fileHandle, prepared);
-}
-
 /**
  * Atomically mutates a file's lines via `vault.process` when available
  * (falling back to `read` + `modify` for test fakes), preserving BOM and EOL.
@@ -165,64 +152,4 @@ export async function transformSourceRow(
 		[{ rowIndex, transform }],
 		prepareFileContentsForWrite,
 	);
-}
-
-export async function updateRow(
-	vault: Vault,
-	fileHandle: TFile,
-	row: number | undefined,
-	newText: string,
-	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
-): Promise<boolean> {
-	let updated = false;
-	await processFileRows(vault, fileHandle, (rows) => {
-		const rowIndex = row ?? rows.length;
-		if (rows.length < rowIndex) {
-			return false;
-		}
-		if (newText === "") {
-			rows.splice(rowIndex, 1);
-		} else {
-			rows[rowIndex] = newText;
-		}
-		updated = true;
-		return true;
-	}, prepareFileContentsForWrite);
-	return updated;
-}
-
-export async function deleteRows(
-	vault: Vault,
-	fileHandle: TFile,
-	rowIndexes: number[],
-	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
-): Promise<void> {
-	await processFileRows(vault, fileHandle, (rows) => {
-		let removed = false;
-		for (const rowIndex of [...rowIndexes].sort((a, b) => b - a)) {
-			if (rowIndex < rows.length) {
-				rows.splice(rowIndex, 1);
-				removed = true;
-			}
-		}
-		return removed;
-	}, prepareFileContentsForWrite);
-}
-
-export async function deleteRowBlocks(
-	vault: Vault,
-	fileHandle: TFile,
-	blocks: Array<{ rowIndex: number; lineCount: number }>,
-	prepareFileContentsForWrite?: PrepareFileContentsForWrite,
-): Promise<void> {
-	await processFileRows(vault, fileHandle, (rows) => {
-		let removed = false;
-		for (const block of [...blocks].sort((a, b) => b.rowIndex - a.rowIndex)) {
-			if (block.rowIndex < rows.length && block.lineCount > 0) {
-				rows.splice(block.rowIndex, block.lineCount);
-				removed = true;
-			}
-		}
-		return removed;
-	}, prepareFileContentsForWrite);
 }

@@ -143,7 +143,7 @@ export async function updateMapsFromFile({
 			for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
 				const { node, scope } = card;
 				const task = new Task(
-					node.rawLine as ConstructorParameters<typeof Task>[0],
+					node.rawLine,
 					fileHandle,
 					node.rowIndex,
 					parseContext,

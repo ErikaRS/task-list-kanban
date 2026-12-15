@@ -3,7 +3,6 @@ import {
 	createGroupAssigner,
 	deriveGroupBuckets,
 	getTaskTagGroupValue,
-	taskBelongsToGroup,
 } from "../task_grouping";
 import { replacePlacementTags } from "../column_change";
 import type { Task } from "../task";
@@ -41,17 +40,13 @@ describe("folder grouping", () => {
 		expect(buckets.map((bucket) => bucket.label)).toEqual(["Area", "Area/Sub"]);
 	});
 
-	it("assigns tasks to their folder bucket via taskBelongsToGroup and createGroupAssigner", () => {
+	it("assigns tasks to their folder bucket via createGroupAssigner", () => {
 		const inFolderTask = parseTask("- [ ] In folder", { path: "Projects/Alpha/work.md" });
 		const atRootTask = parseTask("- [ ] At root", { path: "root.md" });
 		const source = { kind: "folder" as const };
 		const buckets = deriveGroupBuckets([inFolderTask, atRootTask], source);
 		const folderBucket = buckets.find((bucket) => bucket.label === "Projects/Alpha")!;
 		const rootBucket = buckets.find((bucket) => bucket.isDefault)!;
-
-		expect(taskBelongsToGroup(inFolderTask, folderBucket)).toBe(true);
-		expect(taskBelongsToGroup(inFolderTask, rootBucket)).toBe(false);
-		expect(taskBelongsToGroup(atRootTask, rootBucket)).toBe(true);
 
 		const assign = createGroupAssigner(buckets, source);
 		expect(assign(inFolderTask)).toBe(folderBucket.id);
@@ -79,27 +74,29 @@ describe("tag-prefix grouping", () => {
 		// Tags are intentionally listed out of order to prove assignment does not
 		// depend on the order they appear in the source line.
 		const task = parseTask("- [ ] Cross-project #Project-Beta #Project-Alpha");
-		const buckets = deriveGroupBuckets([task], { kind: "tag-prefix", prefix: "project-" });
+		const source = { kind: "tag-prefix" as const, prefix: "project-" };
+		const buckets = deriveGroupBuckets([task], source);
 		const alphaBucket = buckets.find((bucket) => bucket.label === "Alpha")!;
-		const betaBucket = buckets.find((bucket) => bucket.label === "Beta")!;
+		const assign = createGroupAssigner(buckets, source);
 
-		expect(getTaskTagGroupValue(task, { kind: "tag-prefix", prefix: "project-" })).toBe("Project-Alpha");
-		expect(taskBelongsToGroup(task, alphaBucket)).toBe(true);
-		expect(taskBelongsToGroup(task, betaBucket)).toBe(false);
+		expect(getTaskTagGroupValue(task, source)).toBe("Project-Alpha");
+		expect(assign(task)).toBe(alphaBucket.id);
 	});
 
 	it("groups by all non-excluded tags when prefix is empty", () => {
 		const alpha = parseTask("- [ ] Alpha #status/active #Project-Alpha");
 		const unassigned = parseTask("- [ ] Only excluded #status/active");
+		const source = { kind: "tag-prefix" as const, prefix: "" };
 		const buckets = deriveGroupBuckets(
 			[alpha, unassigned],
-			{ kind: "tag-prefix", prefix: "" },
+			source,
 			["Status/Active"],
 		);
+		const assign = createGroupAssigner(buckets, source, ["status/active"]);
 
 		expect(buckets.map((bucket) => bucket.label)).toEqual(["Project-Alpha", "Unassigned"]);
-		expect(taskBelongsToGroup(alpha, buckets[0]!, ["status/active"])).toBe(true);
-		expect(taskBelongsToGroup(unassigned, buckets[1]!, ["status/active"])).toBe(true);
+		expect(assign(alpha)).toBe(buckets[0]!.id);
+		expect(assign(unassigned)).toBe(buckets[1]!.id);
 	});
 
 	it("uses the alphabetically first non-excluded tag for empty-prefix grouping", () => {
@@ -185,8 +182,6 @@ describe("tag-prefix grouping", () => {
 
 		expect(getTaskTagGroupValue(task, source)).toBe("Project-Beta");
 		expect(assignGroupId(task)).toBe(buckets[0]?.id);
-		expect(taskBelongsToGroup(task, buckets[0]!)).toBe(true);
-		expect(taskBelongsToGroup(task, buckets[1]!)).toBe(false);
 	});
 
 	it("assigns tasks without an included tag to Unassigned", () => {
@@ -201,7 +196,6 @@ describe("tag-prefix grouping", () => {
 
 		expect(getTaskTagGroupValue(task, source)).toBeNull();
 		expect(assignGroupId(task)).toBe(buckets.at(-1)?.id);
-		expect(taskBelongsToGroup(task, buckets.at(-1)!)).toBe(true);
 	});
 
 	it("does not create included buckets for excluded tags", () => {
@@ -306,18 +300,20 @@ describe("property grouping", () => {
 		const late = taskWithProperty(new Date("2026-03-01"), "due");
 		const missing = taskWithProperty(null, "due");
 
+		const source = { kind: "property" as const, key: "due" };
 		const buckets = deriveGroupBuckets(
 			[late, missing, early],
-			{ kind: "property", key: "due" },
+			source,
 		);
+		const assign = createGroupAssigner(buckets, source);
 
 		expect(buckets.map((bucket) => bucket.label)).toEqual([
 			"2026-01-01",
 			"2026-03-01",
 			"Unassigned",
 		]);
-		expect(taskBelongsToGroup(early, buckets[0]!)).toBe(true);
-		expect(taskBelongsToGroup(missing, buckets[2]!)).toBe(true);
+		expect(assign(early)).toBe(buckets[0]!.id);
+		expect(assign(missing)).toBe(buckets[2]!.id);
 		expect(buckets[2]?.isDefault).toBe(true);
 	});
 
@@ -429,6 +425,7 @@ describe("property grouping", () => {
 			const missing = taskWithProperty(null, "due");
 
 			const buckets = deriveCollapsedBuckets([future, older, missing, dueToday, newer]);
+			const assign = createGroupAssigner(buckets, collapseSource, [], today);
 
 			expect(buckets.map((bucket) => bucket.label)).toEqual([
 				"Overdue",
@@ -436,11 +433,10 @@ describe("property grouping", () => {
 				"2026-03-01",
 				"Unassigned",
 			]);
-			expect(taskBelongsToGroup(older, buckets[0]!, [], today)).toBe(true);
-			expect(taskBelongsToGroup(newer, buckets[0]!, [], today)).toBe(true);
-			expect(taskBelongsToGroup(dueToday, buckets[0]!, [], today)).toBe(false);
-			expect(taskBelongsToGroup(missing, buckets[0]!, [], today)).toBe(false);
-			expect(taskBelongsToGroup(missing, buckets[3]!, [], today)).toBe(true);
+			expect(assign(older)).toBe(buckets[0]!.id);
+			expect(assign(newer)).toBe(buckets[0]!.id);
+			expect(assign(dueToday)).toBe(buckets[1]!.id);
+			expect(assign(missing)).toBe(buckets[3]!.id);
 		});
 
 		it("assigns past-date tasks to the Overdue bucket and others to their own", () => {

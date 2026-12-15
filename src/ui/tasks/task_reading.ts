@@ -244,23 +244,6 @@ export function resolveTaskColumn(
 	return { column: placement.column ?? parentColumn, placement };
 }
 
-/**
- * The column a task line puts its task in. A top-level task (no
- * `parentColumn`) goes where its line places it, as it always has. A
- * subtask (SPEC 0070) goes where its own signals place it, or else rides
- * with its parent: done and cancelled subtasks always ride, and an open
- * status is no signal.
- */
-export function taskColumn(
-	facts: TaskLineFacts,
-	reading: TaskLineReading,
-	parentColumn: BoardColumn | undefined,
-	columnDefinitions: ColumnDefinition[],
-	propertySchema: PropertySchemaOption,
-): BoardColumn {
-	return resolveTaskColumn(facts, reading, parentColumn, columnDefinitions, propertySchema).column;
-}
-
 function columnFromLine(facts: TaskLineFacts, matched: ColumnDefinition | undefined): ColumnTag | "done" | undefined {
 	// The first tag that places the task wins, in the order the line has them.
 	for (const tag of facts.tags) {
