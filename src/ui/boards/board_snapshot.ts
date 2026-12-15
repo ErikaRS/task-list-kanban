@@ -72,6 +72,8 @@ export const PARSE_SETTING_KEYS = [
 	"doneStatusMarkers",
 	"cancelledStatusMarkers",
 	"ignoredStatusMarkers",
+	"replaceArchiveTagWithStatus",
+	"archiveStatusMarkers",
 	"excludedTaskTags",
 	"propertySchema",
 	"treatNestedTasksAsSubtasks",

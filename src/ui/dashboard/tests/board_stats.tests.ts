@@ -603,6 +603,26 @@ describe("createBoardStatsService", () => {
 		});
 	});
 
+	it("recomputes counts when archive-status settings change", async () => {
+		const harness = createHarness([
+			{
+				path: "Board.md",
+				boardSettings: {},
+				content: "- [d] archived by status\n- [ ] active task",
+			},
+		]);
+
+		await harness.request("Board.md");
+		expect(harness.counts("Board.md")).toMatchObject({ open: 2, done: 0 });
+
+		harness.setGlobalSettings({
+			...defaultGlobalSettings,
+			boardDefaults: { replaceArchiveTagWithStatus: true, archiveStatusMarkers: "d" },
+		});
+		await harness.request("Board.md");
+		expect(harness.counts("Board.md")).toMatchObject({ open: 1, done: 0 });
+	});
+
 	it("stops computing after destroy", async () => {
 		const harness = createHarness([
 			{ path: "Board.md", boardSettings: {}, content: "- [ ] task" },

@@ -82,6 +82,8 @@ export const BOARD_DEFAULT_SETTING_KEYS = [
 	"doneStatusMarkers",
 	"cancelledStatusMarkers",
 	"ignoredStatusMarkers",
+	"replaceArchiveTagWithStatus",
+	"archiveStatusMarkers",
 	"keepColumnTagOnCompletion",
 	"statusMarkerOrder",
 	"propertySchema",
@@ -366,13 +368,43 @@ export function setBoardDefault<K extends (typeof BOARD_DEFAULT_SETTING_KEYS)[nu
 	key: K,
 	value: SettingValues[K],
 ): GlobalSettings {
+	const boardDefaults = { ...settings.boardDefaults };
+	if (value === undefined) {
+		delete boardDefaults[key];
+	} else {
+		boardDefaults[key] = cloneJson(value);
+	}
 	return {
 		...settings,
-		boardDefaults: {
-			...settings.boardDefaults,
-			[key]: cloneJson(value),
-		},
+		boardDefaults,
 	};
+}
+
+export function mergeChangedBoardDefaults(
+	originalDefaults: Partial<SettingValues>,
+	originalResolvedSettings: SettingValues,
+	newSettings: SettingValues,
+): Partial<SettingValues> {
+	const nextDefaults: Partial<SettingValues> = {};
+	const originalDefaultsRecord = originalDefaults as Record<string, unknown>;
+	const originalResolvedRecord = originalResolvedSettings as unknown as Record<string, unknown>;
+	const newRecord = pickBoardDefaultSettings(newSettings) as Record<string, unknown>;
+	const nextRecord = nextDefaults as Record<string, unknown>;
+
+	for (const key of BOARD_DEFAULT_SETTING_KEYS) {
+		const wasExplicit = Object.prototype.hasOwnProperty.call(originalDefaultsRecord, key);
+		const changed = JSON.stringify(newRecord[key]) !== JSON.stringify(originalResolvedRecord[key]);
+		if (wasExplicit || changed) {
+			const nextValue = newRecord[key];
+			if (nextValue === undefined) {
+				delete nextRecord[key];
+			} else {
+				nextRecord[key] = JSON.parse(JSON.stringify(nextValue));
+			}
+		}
+	}
+
+	return nextDefaults;
 }
 
 function cloneGlobalSettings(settings: GlobalSettings): GlobalSettings {

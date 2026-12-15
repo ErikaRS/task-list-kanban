@@ -197,7 +197,7 @@ export class KanbanView extends TextFileView {
 				oldSettings: previousSettings,
 				newSettings,
 				boardFolderPath: this.file?.parent?.path ?? null,
-				pathScope,
+				pathScope: this.pathScope,
 				updateChoices: options.updateExistingTaskTagsByColumnId,
 			});
 		} catch (error) {
@@ -253,11 +253,12 @@ export class KanbanView extends TextFileView {
 			this.pathScope,
 		);
 
+		const originalOnClose = settingsModal.onClose.bind(settingsModal);
 		settingsModal.open();
 		return new Promise((resolve) => {
 			settingsModal.onClose = () => {
+				originalOnClose();
 				resolve();
-				settingsModal.onClose = () => undefined;
 			};
 		});
 	}

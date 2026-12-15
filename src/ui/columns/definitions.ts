@@ -349,6 +349,7 @@ export function migrateColumnDefinitions(
 export function migrateCollapsedColumns(
 	collapsedColumns: string[] | undefined,
 	columns: ColumnDefinition[],
+	options: { preserveUnmatched?: boolean } = {},
 ): string[] {
 	if (!collapsedColumns || collapsedColumns.length === 0) {
 		return [];
@@ -375,6 +376,11 @@ export function migrateCollapsedColumns(
 		const mappedId = placementTagToId.get(value);
 		if (mappedId) {
 			migrated.add(mappedId);
+			continue;
+		}
+
+		if (options.preserveUnmatched) {
+			migrated.add(value);
 		}
 	}
 

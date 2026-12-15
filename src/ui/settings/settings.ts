@@ -453,6 +453,16 @@ export class SettingsModal extends Modal {
 		this.updateDirtyBanner();
 	}
 
+	private flushEmbeddedSubmit() {
+		if (!this.isEmbedded() || this.validationError) {
+			return;
+		}
+		void this.onSubmit(this.settings, {
+			updateExistingTaskTagsByColumnId: Object.fromEntries(this.updateExistingTaskTagsByColumnId),
+			...this.overrideLifecycleOptions(),
+		}, this.pathScope);
+	}
+
 	private scheduleEmbeddedSubmit() {
 		if (this.embeddedSubmitTimer) {
 			window.clearTimeout(this.embeddedSubmitTimer);
@@ -463,10 +473,7 @@ export class SettingsModal extends Modal {
 		}
 		this.embeddedSubmitTimer = window.setTimeout(() => {
 			this.embeddedSubmitTimer = null;
-			void this.onSubmit(this.settings, {
-				updateExistingTaskTagsByColumnId: Object.fromEntries(this.updateExistingTaskTagsByColumnId),
-				...this.overrideLifecycleOptions(),
-			}, this.pathScope);
+			this.flushEmbeddedSubmit();
 		}, 150);
 	}
 
@@ -2321,12 +2328,13 @@ export class SettingsModal extends Modal {
 	}
 
 	onClose() {
-		this.taskColorsEditor?.destroy();
-		this.quickActionEditor?.destroy();
 		if (this.embeddedSubmitTimer) {
 			window.clearTimeout(this.embeddedSubmitTimer);
 			this.embeddedSubmitTimer = null;
+			this.flushEmbeddedSubmit();
 		}
+		this.taskColorsEditor?.destroy();
+		this.quickActionEditor?.destroy();
 		for (const destroy of this.mountedColumnControls) {
 			destroy();
 		}

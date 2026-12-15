@@ -764,6 +764,34 @@ describe("Collapsed columns configuration", () => {
 			.map((column) => column.id);
 		expect(roundtripSettings({ collapsedColumns }).collapsedColumns).toEqual(collapsedColumns);
 	});
+
+	it("preserves collapsed IDs for inherited global columns when board has no columns override", () => {
+		const overrides = parseSettingsOverrides(JSON.stringify({
+			collapsedColumns: ["column-doing", "later", "done"],
+		}));
+		expect(overrides.collapsedColumns).toEqual(["column-doing", "column-later", "done"]);
+	});
+});
+
+describe("Per-field fault tolerance", () => {
+	it("isolates malformed scalar fields and salvages valid columns and saved views", () => {
+		const overrides = parseSettingsOverrides(JSON.stringify({
+			showFilepath: "yes",
+			doneColumnName: "Shipped",
+			columns: [
+				{ id: "col-good", label: "Good", matchMode: "name", matchTags: [] },
+				{ id: 123, label: "Bad", matchMode: "bogus" },
+			],
+			savedViews: [
+				{ id: "v1", name: "Valid", query: "tag:work" },
+				{ id: 999, name: null },
+			],
+		}));
+		expect(overrides).not.toHaveProperty("showFilepath");
+		expect(overrides.doneColumnName).toBe("Shipped");
+		expect(overrides.columns?.map((column) => column.id)).toEqual(["col-good"]);
+		expect(overrides.savedViews).toEqual([{ id: "v1", name: "Valid", query: "tag:work" }]);
+	});
 });
 
 describe("Collapsed groups configuration", () => {

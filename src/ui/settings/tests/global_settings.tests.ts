@@ -15,6 +15,7 @@ import {
 	createGlobalSettingsStore,
 	type GlobalSettings,
 	inheritedSettingsFromGlobalSettings,
+	mergeChangedBoardDefaults,
 	parseGlobalSettings,
 	pickBoardDefaultSettings,
 	removeBoardPathFromGlobalSettings,
@@ -499,4 +500,39 @@ it("inherits empty-section collapse with a board-local off override and reset", 
 	board.clearOverrides(["collapseEmptySections"]);
 	expect(get(board).collapseEmptySections).toBe(true);
 	board.destroy();
+});
+
+it("persists and inherits archive-status board defaults", () => {
+	const parsed = parseGlobalSettings({
+		version: 1,
+		boardDefaults: {
+			replaceArchiveTagWithStatus: true,
+			archiveStatusMarkers: "dD",
+		},
+	});
+	expect(parsed.boardDefaults).toEqual({
+		replaceArchiveTagWithStatus: true,
+		archiveStatusMarkers: "dD",
+	});
+	expect(inheritedSettingsFromGlobalSettings(parsed)).toEqual({
+		replaceArchiveTagWithStatus: true,
+		archiveStatusMarkers: "dD",
+	});
+});
+
+it("drops a cleared global quickAction default without throwing", () => {
+	const initialDefaults = { quickAction: { name: "Snooze", status: "s" } };
+	const initialResolved = { ...defaultSettings, ...initialDefaults };
+	const merged = mergeChangedBoardDefaults(initialDefaults, initialResolved, {
+		...initialResolved,
+		quickAction: undefined,
+	});
+	expect(merged).not.toHaveProperty("quickAction");
+
+	const updated = setBoardDefault(
+		{ version: 1, boardDefaults: initialDefaults },
+		"quickAction",
+		undefined,
+	);
+	expect(updated.boardDefaults).not.toHaveProperty("quickAction");
 });

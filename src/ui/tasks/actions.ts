@@ -154,7 +154,11 @@ export type TaskActions = {
 	cancelTasks: (ids: string[]) => Promise<void>;
 	restoreTasks: (ids: string[]) => Promise<void>;
 	deleteTask: (id: string) => Promise<void>;
+	/** Deletes tasks in one batched pass per file, coalescing nested blocks. */
+	deleteTasks: (ids: string[]) => Promise<void>;
 	duplicateTask: (id: string) => Promise<void>;
+	/** Duplicates tasks in one batched pass per file, coalescing nested blocks. */
+	duplicateTasks: (ids: string[]) => Promise<void>;
 	moveTasksToFile: (
 		ids: string[],
 		destinationFile: TFile,
@@ -686,6 +690,54 @@ export function createTaskActions({
 		return resolved;
 	}
 
+	async function deleteTasks(ids: string[]) {
+		const uniqueIds = [...new Set(ids)];
+		const entriesByFile = collectTaskEntriesByFile(uniqueIds);
+		notifyMissingTasks(
+			uniqueIds.length,
+			Array.from(entriesByFile.values()).reduce((sum, entries) => sum + entries.length, 0),
+		);
+
+		for (const [fileHandle, entries] of entriesByFile) {
+			const rows = await readFileRows(vault, fileHandle);
+			const blocks = coalesceTopLevelBlocks(entries, rows);
+			if (blocks.length === 0) continue;
+			for (const { block } of blocks) {
+				rows.splice(block.start, block.end - block.start);
+			}
+			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+		}
+	}
+
+	async function duplicateTasks(ids: string[]) {
+		const uniqueIds = [...new Set(ids)];
+		const entriesByFile = collectTaskEntriesByFile(uniqueIds);
+		notifyMissingTasks(
+			uniqueIds.length,
+			Array.from(entriesByFile.values()).reduce((sum, entries) => sum + entries.length, 0),
+		);
+
+		for (const [fileHandle, entries] of entriesByFile) {
+			const rows = await readFileRows(vault, fileHandle);
+			const blocks = coalesceTopLevelBlocks(entries, rows);
+			let changed = false;
+			for (const { block } of blocks) {
+				const sourceBlockRows = rows.slice(block.start, block.end);
+				const originalLine = sourceBlockRows[0];
+				if (!originalLine) continue;
+				const duplicatedRows = [
+					createDuplicateLine(originalLine),
+					...sourceBlockRows.slice(1),
+				];
+				rows.splice(block.end, 0, ...duplicatedRows);
+				changed = true;
+			}
+			if (changed) {
+				await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+			}
+		}
+	}
+
 	return {
 		async changeColumn(id, column) {
 			await editTaskColumns([id], column);
@@ -1010,17 +1062,10 @@ export function createTaskActions({
 		},
 
 		async deleteTask(id) {
-			const entry = getTaskWithMetadata(id);
-			if (!entry) {
-				notifyMissingTasks(1, 0);
-				return;
-			}
-
-			const rows = await readFileRows(vault, entry.metadata.fileHandle);
-			const block = checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex);
-			rows.splice(block.start, block.end - block.start);
-			await writeFileRows(vault, entry.metadata.fileHandle, rows, prepareFileContentsForWrite);
+			await deleteTasks([id]);
 		},
+
+		deleteTasks,
 
 		async updateSwimlaneText(ids, literal, literals, targetColumn) {
 			await editTasks(ids, (task, row) => {
@@ -1058,29 +1103,10 @@ export function createTaskActions({
 		},
 
 		async duplicateTask(id) {
-			const entry = getTaskWithMetadata(id);
-			if (!entry) {
-				notifyMissingTasks(1, 0);
-				return;
-			}
-
-			const { fileHandle, rowIndex } = entry.metadata;
-			const rows = await readFileRows(vault, fileHandle);
-
-			if (rowIndex >= rows.length) return;
-
-			const block = checkedTaskBlock(entry.task, rows, rowIndex);
-			const sourceBlockRows = rows.slice(block.start, block.end);
-			const originalLine = sourceBlockRows[0];
-			if (!originalLine) return;
-
-			const duplicatedRows = [
-				createDuplicateLine(originalLine),
-				...sourceBlockRows.slice(1),
-			];
-			rows.splice(rowIndex + sourceBlockRows.length, 0, ...duplicatedRows);
-			await writeFileRows(vault, fileHandle, rows, prepareFileContentsForWrite);
+			await duplicateTasks([id]);
 		},
+
+		duplicateTasks,
 
 		async moveTasksToFile(ids, destinationFile, destinationColumn) {
 			const requested = [...new Set(ids)].map(getTaskWithMetadata).filter((entry): entry is { task: Task; metadata: Metadata } => !!entry)
@@ -1240,6 +1266,28 @@ export function getNodeBlock(rows: string[], rowIndex: number): { start: number;
 	const source = flattenMarkdownSource(parseMarkdownSource(rows.join("\n"))).find(source => source.rowIndex === rowIndex);
 	if (!source) throw new Error("Markdown block changed; refresh the board before moving it.");
 	return { start: source.rowIndex, end: source.endRowIndex, indentation: source.indentation, continuationPrefix: source.continuationPrefix };
+}
+
+function coalesceTopLevelBlocks(
+	entries: Array<{ task: Task; metadata: Metadata }>,
+	rows: string[],
+) {
+	const planned = entries
+		.filter(({ metadata }) => metadata.rowIndex < rows.length)
+		.map((entry) => ({
+			...entry,
+			block: checkedTaskBlock(entry.task, rows, entry.metadata.rowIndex),
+		}));
+	const roots = planned.filter(
+		(entry) =>
+			!planned.some(
+				(other) =>
+					other !== entry &&
+					other.block.start < entry.block.start &&
+					other.block.end >= entry.block.end,
+			),
+	);
+	return roots.sort((a, b) => b.block.start - a.block.start);
 }
 
 function checkedTaskBlock(task: Task, rows: string[], rowIndex: number) {

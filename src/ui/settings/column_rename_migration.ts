@@ -1,8 +1,7 @@
 import type { TFile, Vault } from "obsidian";
-import type { ColumnDefinition, ColumnTag } from "../columns/columns";
+import { createColumnData, type ColumnDefinition, type ColumnTag } from "../columns/columns";
 import type { SettingValues } from "./settings_store";
-import { getTagsFromContent } from "src/parsing/tags/tags";
-import { computeEffectiveTags, EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
+import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import {
 	getProtectedBoardFolderPath,
 	resolveScopeFilter,
@@ -12,19 +11,15 @@ import type { PathScopeV2 } from "../tasks/path_scope";
 import {
 	columnRuleSignature,
 	getColumnPrioritySchema,
-	resolveMatchedColumnDefinition,
 	usesPriorityMatching,
 } from "../columns/definitions";
-import {
-	DEFAULT_DONE_STATUS_MARKERS,
-	DEFAULT_IGNORED_STATUS_MARKERS,
-	isStatusMatch,
-	isTrackedTaskString,
-} from "../tasks/task";
 import { changeColumnTransform } from "../tasks/column_change";
-import { getSchemaImpl } from "../../parsing/properties";
-import { PropertySchemaOption, type TaskPropertyMap } from "../../parsing/properties/property_schema";
-import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
+import { PropertySchemaOption } from "../../parsing/properties/property_schema";
+import { readFileRows, writeFileRows } from "../tasks/source_line_editor";
+import { buildSourceTree, getMarkerSettings, visibilityFromSourceTree } from "../tasks/tasks";
+import { buildTaskForest } from "../tasks/task_tree";
+import { cardPolicy } from "../tasks/task_cards";
+import { effectiveTaskLineFacts, placeTaskLine, readTaskLine, subtaskStatusPlaces } from "../tasks/task_reading";
 
 export interface ChangedColumnMatchRule {
 	id: string;
@@ -103,66 +98,81 @@ async function updateFileForChangedColumns(
 	newColumnDefinitions: ColumnDefinition[],
 	settings: SettingValues,
 ) {
-	const contents = await vault.read(file);
-	const rows = contents.split("\n");
-	const noteTags = settings.inheritNoteTags ? getNoteTagsFromContents(contents) : EMPTY_NOTE_TAGS;
+	const rows = await readFileRows(vault, file);
+	const normalizedContents = rows.join("\n");
+	const markerSettings = getMarkerSettings(settings);
 	const oldPropertySchemaOption = settings.propertySchema ?? PropertySchemaOption.None;
-	const oldPropertySchema = getSchemaImpl(oldPropertySchemaOption);
-	const doneStatusMarkers = settings.doneStatusMarkers ?? DEFAULT_DONE_STATUS_MARKERS;
+	const noteTags = markerSettings.inheritNoteTags
+		? getNoteTagsFromContents(normalizedContents)
+		: EMPTY_NOTE_TAGS;
+	const parseContext = {
+		columnDefinitions: oldColumnDefinitions,
+		columnPlacementTagTable: createColumnData(oldColumnDefinitions).columnPlacementTagTable,
+		...markerSettings,
+		noteTags,
+	};
+	const { roots, nodesByRowIndex } = buildSourceTree({
+		rows,
+		fileHandle: file,
+		parseContext,
+		excludedTaskTags: markerSettings.excludedTaskTags,
+	});
+	const forest = buildTaskForest(roots, file.path);
+	const visibilityOf = visibilityFromSourceTree(nodesByRowIndex);
+	const policy = cardPolicy(markerSettings.treatNestedTasksAsSubtasks);
+	const doneStatusMarker = Array.from(markerSettings.doneStatusMarkers)[0] ?? "x";
 	let changed = false;
 
-	for (let i = 0; i < rows.length; i += 1) {
-		const row = rows[i];
-		if (!row || !isTrackedTaskString(
-			row,
-			settings.ignoredStatusMarkers ?? DEFAULT_IGNORED_STATUS_MARKERS,
-			settings.replaceArchiveTagWithStatus ?? false,
-			settings.archiveStatusMarkers ?? "",
-			noteTags,
-		)) {
+	for (const node of forest.tasks) {
+		if (visibilityOf(node) !== "visible") {
 			continue;
 		}
-
-		const status = row.match(/^\s*[-*+]\s\[([^[\]]*)\]\s/)?.[1] || " ";
+		const reading = readTaskLine(node.rawLine, node.status, markerSettings);
 		// Done tasks are a record of finished work: board changes never touch them.
-		if (isStatusMatch(status, doneStatusMarkers)) {
+		if (reading.done) {
 			continue;
 		}
-		const rowContent = row.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, "");
-		const { effectiveTags } = computeEffectiveTags(rowContent, getTagsFromContent(rowContent), noteTags);
-		const oldProperties = oldPropertySchema.parseProperties(row);
-		const matchedColumn = resolveMatchedColumnDefinition(oldColumnDefinitions, {
-			tags: effectiveTags,
-			content: rowContent,
-			status,
-			priority: getPriorityMatchValue(oldPropertySchemaOption, oldProperties),
-			prioritySchema: getPriorityColumnContextSchema(oldPropertySchemaOption),
-			priorities: getPriorityMatchValues(row),
-		});
-		const targetColumnId = matchedColumn?.id;
-		const changedColumn = targetColumnId ? changedColumnsById.get(targetColumnId) : undefined;
-
-		if (!targetColumnId || targetColumnId === "archived" || !changedColumn) {
+		const isNestedSubtask = policy.parentOf(node, visibilityOf) !== undefined;
+		if (isNestedSubtask && reading.cancelled) {
+			continue;
+		}
+		const placement = placeTaskLine(
+			effectiveTaskLineFacts(node, noteTags),
+			reading,
+			oldColumnDefinitions,
+			oldPropertySchemaOption,
+			{ statusPlaces: !isNestedSubtask || subtaskStatusPlaces(node.status) },
+		);
+		const targetColumnId = placement.column;
+		if (!targetColumnId || targetColumnId === "done") {
+			continue;
+		}
+		const changedColumn = changedColumnsById.get(targetColumnId);
+		if (!changedColumn) {
 			continue;
 		}
 
+		const row = rows[node.rowIndex];
+		if (row == null) {
+			continue;
+		}
 		const nextRow = changeColumnTransform(row, {
 			fromColumn: changedColumn.id as ColumnTag,
 			toColumn: changedColumn.id as ColumnTag,
 			columnDefinitions: newColumnDefinitions,
 			sourceColumnDefinitions: oldColumnDefinitions,
 			propertySchemaOption: getMigrationSchema(changedColumn, oldPropertySchemaOption),
-			doneStatusMarker: Array.from(doneStatusMarkers)[0] ?? "x",
+			doneStatusMarker,
 			noteTags,
 		});
 		if (nextRow !== row) {
-			rows[i] = nextRow;
+			rows[node.rowIndex] = nextRow;
 			changed = true;
 		}
 	}
 
 	if (changed) {
-		await vault.modify(file, rows.join("\n"));
+		await writeFileRows(vault, file, rows);
 	}
 }
 
@@ -177,41 +187,6 @@ function getMigrationSchema(
 		return getColumnPrioritySchema(changedColumn.oldColumn) ?? fallbackSchema;
 	}
 	return fallbackSchema;
-}
-
-function getPriorityColumnContextSchema(
-	propertySchemaOption: PropertySchemaOption,
-): PropertySchemaOption.TasksPlugin | PropertySchemaOption.Dataview | undefined {
-	return propertySchemaOption === PropertySchemaOption.TasksPlugin || propertySchemaOption === PropertySchemaOption.Dataview
-		? propertySchemaOption
-		: undefined;
-}
-
-function getPriorityMatchValue(
-	propertySchemaOption: PropertySchemaOption,
-	properties: TaskPropertyMap,
-): string | undefined {
-	const priority = properties.get("priority");
-	if (propertySchemaOption === PropertySchemaOption.TasksPlugin && typeof priority?.value === "number") {
-		return getTasksPriorityValueFromWeight(priority.value);
-	}
-	if (propertySchemaOption === PropertySchemaOption.Dataview && typeof priority?.value === "string") {
-		return priority.value.trim();
-	}
-	return undefined;
-}
-
-function getPriorityMatchValues(rawLine: string): Partial<Record<PropertySchemaOption.TasksPlugin | PropertySchemaOption.Dataview, string | undefined>> {
-	return {
-		[PropertySchemaOption.TasksPlugin]: getPriorityMatchValue(
-			PropertySchemaOption.TasksPlugin,
-			getSchemaImpl(PropertySchemaOption.TasksPlugin).parseProperties(rawLine),
-		),
-		[PropertySchemaOption.Dataview]: getPriorityMatchValue(
-			PropertySchemaOption.Dataview,
-			getSchemaImpl(PropertySchemaOption.Dataview).parseProperties(rawLine),
-		),
-	};
 }
 
 function resolveScopeSettings(

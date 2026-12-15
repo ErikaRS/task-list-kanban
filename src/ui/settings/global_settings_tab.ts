@@ -17,12 +17,10 @@ import {
 	isFlowDirection,
 	resolveSettings,
 	type ColumnSizing,
-	type SettingValues,
 } from "./settings_store";
 import {
-	BOARD_DEFAULT_SETTING_KEYS,
 	type GlobalDefaultViewProperties,
-	pickBoardDefaultSettings,
+	mergeChangedBoardDefaults,
 	type GlobalSettings,
 	type GlobalSettingsStore,
 } from "./global_settings";
@@ -556,26 +554,4 @@ function addColumnSizingOptions(dropdown: DropdownComponent): void {
 
 function isColumnSizing(value: string): value is ColumnSizing {
 	return (COLUMN_SIZINGS as readonly string[]).includes(value);
-}
-
-function mergeChangedBoardDefaults(
-	originalDefaults: Partial<SettingValues>,
-	originalResolvedSettings: SettingValues,
-	newSettings: SettingValues,
-): Partial<SettingValues> {
-	const nextDefaults: Partial<SettingValues> = {};
-	const originalDefaultsRecord = originalDefaults as Record<string, unknown>;
-	const originalResolvedRecord = originalResolvedSettings as unknown as Record<string, unknown>;
-	const newRecord = pickBoardDefaultSettings(newSettings) as Record<string, unknown>;
-	const nextRecord = nextDefaults as Record<string, unknown>;
-
-	for (const key of BOARD_DEFAULT_SETTING_KEYS) {
-		const wasExplicit = Object.prototype.hasOwnProperty.call(originalDefaultsRecord, key);
-		const changed = JSON.stringify(newRecord[key]) !== JSON.stringify(originalResolvedRecord[key]);
-		if (wasExplicit || changed) {
-			nextRecord[key] = JSON.parse(JSON.stringify(newRecord[key]));
-		}
-	}
-
-	return nextDefaults;
 }

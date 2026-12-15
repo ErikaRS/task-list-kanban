@@ -453,4 +453,55 @@ describe("text column rule migrations", () => {
 		});
 		expect(contents).toBe("---\ntags: [doing]\n---\n- [ ] Fix sensor -#doing #working\n- [ ] Already opted out -#doing");
 	});
+
+	it("ignores code blocks, blockquotes, excludedTaskTags, #done, and preserves CRLF/BOM", async () => {
+		const oldColumns = migrateColumnDefinitions(["Doing"]);
+		const newColumns = oldColumns.map((column) => ({ ...column, label: "Working" }));
+		const original = [
+			"\uFEFF- [ ] Real task #doing",
+			"- [ ] Excluded #doing #skip",
+			"- [ ] Tagged done #done #doing",
+			"> - [ ] Quoted #doing",
+			"```md",
+			"- [ ] Code example #doing",
+			"```",
+		].join("\r\n");
+		let contents = original;
+
+		await applyChangedColumnTagUpdates({
+			vault: {
+				getMarkdownFiles: () => [{ path: "projects/tasks.md" }],
+				read: async () => contents,
+				modify: async (_file: unknown, next: string) => { contents = next; },
+			} as never,
+			oldSettings: { ...defaultSettings, columns: oldColumns, excludedTaskTags: ["skip"] },
+			newSettings: { ...defaultSettings, columns: newColumns, excludedTaskTags: ["skip"] },
+			boardFolderPath: "projects",
+			updateChoices: { [newColumns[0]!.id]: true },
+		});
+
+		expect(contents).toBe(original.replace("Real task #doing", "Real task #working"));
+	});
+
+	it("does not rewrite open nested subtasks when an unchecked status column changes in nested mode", async () => {
+		const oldColumns = migrateColumnDefinitions([
+			{ id: "todo" as ColumnTag, label: "Todo", matchMode: "status", matchTags: [], matchStatus: " " },
+		]);
+		const newColumns = oldColumns.map((column) => ({ ...column, matchStatus: "/" }));
+		let contents = "- [ ] Parent\n  - [ ] Subtask";
+
+		await applyChangedColumnTagUpdates({
+			vault: {
+				getMarkdownFiles: () => [{ path: "projects/tasks.md" }],
+				read: async () => contents,
+				modify: async (_file: unknown, next: string) => { contents = next; },
+			} as never,
+			oldSettings: { ...defaultSettings, treatNestedTasksAsSubtasks: true, columns: oldColumns },
+			newSettings: { ...defaultSettings, treatNestedTasksAsSubtasks: true, columns: newColumns },
+			boardFolderPath: "projects",
+			updateChoices: { todo: true },
+		});
+
+		expect(contents).toBe("- [/] Parent\n  - [ ] Subtask");
+	});
 });

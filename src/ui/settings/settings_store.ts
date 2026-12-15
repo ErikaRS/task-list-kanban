@@ -620,6 +620,43 @@ function migrateLegacySavedViews(
 	];
 }
 
+const columnEntrySchema = z.union([z.string(), columnDefinitionSchema]);
+
+function parsePartialSettingsRecord(raw: Record<string, unknown>): Partial<z.infer<typeof settingsObject>> {
+	const partial: Record<string, unknown> = {};
+	const shape = settingsObject.shape as Record<string, z.ZodType>;
+	for (const [key, fieldSchema] of Object.entries(shape)) {
+		if (!Object.prototype.hasOwnProperty.call(raw, key)) {
+			continue;
+		}
+		const value = raw[key];
+		const parsed = fieldSchema.safeParse(value);
+		if (parsed.success) {
+			if (parsed.data !== undefined) {
+				partial[key] = parsed.data;
+			}
+			continue;
+		}
+		// Salvage valid entries from malformed column or saved-view lists instead
+		// of discarding the whole field or failing the entire settings parse.
+		if (key === "columns" && Array.isArray(value)) {
+			const salvaged = value.flatMap((entry) => {
+				const entryResult = columnEntrySchema.safeParse(entry);
+				return entryResult.success ? [entryResult.data] : [];
+			});
+			if (salvaged.length > 0) {
+				partial[key] = salvaged;
+			}
+		} else if (key === "savedViews" && Array.isArray(value)) {
+			partial[key] = value.flatMap((entry) => {
+				const entryResult = savedViewSchema.safeParse(entry);
+				return entryResult.success ? [entryResult.data] : [];
+			});
+		}
+	}
+	return partial;
+}
+
 /**
  * Parses frontmatter JSON into the sparse overrides layer: only fields
  * present in the input appear in the result. Parse-time migrations
@@ -630,7 +667,10 @@ function migrateLegacySavedViews(
 export function parseSettingsOverrides(str: string): Partial<SettingValues> {
 	try {
 		const parsed: unknown = JSON.parse(str);
-		const partial = settingsObject.partial().parse(parsed);
+		if (!isRecord(parsed)) {
+			return {};
+		}
+		const partial = parsePartialSettingsRecord(parsed);
 		const {
 			columns: rawColumns,
 			collapsedColumns: rawCollapsed,
@@ -657,16 +697,20 @@ export function parseSettingsOverrides(str: string): Partial<SettingValues> {
 		// `propertyDisplay` tri-state. `true` mapped to the JSON debug dump. The
 		// migrated value is recorded as an override so the retired key's intent
 		// survives once sparse writes drop it.
-		const rawShowProperties = isRecord(parsed) ? parsed.showProperties : undefined;
+		const rawShowProperties = parsed.showProperties;
 		if (partial.propertyDisplay === undefined && typeof rawShowProperties === "boolean") {
 			overrides.propertyDisplay = rawShowProperties
 				? PropertyDisplayMode.Debug
 				: PropertyDisplayMode.None;
 		}
 		if (rawCollapsed !== undefined) {
+			// When a board inherits columns from global defaults (`overrides.columns`
+			// is absent), preserve column IDs not in the builtin list so collapsed
+			// inherited columns survive reload.
 			overrides.collapsedColumns = migrateCollapsedColumns(
 				rawCollapsed,
 				overrides.columns ?? defaultSettings.columns,
+				{ preserveUnmatched: overrides.columns === undefined },
 			);
 		}
 		return overrides;

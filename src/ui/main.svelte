@@ -255,37 +255,30 @@
 
 	export async function duplicateSelectedCards() {
 		const ids = getSelectedCommandTaskIds();
-		const completed: string[] = [];
-		for (const id of ids) {
-			try {
-				await taskActions.duplicateTask(id);
-				completed.push(id);
-			} catch (error) {
-				console.error("Failed to duplicate selected card", error);
-				new Notice("Failed to duplicate one selected card.");
-			}
+		if (ids.length === 0) {
+			return false;
 		}
-		if (completed.length > 0) {
-			clearTaskIdSelections(completed);
+		try {
+			await taskActions.duplicateTasks(ids);
+			clearTaskIdSelections(ids);
+			return true;
+		} catch (error) {
+			console.error("Failed to duplicate selected cards", error);
+			new Notice("Failed to duplicate selected cards.");
+			return false;
 		}
-		return completed.length > 0;
 	}
 
 	async function deleteSelectedCards(ids: string[]) {
-		const completed: string[] = [];
-		for (const id of ids) {
-			try {
-				await taskActions.deleteTask(id);
-				completed.push(id);
-			} catch (error) {
-				console.error("Failed to delete selected card", error);
-				new Notice("Failed to delete one selected card.");
-			}
+		try {
+			await taskActions.deleteTasks(ids);
+			clearTaskIdSelections(ids);
+			return true;
+		} catch (error) {
+			console.error("Failed to delete selected cards", error);
+			new Notice("Failed to delete selected cards.");
+			return false;
 		}
-		if (completed.length > 0) {
-			clearTaskIdSelections(completed);
-		}
-		return completed.length > 0;
 	}
 
 	export async function deleteSelectedCardsCommand() {

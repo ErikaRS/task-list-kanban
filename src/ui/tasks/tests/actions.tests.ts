@@ -903,6 +903,51 @@ describe("task actions", () => {
 			);
 		});
 
+		it("batches multi-card delete and duplicate in one file without row-index drift", async () => {
+			const file = { path: "tasks.md" };
+			const fileContents = new Map([
+				["tasks.md", "- [ ] First\n  - [ ] Child\n- [ ] Second\n- [ ] Third"],
+			]);
+			const tasksByTaskId = new Map<string, Task>();
+			const metadataByTaskId = new Map<string, Metadata>();
+
+			await parseNestedFileIntoMaps({
+				fileHandle: file,
+				fileContents,
+				tasksByTaskId,
+				metadataByTaskId,
+				nested: false,
+			});
+			const tasks = Array.from(tasksByTaskId.values());
+			const [first, child, second] = tasks;
+			const { actions } = setupActionsWithFileMap({
+				fileContents,
+				tasksByTaskId,
+				metadataByTaskId,
+			});
+
+			// Parent + descendant + sibling selected together: parent subsumes child.
+			await actions.duplicateTasks([first!.id, child!.id, second!.id]);
+			expect(fileContents.get("tasks.md")).toBe(
+				"- [ ] First\n  - [ ] Child\n- [ ] First\n  - [ ] Child\n- [ ] Second\n- [ ] Second\n- [ ] Third",
+			);
+
+			// Re-index and batch-delete parent + descendant + sibling in one write.
+			tasksByTaskId.clear();
+			metadataByTaskId.clear();
+			fileContents.set("tasks.md", "- [ ] First\n  - [ ] Child\n- [ ] Second\n- [ ] Third");
+			await parseNestedFileIntoMaps({
+				fileHandle: file,
+				fileContents,
+				tasksByTaskId,
+				metadataByTaskId,
+				nested: false,
+			});
+			const reloaded = Array.from(tasksByTaskId.values());
+			await actions.deleteTasks([reloaded[0]!.id, reloaded[1]!.id, reloaded[2]!.id]);
+			expect(fileContents.get("tasks.md")).toBe("- [ ] Third");
+		});
+
 		it.each([" ", "X"])("moves a [%s] source block to Done in another file, completing only the parent row", async (marker) => {
 			const sourceFile = { path: "source.md" };
 			const destinationFile = { path: "done.md" };
