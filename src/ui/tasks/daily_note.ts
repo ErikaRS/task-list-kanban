@@ -147,6 +147,14 @@ export async function createDailyNote(
 	now: Date,
 	buildContents: (initialContents: string) => string,
 ): Promise<{ file: TFile; created: boolean }> {
+	const configDir = vault.configDir?.trim().replace(/^\/+|\/+$/g, "");
+	if (configDir) {
+		const lowerPath = path.toLowerCase();
+		const lowerConfigDir = configDir.toLowerCase();
+		if (lowerPath === lowerConfigDir || lowerPath.startsWith(`${lowerConfigDir}/`)) {
+			throw new Error(`Could not create ${path}: target is inside Obsidian's config directory.`);
+		}
+	}
 	const existing = vault.getAbstractFileByPath(path);
 	if (existing instanceof TFile) return { file: existing, created: false };
 	try {

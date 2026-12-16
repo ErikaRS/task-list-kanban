@@ -4,10 +4,12 @@ import {
 	type ColumnDefinition,
 	type ColumnHeaderSubtitle,
 	type ColumnTag,
+	FORBIDDEN_COLUMN_IDS,
 	getColumnHeaderSubtitle,
 	getColumnHeaderTags,
 	getColumnWriteTags,
 	RESERVED_COLUMN_KEYS,
+	sanitizeColumnColor,
 } from "./definitions";
 
 export type DefaultColumns = "uncategorised" | "done";
@@ -60,7 +62,7 @@ export function isColumnTag(
 	input: ColumnTag | DefaultColumns,
 	columnTagTable: ColumnTagTable,
 ): input is ColumnTag {
-	return input in columnTagTable;
+	return Object.prototype.hasOwnProperty.call(columnTagTable, input);
 }
 
 const DEFAULT_UNCATEGORIZED_LABEL = "Uncategorized";
@@ -95,10 +97,11 @@ export function createColumnData(columns: ColumnDefinition[]): ColumnData {
 	const columnSubtitleTable: ColumnSubtitleTable = {};
 
 	for (const column of columns) {
-		if (RESERVED_COLUMN_KEYS.has(column.id)) continue;
+		if (RESERVED_COLUMN_KEYS.has(column.id) || FORBIDDEN_COLUMN_IDS.has(column.id)) continue;
 		columnTagTable[column.id] = column.label;
-		if (column.color) {
-			columnColourTable[column.id] = column.color;
+		const color = sanitizeColumnColor(column.color);
+		if (color) {
+			columnColourTable[column.id] = color;
 		}
 		columnPlacementTagTable[column.id] = getColumnWriteTags(column);
 		columnMatchTagTable[column.id] = getColumnHeaderTags(column);

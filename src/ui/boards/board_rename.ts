@@ -22,6 +22,15 @@ export function boardRenameTarget(
 	if (/[\\/]/.test(trimmed)) {
 		return { ok: false, reason: "Board name cannot contain path separators." };
 	}
+	if (trimmed === "." || trimmed === "..") {
+		return { ok: false, reason: "Board name is not valid." };
+	}
+	for (let i = 0; i < trimmed.length; i += 1) {
+		const code = trimmed.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) {
+			return { ok: false, reason: "Board name cannot contain control characters." };
+		}
+	}
 	// The vault root folder's path is "/"; nested folders never end in one.
 	const folderPrefix =
 		entry.folder === "" || entry.folder === "/" ? "" : `${entry.folder}/`;

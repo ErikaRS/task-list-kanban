@@ -49,6 +49,18 @@ beforeAll(() => {
 	(HTMLElement.prototype as unknown as { addClass(c: string): void }).addClass = function (this: HTMLElement, c: string) {
 		this.classList.add(c);
 	};
+	(HTMLElement.prototype as unknown as {
+		createDiv(o?: { cls?: string; text?: string; attr?: Record<string, string> }): HTMLDivElement;
+	}).createDiv = function (this: HTMLElement, options) {
+		const div = document.createElement("div");
+		if (options?.cls) div.className = options.cls;
+		if (options?.text) div.textContent = options.text;
+		if (options?.attr) {
+			for (const [key, value] of Object.entries(options.attr)) div.setAttribute(key, value);
+		}
+		this.append(div);
+		return div;
+	};
 	// Start immediately instead of waiting for the viewport.
 	(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = undefined;
 });
@@ -176,4 +188,36 @@ it("renders the board's List read-only with its saved cell folds", async () => {
 	el.querySelector<HTMLElement>(".task.is-readonly")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 	expect(openBoard).toHaveBeenCalledWith("boards/Work.md", false);
 	expect(writes).toEqual([]);
+});
+
+it("refuses to mount nested embeds inside a live board or embedded board container", async () => {
+	const load = vi.fn();
+	const app = {
+		vault: { on: () => ({}) },
+		metadataCache: { on: () => ({}) },
+	} as unknown as App;
+	for (const ancestorClass of ["task-list-kanban-embed", "task-list-kanban-view"]) {
+		const ancestor = document.createElement("div");
+		ancestor.className = ancestorClass;
+		const el = document.createElement("div");
+		ancestor.append(el);
+		document.body.append(ancestor);
+		const nested = new EmbeddedBoardChild(el, app, "board: Work", "boards/alpha.md", {
+			host: {
+				snapshots: { load, clear: () => {} },
+				resolveBoardFile: () => ({ path: "boards/Work.md", basename: "Work" }),
+				isBoardFile: () => true,
+				getGlobalViews: () => [],
+				now: () => new Date(),
+			},
+			globalSettingsStore: writable(defaultGlobalSettings),
+			openBoard: vi.fn(),
+		});
+		nested.load();
+		await settle();
+		expect(el.querySelector("[role='alert']")?.textContent).toContain("Nested kanban boards aren't supported.");
+		nested.unload();
+		ancestor.remove();
+	}
+	expect(load).not.toHaveBeenCalled();
 });

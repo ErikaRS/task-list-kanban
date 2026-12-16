@@ -18,10 +18,20 @@ export interface PathScopeV2 {
 }
 
 export function normalizeVaultRelativePath(raw: string): string | null {
-	const normalized = raw.trim().replace(/^\/+/, "").replace(/\/+$/, "");
+	const trimmed = raw.trim();
+	if (trimmed === "" || trimmed.includes("\\") || /^[a-z]:/i.test(trimmed)) {
+		return null;
+	}
+	for (let i = 0; i < trimmed.length; i += 1) {
+		const code = trimmed.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) {
+			return null;
+		}
+	}
+	const normalized = trimmed.replace(/^\/+/, "").replace(/\/+$/, "");
 	if (normalized === "") return null;
 	const parts = normalized.split("/");
-	if (parts.some((part) => part === "" || part === "." || part === "..")) {
+	if (parts.some((part) => part === "" || part.startsWith("."))) {
 		return null;
 	}
 	return normalized;

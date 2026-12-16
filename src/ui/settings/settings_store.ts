@@ -5,8 +5,10 @@ import { DEFAULT_DONE_STATUS_MARKERS, DEFAULT_IGNORED_STATUS_MARKERS, DEFAULT_CA
 import {
 	type ColumnDefinition,
 	createColumnId,
+	FORBIDDEN_COLUMN_IDS,
 	migrateCollapsedColumns,
 	migrateColumnDefinitions,
+	sanitizeColumnColor,
 } from "../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID, type GroupSource } from "../tasks/task_grouping";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
@@ -162,7 +164,7 @@ export type SavedViewProperties = Omit<SavedView, "id" | "name">;
 const columnDefinitionSchema = z.object({
 	id: z.string(),
 	label: z.string(),
-	color: z.string().optional(),
+	color: z.string().optional().transform((value) => sanitizeColumnColor(value)),
 	matchMode: z.enum(["name", "tags", "status", "priority", "text"]).default("name"),
 	matchTags: z.array(z.string()).default([]),
 	matchStatus: z.string().optional(),
@@ -180,9 +182,9 @@ const manualOrderSchema = z.preprocess((value) => {
 	const record = value as Record<string, unknown>;
 	const hasFlatEntries = Object.values(record).some((entry) => Array.isArray(entry));
 	if (hasFlatEntries) {
-		const migrated: Record<string, unknown> = {};
+		const migrated = Object.create(null) as Record<string, unknown>;
 		for (const [columnTag, entries] of Object.entries(record)) {
-			if (Array.isArray(entries)) {
+			if (!FORBIDDEN_COLUMN_IDS.has(columnTag) && Array.isArray(entries)) {
 				migrated[columnTag] = entries;
 			}
 		}

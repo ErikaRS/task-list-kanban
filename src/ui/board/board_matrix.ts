@@ -1,6 +1,7 @@
 import type { Task } from "../tasks/task";
 import { resolveBoardColumn } from "../tasks/task_reading";
 import type { ColumnTag, DefaultColumns, ColumnDefinition } from "../columns/columns";
+import { FORBIDDEN_COLUMN_IDS, sanitizeColumnColor } from "../columns/definitions";
 import { VisibilityOption, FlowDirection, type SettingValues } from "../settings/settings_store";
 import {
 	deriveGroupBuckets,
@@ -75,22 +76,22 @@ export function deriveBoardMatrix(
 	>,
 	today: Date = getToday(),
 ): BoardMatrix {
-	const tasksByPrimary: Record<string, Task[]> = {
-		uncategorised: [],
-		done: [],
-	};
+	const tasksByPrimary = Object.create(null) as Record<string, Task[]>;
+	tasksByPrimary.uncategorised = [];
+	tasksByPrimary.done = [];
 
 	for (const column of columns) {
+		if (FORBIDDEN_COLUMN_IDS.has(column.id)) continue;
 		tasksByPrimary[column.id] = [];
 	}
 
 	for (const task of tasks) {
 		const bucket = resolveBoardColumn(task);
-		if (!bucket) continue;
-		if (!tasksByPrimary[bucket]) {
+		if (!bucket || FORBIDDEN_COLUMN_IDS.has(bucket)) continue;
+		if (!Object.prototype.hasOwnProperty.call(tasksByPrimary, bucket)) {
 			tasksByPrimary[bucket] = [];
 		}
-		tasksByPrimary[bucket].push(task);
+		tasksByPrimary[bucket]!.push(task);
 	}
 
 	// Apply primary-bucket ordering. Property sort falls back to file order as a
@@ -126,12 +127,12 @@ export function deriveBoardMatrix(
 	const uncategorizedVisibility = settings.uncategorizedVisibility ?? VisibilityOption.Auto;
 	const showUncategorizedColumn =
 		uncategorizedVisibility === VisibilityOption.AlwaysShow ||
-		(uncategorizedVisibility === VisibilityOption.Auto && tasksByPrimary["uncategorised"]!.length > 0);
+		(uncategorizedVisibility === VisibilityOption.Auto && tasksByPrimary["uncategorised"].length > 0);
 
 	const doneVisibility = settings.doneVisibility ?? VisibilityOption.AlwaysShow;
 	const showDoneColumn =
 		doneVisibility === VisibilityOption.AlwaysShow ||
-		(doneVisibility === VisibilityOption.Auto && tasksByPrimary["done"]!.length > 0);
+		(doneVisibility === VisibilityOption.Auto && tasksByPrimary["done"].length > 0);
 
 	const allColumns: string[] = [];
 	if (showUncategorizedColumn) allColumns.push("uncategorised");
@@ -161,7 +162,7 @@ export function deriveBoardMatrix(
 		} else {
 			if (colDef) {
 				label = colDef.label;
-				color = colDef.color;
+				color = sanitizeColumnColor(colDef.color);
 			}
 		}
 
@@ -197,11 +198,11 @@ export function deriveBoardMatrix(
 		},
 	}));
 
-	const cells: Record<string, Record<string, BoardCell>> = {};
+	const cells = Object.create(null) as Record<string, Record<string, BoardCell>>;
 
 	for (const primaryBucket of primaryAxis) {
 		const pId = primaryBucket.id;
-		const primaryCells: Record<string, BoardCell> = {};
+		const primaryCells = Object.create(null) as Record<string, BoardCell>;
 		cells[pId] = primaryCells;
 		const cellTasksByPrimary = tasksByPrimary[pId] ?? [];
 
@@ -220,8 +221,14 @@ export function deriveBoardMatrix(
 		for (const groupBucket of groupBuckets) {
 			const sId = groupBucket.id;
 			const cellTasks = cellTasksBySecondary.get(sId) ?? [];
+			const groupManualOrder = Object.prototype.hasOwnProperty.call(manualOrder, sId)
+				? manualOrder[sId]
+				: undefined;
+			const cellManualOrder = groupManualOrder && Object.prototype.hasOwnProperty.call(groupManualOrder, pId)
+				? groupManualOrder[pId]
+				: undefined;
 			const orderedCellTasks = useManual
-				? computeDisplayOrder(cellTasks, manualOrder[sId]?.[pId])
+				? computeDisplayOrder(cellTasks, cellManualOrder)
 				: cellTasks;
 
 			primaryCells[sId] = {

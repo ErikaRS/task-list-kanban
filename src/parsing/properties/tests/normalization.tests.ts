@@ -11,6 +11,8 @@ test("normalizePropertyKey maps shared source-specific aliases to canonical keys
 	expect(normalizePropertyKey("completion")).toBe("done");
 	expect(normalizePropertyKey("repeat")).toBe("recurrence");
 	expect(normalizePropertyKey("due")).toBe("due");
+	expect(normalizePropertyKey("constructor")).toBe("constructor");
+	expect(normalizePropertyKey("toString")).toBe("toString");
 });
 
 test("getPropertyAliases returns aliases for canonical and source-specific keys", () => {

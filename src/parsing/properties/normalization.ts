@@ -1,17 +1,17 @@
 import type { TaskProperty, TaskPropertyMap } from "./property_schema";
 
-const PROPERTY_KEY_ALIASES: Record<string, string> = {
-	completion: "done",
-	repeat: "recurrence",
-};
+const PROPERTY_KEY_ALIASES: ReadonlyMap<string, string> = new Map([
+	["completion", "done"],
+	["repeat", "recurrence"],
+]);
 
 export function normalizePropertyKey(key: string): string {
-	return PROPERTY_KEY_ALIASES[key] ?? key;
+	return PROPERTY_KEY_ALIASES.get(key) ?? key;
 }
 
 export function getPropertyAliases(key: string): string[] {
 	const canonicalKey = normalizePropertyKey(key);
-	const aliases = Object.entries(PROPERTY_KEY_ALIASES)
+	const aliases = Array.from(PROPERTY_KEY_ALIASES.entries())
 		.filter(([, canonical]) => canonical === canonicalKey)
 		.map(([alias]) => alias);
 

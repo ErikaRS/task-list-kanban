@@ -164,3 +164,13 @@ test("DataviewSchema exposes semantic key aliases", () => {
 	expect(keys.find((key) => key.key === "done")?.aliases).toContain("completion");
 	expect(keys.find((key) => key.key === "repeat")?.aliases).toContain("recurrence");
 });
+
+test("DataviewSchema and TasksPluginSchema parse long malformed whitespace inputs in linear time", () => {
+	const dataview = new DataviewSchema();
+	const tasks = new TasksPluginSchema();
+	const start = performance.now();
+	expect(dataview.parseProperties(`- [ ] [a::${" ".repeat(4000)}`).has("a")).toBe(false);
+	expect(dataview.parseProperties(`- [ ] (a::${" ".repeat(4000)}`).has("a")).toBe(false);
+	expect(tasks.parseProperties(`- [ ] 🔁 a${" ".repeat(10000)}b`).get("recurrence")?.value).toBe(`a${" ".repeat(10000)}b`);
+	expect(performance.now() - start).toBeLessThan(200);
+});

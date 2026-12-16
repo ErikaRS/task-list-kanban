@@ -42,12 +42,16 @@ afterEach(() => {
 
 async function setup({
 	settings = {},
+	boardDefaults = {},
 	pathScope,
 	existingDailyNote = false,
+	withProcess = false,
 }: {
 	settings?: Partial<SettingValues>;
+	boardDefaults?: Partial<SettingValues>;
 	pathScope?: PathScopeV2;
 	existingDailyNote?: boolean;
+	withProcess?: boolean;
 } = {}) {
 	vi.useFakeTimers();
 	vi.setSystemTime(new Date(2026, 10, 1, 23, 59));
@@ -79,6 +83,15 @@ async function setup({
 		createFolder: async (path: string) => { folders.add(path); },
 		create: vi.fn(async (path: string, data: string) => addFile(path, data)),
 		modify: vi.fn(async (file: TFile, data: string) => { contents.set(file.path, data); }),
+		...(withProcess
+			? {
+				process: vi.fn(async (file: TFile, fn: (data: string) => string) => {
+					const next = fn(contents.get(file.path)!);
+					contents.set(file.path, next);
+					return next;
+				}),
+			}
+			: {}),
 	};
 	const app = {
 		vault,
@@ -88,7 +101,7 @@ async function setup({
 		}) },
 	} as unknown as App;
 	await openCreateCardModal(app, [{ path: BOARD_PATH, name: "Board", folder: "boards" }],
-		{ version: 1, boardDefaults: {} });
+		{ version: 1, boardDefaults });
 	const modal = state.modal!;
 	modal.textAreaEl = { value: "Review task" } as HTMLTextAreaElement;
 	return { vault, contents, modal, addFile };
@@ -158,6 +171,27 @@ it("does not create tomorrow's note when only today's literal path is in scope",
 	expect(modal.textAreaEl.value).toBe("Review task");
 });
 
+it("lets board overrides take precedence over global board defaults and preserves concurrent board edits", async () => {
+	const { vault, contents, modal } = await setup({
+		boardDefaults: {
+			dailyNotePath: "wrong/{{YYYY-MM-DD}}.md",
+			excludePaths: ["daily"],
+		},
+		settings: {
+			dailyNotePath: "daily/{{YYYY-MM-DD}}.md",
+			excludePaths: [],
+		},
+		withProcess: true,
+	});
+	// Simulate a concurrent edit to the board file while the modal is open.
+	contents.set(BOARD_PATH, `${contents.get(BOARD_PATH)!}\n- [ ] Added concurrently\n`);
+	await modal.submit();
+	expect(vault.create).toHaveBeenCalledExactlyOnceWith(TODAY_PATH, INSERTED);
+	expect(vault.process).toHaveBeenCalledOnce();
+	expect(contents.get(BOARD_PATH)).toContain("- [ ] Added concurrently");
+	expect(parseKanbanSettingsOverridesFromViewData(contents.get(BOARD_PATH)!).lastUsedTaskFile).toBe("$DAILY_NOTE");
+});
+
 it("keeps the draft when note creation fails", async () => {
 	const { vault, contents, modal } = await setup();
 	vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -167,4 +201,25 @@ it("keeps the draft when note creation fails", async () => {
 	expect(vault.modify).not.toHaveBeenCalled();
 	expect(modal.close).not.toHaveBeenCalled();
 	expect(modal.textAreaEl.value).toBe("Review task");
+});
+
+it("lets board overrides take precedence over global board defaults and preserves concurrent board edits", async () => {
+	const { vault, contents, modal } = await setup({
+		boardDefaults: {
+			dailyNotePath: "wrong/{{YYYY-MM-DD}}.md",
+			excludePaths: ["daily"],
+		},
+		settings: {
+			dailyNotePath: "daily/{{YYYY-MM-DD}}.md",
+			excludePaths: [],
+		},
+		withProcess: true,
+	});
+	// Simulate a concurrent edit to the board file while the modal is open.
+	contents.set(BOARD_PATH, `${contents.get(BOARD_PATH)!}\n- [ ] Added concurrently\n`);
+	await modal.submit();
+	expect(vault.create).toHaveBeenCalledExactlyOnceWith(TODAY_PATH, INSERTED);
+	expect(vault.process).toHaveBeenCalledOnce();
+	expect(contents.get(BOARD_PATH)).toContain("- [ ] Added concurrently");
+	expect(parseKanbanSettingsOverridesFromViewData(contents.get(BOARD_PATH)!).lastUsedTaskFile).toBe("$DAILY_NOTE");
 });

@@ -17,18 +17,19 @@
 	"author": "",
 	"license": "MIT",
 	"devDependencies": {
-		"@smui-extra/autocomplete": "^8.0.3",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tsconfig/svelte": "^5.0.4",
 		"@types/node": "^20.12.12",
 		"@typescript-eslint/eslint-plugin": "^8.70.0",
 		"@typescript-eslint/parser": "^8.70.0",
 		"esbuild": "^0.28.1",
+		"esbuild-sass-plugin": "^3.3.0",
 		"esbuild-svelte": "^0.8.1",
 		"eslint": "^10.11.0",
 		"eslint-plugin-obsidianmd": "^0.4.2",
 		"happy-dom": "^21.0.4",
 		"obsidian": "^1.13.1",
+		"sass": "^1.105.2",
 		"stylelint": "^17.15.0",
 		"stylelint-config-obsidianmd": "^0.1.0",
 		"svelte": "^5.56.0",
@@ -45,10 +46,7 @@
 		"moment": "^2.31.0"
 	},
 	"dependencies": {
-		"esbuild-sass-plugin": "^3.3.0",
 		"mdast-util-from-markdown": "^2.1.0",
-		"sass": "^1.105.2",
-		"svelte-select": "^5.8.3",
 		"yaml": "^2.9.1",
 		"zod": "^4.6.7"
 	}

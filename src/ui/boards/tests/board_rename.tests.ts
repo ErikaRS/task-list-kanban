@@ -26,9 +26,12 @@ describe("boardRenameTarget", () => {
 		});
 	});
 
-	it("rejects empty names and path separators", () => {
+	it("rejects empty names, path separators, dot segments, and control characters", () => {
 		expect(boardRenameTarget({ path: "Home.md", folder: "" }, "   ").ok).toBe(false);
 		expect(boardRenameTarget({ path: "Home.md", folder: "" }, "a/b").ok).toBe(false);
 		expect(boardRenameTarget({ path: "Home.md", folder: "" }, "a\\b").ok).toBe(false);
+		expect(boardRenameTarget({ path: "Home.md", folder: "" }, ".").ok).toBe(false);
+		expect(boardRenameTarget({ path: "Home.md", folder: "" }, "..").ok).toBe(false);
+		expect(boardRenameTarget({ path: "Home.md", folder: "" }, "Board\0Name").ok).toBe(false);
 	});
 });

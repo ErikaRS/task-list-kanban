@@ -68,7 +68,7 @@
 	/* Semantic decoration fills the shared frame, independently of sticky content. */
 	.category-accent {
 		height: 6px;
-		background: var(--category-color, var(--background-modifier-border-hover));
+		background-color: var(--category-color, var(--background-modifier-border-hover));
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 10%, transparent);
 	}
 </style>

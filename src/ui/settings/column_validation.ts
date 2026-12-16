@@ -10,6 +10,7 @@ import {
 	getPriorityColumnLabel,
 	normalizePriorityMatchValue,
 	getStatusColumnLabel,
+	sanitizeColumnColor,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTagMatching,
@@ -42,6 +43,10 @@ export function getColumnValidationError(
 		const label = column.label.trim();
 		if (label.length === 0) {
 			errors.push("Column labels cannot be empty.");
+			continue;
+		}
+		if (column.color !== undefined && column.color.trim().length > 0 && !sanitizeColumnColor(column.color)) {
+			errors.push(`Column "${label}" color must be #RRGGBB.`);
 			continue;
 		}
 

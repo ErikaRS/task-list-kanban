@@ -97,8 +97,8 @@ const ANY_METADATA_EMOJI_REGEX = new RegExp(
 	"u",
 );
 
-const RECURRENCE_REGEX = new RegExp(
-	`🔁\\s*(.+?)(?=\\s*(?:${METADATA_EMOJIS.map(escapeRegExp).join("|")})(?:\\s*${DATE_ONLY_PATTERN})?|$)`,
+const ANY_METADATA_EMOJI_GLOBAL_REGEX = new RegExp(
+	METADATA_EMOJIS.map(escapeRegExp).join("|"),
 	"gu",
 );
 
@@ -125,20 +125,29 @@ function parsePriorityFields(rawLine: string): ParsedField[] {
 }
 
 function parseRecurrenceFields(rawLine: string): ParsedField[] {
-	return [...rawLine.matchAll(RECURRENCE_REGEX)]
-		.map((match) => {
-			const value = match[1]?.trim() ?? "";
-			const rawValue = match[0].trimEnd();
-			const index = match.index ?? Number.MAX_SAFE_INTEGER;
-			return {
-				index,
-				endIndex: index + rawValue.length,
+	const fields: ParsedField[] = [];
+	let searchFrom = 0;
+	while (searchFrom < rawLine.length) {
+		const start = rawLine.indexOf(RECURRENCE_EMOJI, searchFrom);
+		if (start < 0) break;
+		const bodyStart = start + RECURRENCE_EMOJI.length;
+		ANY_METADATA_EMOJI_GLOBAL_REGEX.lastIndex = bodyStart;
+		const nextEmoji = ANY_METADATA_EMOJI_GLOBAL_REGEX.exec(rawLine);
+		const end = nextEmoji ? nextEmoji.index : rawLine.length;
+		const rawValue = rawLine.slice(start, end).trimEnd();
+		const value = rawValue.slice(RECURRENCE_EMOJI.length).trim();
+		if (value !== "") {
+			fields.push({
+				index: start,
+				endIndex: start + rawValue.length,
 				key: "recurrence",
 				rawValue,
 				value,
-			};
-		})
-		.filter((field) => field.value !== "");
+			});
+		}
+		searchFrom = end;
+	}
+	return fields;
 }
 
 export class TasksPluginSchema implements PropertySchema {

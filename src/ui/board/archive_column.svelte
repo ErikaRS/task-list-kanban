@@ -5,6 +5,7 @@
 	import type { ArchivePageReader, ArchiveCard } from "../tasks/archive_reader";
 	import type { Task } from "../tasks/task";
 	import { flattenTreeItems } from "../tasks/task_tree";
+	import { stripHeavyEmbeds, wireRenderedMarkdownLinks } from "../components/card_markdown_dom";
 
 	export let app: App;
 	export let reader: ArchivePageReader;
@@ -30,14 +31,23 @@
 	function markdown(node: HTMLElement, card: ArchiveCard) {
 		const component = new Component();
 		component.load();
+		let destroyed = false;
 		const indentation = card.raw.match(/^\s*/)?.[0].length ?? 0;
 		const markdown = [card.raw, ...flattenTreeItems(card.task.previewSourceChildren).map(child => child.rawLine)]
 			.map(line => line.slice(indentation)).join("\n");
 		void MarkdownRenderer.render(app, markdown,
 			node, card.file.path, component).then(() => {
+			if (destroyed) return;
+			wireRenderedMarkdownLinks(node, app, card.file.path);
 			node.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach(input => input.disabled = true);
+			stripHeavyEmbeds(node);
 		});
-		return { destroy: () => component.unload() };
+		return {
+			destroy: () => {
+				destroyed = true;
+				component.unload();
+			},
+		};
 	}
 	async function restore(card: ArchiveCard) {
 		try { await reader.restore(card); }

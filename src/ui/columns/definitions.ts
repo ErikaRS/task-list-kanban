@@ -32,6 +32,18 @@ export type ColumnHeaderSubtitle =
 	| { kind: "priority"; value: string; label: string; icon?: string };
 
 export const RESERVED_COLUMN_KEYS: ReadonlySet<string> = new Set<string>(["uncategorised", "done"]);
+export const FORBIDDEN_COLUMN_IDS: ReadonlySet<string> = new Set<string>(["__proto__", "constructor", "prototype"]);
+
+const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
+
+/** Accepts only 6-digit #RRGGBB hex colors so persisted column colors cannot inject CSS values like url(...). */
+export function sanitizeColumnColor(value: unknown): string | undefined {
+	if (typeof value !== "string") {
+		return undefined;
+	}
+	const trimmed = value.trim();
+	return HEX_COLOR_REGEX.test(trimmed) ? trimmed : undefined;
+}
 
 export function parseColumnSpec(columnSpec: string): ParsedColumn {
 	const hashMatch = columnSpec.match(/^(.+?)\(#([0-9a-fA-F]{6})\)$/);
@@ -337,7 +349,10 @@ export function migrateColumnDefinitions(
 		const label = typeof column.label === "string" ? column.label : "";
 		const idCandidate = typeof column.id === "string" ? column.id : "";
 		const id =
-			idCandidate && !usedIds.has(idCandidate) && !RESERVED_COLUMN_KEYS.has(idCandidate)
+			idCandidate &&
+			!usedIds.has(idCandidate) &&
+			!RESERVED_COLUMN_KEYS.has(idCandidate) &&
+			!FORBIDDEN_COLUMN_IDS.has(idCandidate)
 				? (usedIds.add(idCandidate), idCandidate)
 				: createColumnId(label, usedIds);
 
@@ -359,7 +374,7 @@ export function migrateColumnDefinitions(
 			{
 				id,
 				label,
-				color: typeof column.color === "string" && column.color.length > 0 ? column.color : undefined,
+				color: sanitizeColumnColor(column.color),
 				matchMode,
 				matchTags: normalizeMatchTags(Array.isArray(column.matchTags) ? column.matchTags : []),
 				matchStatus,

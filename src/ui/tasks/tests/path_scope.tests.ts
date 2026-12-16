@@ -13,6 +13,11 @@ describe("path scope", () => {
 		expect(normalizeVaultRelativePath(" /daily/today.md/ ")).toBe("daily/today.md");
 		expect(normalizeVaultRelativePath("../daily/today.md")).toBeNull();
 		expect(normalizeVaultRelativePath("daily/./today.md")).toBeNull();
+		expect(normalizeVaultRelativePath("..\\daily\\today.md")).toBeNull();
+		expect(normalizeVaultRelativePath("daily\\today.md")).toBeNull();
+		expect(normalizeVaultRelativePath("C:/Windows/win.ini")).toBeNull();
+		expect(normalizeVaultRelativePath("daily/note\0.md")).toBeNull();
+		expect(normalizeVaultRelativePath(".obsidian/plugins/x/data.json")).toBeNull();
 		expect(createPathScope(["daily/../today.md"])).toBeNull();
 	});
 

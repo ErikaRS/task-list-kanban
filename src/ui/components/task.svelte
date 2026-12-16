@@ -999,7 +999,7 @@
 			position: absolute;
 			inset: 0 auto 0 0;
 			width: var(--task-strip-width);
-			background: var(--task-accent);
+			background-color: var(--task-accent);
 		}
 
 		&.has-drag-handle {

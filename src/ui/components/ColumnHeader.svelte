@@ -347,7 +347,7 @@
 			margin: calc(-1 * var(--column-header-y-padding))
 				calc(-1 * var(--column-header-x-padding)) 0;
 			border-radius: 2px;
-			background: var(--header-accent);
+			background-color: var(--header-accent);
 			box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-normal) 10%, transparent);
 			flex: 0 0 auto;
 		}

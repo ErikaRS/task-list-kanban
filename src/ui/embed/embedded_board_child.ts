@@ -65,6 +65,13 @@ export class EmbeddedBoardChild extends MarkdownRenderChild {
 	}
 
 	onload() {
+		// Prevent recursive mounting when a task card inside a live board or
+		// embedded board contains a `task-list-kanban` code block.
+		if (this.isInsideBoardContainer()) {
+			this.containerEl.addClass("task-list-kanban-embed");
+			this.renderNestedEmbedNotice();
+			return;
+		}
 		this.containerEl.addClass("task-list-kanban-embed");
 		const timers: EmbedTimers = {
 			setTimeout: (callback, delay) => window.setTimeout(callback, delay),
@@ -103,19 +110,46 @@ export class EmbeddedBoardChild extends MarkdownRenderChild {
 		initial = false;
 		this.register(unsubscribe);
 
+		const startIfAllowed = () => {
+			if (this.isInsideBoardContainer()) {
+				controller.stop();
+				stateStore.set({
+					kind: "error",
+					title: "Nested kanban boards aren't supported.",
+					messages: ["Move this task-list-kanban block outside the board or task card."],
+				});
+				return;
+			}
+			controller.start();
+		};
+
 		// Off-screen embeds parse nothing until scrolled near.
 		if (typeof IntersectionObserver === "undefined") {
-			controller.start();
+			startIfAllowed();
 			return;
 		}
 		this.observer = new IntersectionObserver((entries) => {
 			if (entries.some((entry) => entry.isIntersecting)) {
 				this.observer?.disconnect();
 				this.observer = undefined;
-				controller.start();
+				startIfAllowed();
 			}
 		}, { rootMargin: LAZY_MOUNT_ROOT_MARGIN });
 		this.observer.observe(this.containerEl);
+	}
+
+	private isInsideBoardContainer(): boolean {
+		return !!this.containerEl.parentElement?.closest(".task-list-kanban-embed, .task-list-kanban-view");
+	}
+
+	private renderNestedEmbedNotice(): void {
+		const wrapper = this.containerEl.createDiv({ cls: "tlk-embed" });
+		const alert = wrapper.createDiv({ cls: "tlk-embed-message is-error", attr: { role: "alert" } });
+		alert.createDiv({ cls: "tlk-embed-message-title", text: "Nested kanban boards aren't supported." });
+		alert.createDiv({
+			cls: "tlk-embed-message-detail",
+			text: "Move this task-list-kanban block outside the board or task card.",
+		});
 	}
 
 	onunload() {

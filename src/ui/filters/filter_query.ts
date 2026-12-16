@@ -76,7 +76,7 @@ const PRIORITY_RANKS: ReadonlyMap<string, number> = new Map([
 	["none", NONE_PRIORITY_WEIGHT],
 ]);
 
-const STATUS_VALUE_ALIASES: Record<string, string> = { todo: " " };
+const STATUS_VALUE_ALIASES: ReadonlyMap<string, string> = new Map([["todo", " "]]);
 
 export function emptyFilterQuery(): FilterQuery {
 	return { clauses: [] };
@@ -509,7 +509,7 @@ function propertyEquals(key: string, property: TaskProperty | undefined, value: 
 		if (rank !== undefined) return priorityRank(property) === rank;
 	}
 	if (!property || property.value === null) return false;
-	if (key === "status") return property.value === (STATUS_VALUE_ALIASES[value.toLowerCase()] ?? value);
+	if (key === "status") return property.value === (STATUS_VALUE_ALIASES.get(value.toLowerCase()) ?? value);
 	if (typeof property.value === "number") return property.value === parseNumber(value);
 	return propertyText(property.value).toLowerCase() === value.toLowerCase();
 }

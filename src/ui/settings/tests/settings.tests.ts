@@ -73,6 +73,14 @@ describe("getColumnValidationError", () => {
 		expect(error).toBeNull();
 	});
 
+	it("rejects non-hex column colors", () => {
+		const [column] = migrateColumnDefinitions(["Doing"]);
+		expect(getColumnValidationError([{ ...column!, color: "url(https://example.invalid/p)" }])).toBe(
+			'Column "Doing" color must be #RRGGBB.',
+		);
+		expect(getColumnValidationError([{ ...column!, color: "#a1b2c3" }])).toBeNull();
+	});
+
 	it("rejects a status-mode column with no marker", () => {
 		const [column] = migrateColumnDefinitions([
 			{ id: "doing" as ColumnTag, label: "Doing", matchMode: "status", matchTags: [] },

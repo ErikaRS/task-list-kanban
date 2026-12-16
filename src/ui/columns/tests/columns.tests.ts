@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { get } from "svelte/store";
-import { createCollapsedColumnsStore, createColumnStores, resolveDefaultColumnName, type ColumnTag } from "../columns";
+import { createCollapsedColumnsStore, createColumnData, createColumnStores, isColumnTag, resolveDefaultColumnName, type ColumnTag } from "../columns";
 import { createSettingsStore, defaultSettings } from "../../settings/settings_store";
 import { migrateColumnDefinitions } from "../definitions";
 
@@ -112,5 +112,16 @@ describe("createColumnStores", () => {
 			label: "High",
 			icon: "⏫",
 		});
+	});
+
+	it("ignores prototype-key column IDs and non-hex colors and guards isColumnTag lookups", () => {
+		const data = createColumnData([
+			{ id: "__proto__" as ColumnTag, label: "Bad", color: "url(https://example.invalid/p)", matchMode: "name", matchTags: [] },
+			{ id: "col-ok" as ColumnTag, label: "Ok", color: "red", matchMode: "name", matchTags: [] },
+		]);
+		expect(Object.getPrototypeOf(data.columnPlacementTagTable)).toBe(Object.prototype);
+		expect(data.columnColourTable["col-ok" as ColumnTag]).toBeUndefined();
+		expect(isColumnTag("constructor" as ColumnTag, data.columnTagTable)).toBe(false);
+		expect(isColumnTag("col-ok" as ColumnTag, data.columnTagTable)).toBe(true);
 	});
 });

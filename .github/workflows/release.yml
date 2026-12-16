@@ -15,21 +15,22 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22.x"
 
-      - name: Build plugin
+      - name: Build and verify plugin
         run: |
           npm ci
           npm run communitylint
           npm run build
+          npm test
 
       - name: Generate release-asset provenance
-        uses: actions/attest@v4
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
             main.js
@@ -42,7 +43,7 @@ jobs:
         run: |
           tag="${GITHUB_REF#refs/tags/}"
 
-          gh release create "$tag" \
+          gh release create \
             --title="$tag" \
             --draft \
-            main.js manifest.json styles.css
+            -- "$tag" main.js manifest.json styles.css

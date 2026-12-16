@@ -328,7 +328,7 @@
 
 		&.drop-hover {
 			border-color: color-mix(in srgb, var(--column-color, var(--interactive-accent)) 75%, transparent);
-			background: color-mix(in srgb, var(--column-color, var(--interactive-accent)) 10%, transparent);
+			background-color: color-mix(in srgb, var(--column-color, var(--interactive-accent)) 10%, transparent);
 		}
 
 		.tasks {
@@ -348,7 +348,7 @@
 				left: 8px;
 				right: 8px;
 				height: 2px;
-				background: var(--column-color, var(--interactive-accent));
+				background-color: var(--column-color, var(--interactive-accent));
 				pointer-events: none;
 			}
 
@@ -360,7 +360,7 @@
 				width: 10px;
 				height: 10px;
 				border-radius: 999px;
-				background: var(--column-color, var(--interactive-accent));
+				background-color: var(--column-color, var(--interactive-accent));
 				pointer-events: none;
 			}
 

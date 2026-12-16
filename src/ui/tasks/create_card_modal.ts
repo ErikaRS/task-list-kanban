@@ -36,8 +36,6 @@ interface BoardOption {
 	entry: BoardIndexEntry;
 	file: TFile;
 	settings: SettingValues;
-	overrides: Partial<SettingValues>;
-	boardContents: string;
 	fileOptions: TFile[];
 	pathScope?: PathScopeV2;
 	dailyNoteSource: DailyNoteSource;
@@ -78,8 +76,8 @@ async function loadBoardOptions(
 		const boardContents = await app.vault.cachedRead(file);
 		const overrides = parseKanbanSettingsOverridesFromViewData(boardContents);
 		let settings = resolveSettings(
-			inheritedSettingsFromGlobalSettings(globalSettings),
 			overrides,
+			inheritedSettingsFromGlobalSettings(globalSettings),
 		);
 		const pathScope = parseKanbanPathScopeFromViewData(boardContents);
 		if (pathScope?.active) {
@@ -104,7 +102,7 @@ async function loadBoardOptions(
 		const dailyNoteSource = getDailyNoteSource(app, settings.dailyNotePath ?? "");
 
 		options.push({
-			entry, file, settings, overrides, boardContents, fileOptions, pathScope, dailyNoteSource, isInScope,
+			entry, file, settings, fileOptions, pathScope, dailyNoteSource, isInScope,
 		});
 	}
 	return options;
@@ -285,9 +283,23 @@ class CreateCardModal extends Modal {
 				columnPlacementTagTable[column] ?? [column],
 			propertySchemaOption: board.settings.propertySchema ?? PropertySchemaOption.None,
 		});
-		const nextOverrides = {
-			...board.overrides,
-			lastUsedTaskFile: dailyNotePath ? DAILY_NOTE_TARGET : targetFile!.path,
+		const nextLastUsedTaskFile = dailyNotePath ? DAILY_NOTE_TARGET : targetFile!.path;
+		const updateBoardOverrides = (contents: string) => {
+			const currentOverrides = parseKanbanSettingsOverridesFromViewData(contents);
+			const currentPathScope = parseKanbanPathScopeFromViewData(contents);
+			return writeKanbanSettingsToViewData(
+				contents,
+				{ ...currentOverrides, lastUsedTaskFile: nextLastUsedTaskFile },
+				currentPathScope,
+			);
+		};
+		const processFile = async (target: TFile, transform: (contents: string) => string) => {
+			if (this.app.vault.process) {
+				await this.app.vault.process(target, transform);
+			} else {
+				const contents = await this.app.vault.read(target);
+				await this.app.vault.modify(target, transform(contents));
+			}
 		};
 
 		if (this.submitButtonEl) {
@@ -304,20 +316,15 @@ class CreateCardModal extends Modal {
 				)
 				: { file: targetFile!, created: false };
 			if (!created) {
-				const contents = await this.app.vault.read(file);
-				const nextContents = insertNewTask(contents, taskLine, board.settings);
-				await this.app.vault.modify(
-					file,
-					file.path === board.file.path
-						? writeKanbanSettingsToViewData(nextContents, nextOverrides, board.pathScope)
-						: nextContents,
-				);
+				await processFile(file, (contents) => {
+					const nextContents = insertNewTask(contents, taskLine, board.settings);
+					return file.path === board.file.path
+						? updateBoardOverrides(nextContents)
+						: nextContents;
+				});
 			}
 			if (file.path !== board.file.path) {
-				await this.app.vault.modify(
-					board.file,
-					writeKanbanSettingsToViewData(board.boardContents, nextOverrides, board.pathScope),
-				);
+				await processFile(board.file, updateBoardOverrides);
 			}
 			new Notice("Card added.");
 			this.close();

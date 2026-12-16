@@ -796,6 +796,20 @@ describe("Per-field fault tolerance", () => {
 		expect(overrides.columns?.map((column) => column.id)).toEqual(["col-good"]);
 		expect(overrides.savedViews).toEqual([{ id: "v1", name: "Valid", query: "tag:work" }]);
 	});
+
+	it("drops non-hex column colors and regenerates prototype-key column IDs", () => {
+		const overrides = parseSettingsOverrides(
+			'{"columns":[{"id":"__proto__","label":"Proto","color":"url(https://example.invalid/x)","matchMode":"name","matchTags":[]},{"id":"constructor","label":"Safe","color":"#12ab34","matchMode":"name","matchTags":[]}],"manualOrder":{"__proto__":["a.md::1"],"ok":["b.md::2"]}}',
+		);
+		expect(overrides.columns).toHaveLength(2);
+		expect(overrides.columns?.[0]?.id).toBe("column-proto");
+		expect(overrides.columns?.[0]?.color).toBeUndefined();
+		expect(overrides.columns?.[1]?.id).toBe("column-safe");
+		expect(overrides.columns?.[1]?.color).toBe("#12ab34");
+		const defaultManualOrder = overrides.manualOrder?.[DEFAULT_GROUP_BUCKET_ID];
+		expect(defaultManualOrder).toEqual({ ok: ["b.md::2"] });
+		expect(Object.getPrototypeOf(defaultManualOrder)).toBe(Object.prototype);
+	});
 });
 
 describe("Collapsed groups configuration", () => {
