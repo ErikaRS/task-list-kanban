@@ -117,6 +117,13 @@
 	}
 	.matrix-desktop.fill-viewport { min-width: 100%; }
 	.matrix-summary, .axis-column-band, .axis-row, .axis-row-band { grid-column: 1 / -1; }
+	/* Bands stick one border-width below the scrollport so they line up with
+	   the archive pane. The grid's own top border scrolls away, so each band
+	   paints it above itself: otherwise cards show through that strip (#240).
+	   At rest the shadow lies on a border of the same color. */
+	.matrix-summary, .axis-column-band, .axis-row-band {
+		box-shadow: 0 calc(-1 * var(--border-width)) 0 var(--background-modifier-border);
+	}
 	.matrix-summary {
 		position: sticky;
 		top: var(--border-width);
