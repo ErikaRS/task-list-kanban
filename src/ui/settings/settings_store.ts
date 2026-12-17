@@ -162,16 +162,23 @@ export type SavedGrouping = z.infer<typeof savedGroupingSchema>;
 export type SavedView = z.infer<typeof savedViewSchema>;
 export type SavedViewProperties = Omit<SavedView, "id" | "name">;
 
+const columnDateRuleSchema = z.object({
+	minDays: z.number().int().optional(),
+	maxDays: z.number().int().optional(),
+});
+
 const columnDefinitionSchema = z.object({
 	id: z.string(),
 	label: z.string(),
 	color: z.string().optional().transform((value) => sanitizeColumnColor(value)),
-	matchMode: z.enum(["name", "tags", "status", "priority", "text", "file"]).default("name"),
+	matchMode: z.enum(["name", "tags", "status", "priority", "text", "file", "date"]).default("name"),
 	matchTags: z.array(z.string()).default([]),
 	matchStatus: z.string().optional(),
 	matchPriority: z.string().optional(),
 	matchPropertySchema: z.enum([PropertySchemaOption.TasksPlugin, PropertySchemaOption.Dataview]).optional(),
 	matchFile: z.string().optional(),
+	matchDateProperty: z.enum(["due", "scheduled", "start"]).optional(),
+	matchDateRule: columnDateRuleSchema.optional(),
 });
 
 const manualOrderEntriesSchema = z.array(z.string());

@@ -241,20 +241,11 @@ export function getQuickActionLabel(quickAction: QuickActionSettings | undefined
 	return quickAction?.name?.trim() || DEFAULT_QUICK_ACTION_NAME;
 }
 
-const MS_PER_DAY = 86_400_000;
+import { addCalendarDays } from "../filters/date_filter";
 
-/**
- * Formats a UTC-midnight date (as returned by `getToday()` or `parseDateOnly`)
- * shifted by `days` calendar days as `YYYY-MM-DD`.
- */
-export function addCalendarDays(baseUtcMidnight: Date, days: number): string {
-	const shifted = new Date(Date.UTC(
-		baseUtcMidnight.getUTCFullYear(),
-		baseUtcMidnight.getUTCMonth(),
-		baseUtcMidnight.getUTCDate() + days,
-	));
-	return shifted.toISOString().slice(0, 10);
-}
+export { addCalendarDays };
+
+const MS_PER_DAY = 86_400_000;
 
 /** Exact calendar-day delta (`toIso - fromIso`), or null if either is invalid. */
 export function calendarDayDiff(fromIso: string, toIso: string): number | null {

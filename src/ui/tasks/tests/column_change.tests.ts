@@ -269,6 +269,85 @@ describe("completing a task", () => {
 			.toBe("- [x] Ship #note");
 	});
 
+	it("writes start-of-range dates, removes dates when leaving, swaps date properties, and preserves dates on Done/Archive", () => {
+		const today = new Date(Date.UTC(2026, 11, 17));
+		const overdueCol: ColumnDefinition = {
+			id: "overdue" as ColumnTag,
+			label: "Overdue",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { maxDays: -1 },
+		};
+		const todayCol: ColumnDefinition = {
+			id: "today" as ColumnTag,
+			label: "Today",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 0, maxDays: 0 },
+		};
+		const weekCol: ColumnDefinition = {
+			id: "week" as ColumnTag,
+			label: "Next 7 days",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 2, maxDays: 7 },
+		};
+		const schedCol: ColumnDefinition = {
+			id: "sched-tomorrow" as ColumnTag,
+			label: "Scheduled Tomorrow",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "scheduled",
+			matchDateRule: { minDays: 1, maxDays: 1 },
+		};
+		const dateCols = [overdueCol, todayCol, weekCol, schedCol];
+
+		const move = (
+			rawLine: string,
+			fromColumn: ColumnTag | undefined,
+			toColumn: ColumnTag | "done" | "uncategorised",
+			schema = PropertySchemaOption.TasksPlugin,
+		) => changeColumnTransform(rawLine, {
+			fromColumn,
+			toColumn,
+			columnDefinitions: dateCols,
+			propertySchemaOption: schema,
+			doneStatusMarker: "x",
+			addCompletionDate: toColumn === "done" ? "2026-12-17" : undefined,
+			today,
+		});
+
+		// Range column writes the start of the range (+2d = 2026-12-19).
+		expect(move("- [ ] Pay rent 📅 2026-12-17 ^abc", todayCol.id, weekCol.id))
+			.toBe("- [ ] Pay rent 📅 2026-12-19 ^abc");
+		// Open-past range (Overdue <= -1) backdates to upper bound (yesterday = 2026-12-16).
+		expect(move("- [ ] Pay rent 📅 2026-12-17", todayCol.id, overdueCol.id))
+			.toBe("- [ ] Pay rent 📅 2026-12-16");
+		// Different date property removes source property and upserts destination property.
+		expect(move("- [ ] Pay rent 📅 2026-12-17", todayCol.id, schedCol.id))
+			.toBe("- [ ] Pay rent ⏳ 2026-12-18");
+		// Uncategorized removes source date property.
+		expect(move("- [ ] Pay rent 📅 2026-12-17 ^abc", todayCol.id, "uncategorised"))
+			.toBe("- [ ] Pay rent ^abc");
+		// Done and Archive always preserve the date.
+		expect(move("- [ ] Pay rent 📅 2026-12-17", todayCol.id, "done"))
+			.toBe("- [x] Pay rent 📅 2026-12-17 ✅ 2026-12-17");
+		expect(archiveTransform("- [ ] Pay rent 📅 2026-12-17", {
+			fromColumn: todayCol.id,
+			columnDefinitions: dateCols,
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+			doneStatusMarker: "x",
+			wasDone: false,
+			addCompletionDate: "2026-12-17",
+		})).toBe("- [x] Pay rent 📅 2026-12-17 #archived ✅ 2026-12-17");
+		// Works identically under Dataview syntax.
+		expect(move("- [ ] Pay rent [due:: 2026-12-17]", todayCol.id, weekCol.id, PropertySchemaOption.Dataview))
+			.toBe("- [ ] Pay rent [due:: 2026-12-19]");
+	});
+
 });
 
 describe("archiveTransform", () => {

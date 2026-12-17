@@ -13,6 +13,7 @@ import {
 	isPlacementTag,
 	type PriorityColumnSchema,
 	resolveMatchedColumnDefinition,
+	usesDateMatching,
 	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
@@ -163,7 +164,7 @@ export function placeTaskLine(
 	reading: TaskLineReading,
 	columnDefinitions: ColumnDefinition[],
 	propertySchema: PropertySchemaOption,
-	{ statusPlaces = true, filePlaces = true }: { statusPlaces?: boolean; filePlaces?: boolean } = {},
+	{ statusPlaces = true, filePlaces = true, today }: { statusPlaces?: boolean; filePlaces?: boolean; today?: Date } = {},
 ): TaskPlacement {
 	const matched = resolveMatchedColumnDefinition(columnDefinitions, {
 		tags: facts.tags,
@@ -177,6 +178,8 @@ export function placeTaskLine(
 			? PropertySchemaOption.Dataview
 			: undefined,
 		priorities: getTaskPriorityMatchValues(facts.rawLine, columnDefinitions, propertySchema, reading.properties),
+		properties: reading.properties,
+		today,
 	});
 	let taggedColumn: ColumnTag | undefined;
 	if (matched) {
@@ -234,10 +237,11 @@ export function resolveTaskColumn(
 	parentColumn: BoardColumn | undefined,
 	columnDefinitions: ColumnDefinition[],
 	propertySchema: PropertySchemaOption,
+	today?: Date,
 ): { column: BoardColumn; placement?: TaskPlacement } {
 	if (parentColumn === undefined) {
 		if (reading.done) return { column: "done" };
-		const placement = placeTaskLine(facts, reading, columnDefinitions, propertySchema);
+		const placement = placeTaskLine(facts, reading, columnDefinitions, propertySchema, { today });
 		return { column: placement.column ?? "uncategorised", placement };
 	}
 	if (reading.done || reading.cancelled) return { column: parentColumn };
@@ -246,7 +250,7 @@ export function resolveTaskColumn(
 		reading,
 		columnDefinitions,
 		propertySchema,
-		{ statusPlaces: subtaskStatusPlaces(facts.status), filePlaces: false },
+		{ statusPlaces: subtaskStatusPlaces(facts.status), filePlaces: false, today },
 	);
 	return { column: placement.column ?? parentColumn, placement };
 }
@@ -257,7 +261,16 @@ function columnFromLine(facts: TaskLineFacts, matched: ColumnDefinition | undefi
 		if (tag === "done") return "done";
 		if (matched && isPlacementTag(matched, tag)) return matched.id;
 	}
-	if (matched && (usesStatusMatching(matched) || usesPriorityMatching(matched) || usesTextMatching(matched) || usesFileMatching(matched))) {
+	if (
+		matched
+		&& (
+			usesStatusMatching(matched)
+			|| usesPriorityMatching(matched)
+			|| usesTextMatching(matched)
+			|| usesFileMatching(matched)
+			|| usesDateMatching(matched)
+		)
+	) {
 		return matched.id;
 	}
 	return undefined;

@@ -28,6 +28,8 @@ import { pathScopeMatchesLegacy, type PathScopeV2 } from "../tasks/path_scope";
 import { getMarkerSettings, updateMapsFromFile, type Metadata } from "../tasks/tasks";
 import type { FileTaskForestCache } from "../tasks/file_forest_cache";
 import type { Task } from "../tasks/task";
+import { hasDateColumns } from "../columns/definitions";
+import { formatUtcDayKey, localCalendarDay } from "../filters/date_filter";
 
 /**
  * What a snapshot needs from the app, narrowed so tests can fake it with
@@ -153,6 +155,7 @@ export async function parseBoardTasks(
 	host: Pick<BoardSnapshotHost, "cachedRead" | "forestCache">,
 	settings: SettingValues,
 	inScopeFiles: readonly TFile[],
+	today?: Date,
 ): Promise<Task[]> {
 	const columnDefinitionsStore = readable(settings.columns);
 	const markerSettings = getMarkerSettings(settings);
@@ -189,6 +192,7 @@ export async function parseBoardTasks(
 				},
 				columnDefinitionsStore,
 				forestCache: host.forestCache,
+				today,
 				...markerSettings,
 			});
 		}
@@ -224,10 +228,15 @@ export function createBoardSnapshotCache(
 				entries.delete(boardPath);
 				return undefined;
 			}
-			const key = boardParseKey(scope.settings, scope.inScopeFiles);
+			const today = localCalendarDay(now);
+			const key = boardParseKey(
+				scope.settings,
+				scope.inScopeFiles,
+				hasDateColumns(scope.settings.columns) ? { day: formatUtcDayKey(today) } : undefined,
+			);
 			let entry = entries.get(boardPath);
 			if (!entry || entry.key !== key) {
-				const tasks = parseBoardTasks(host, scope.settings, scope.inScopeFiles);
+				const tasks = parseBoardTasks(host, scope.settings, scope.inScopeFiles, today);
 				entry = { key, tasks };
 				// A failed parse must not stay cached.
 				tasks.catch(() => {

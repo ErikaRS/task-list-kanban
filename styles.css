@@ -1558,6 +1558,54 @@ If your plugin does not need CSS, delete this file.
 	display: none;
 }
 
+.column-editor-date-presets {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.column-editor-date-preset {
+	height: auto;
+	padding: 2px 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	cursor: pointer;
+}
+
+.column-editor-date-preset:hover,
+.column-editor-date-preset:focus-visible {
+	color: var(--text-normal);
+	background: var(--background-modifier-hover);
+}
+
+.column-editor-date-preset.is-active {
+	border-color: var(--interactive-accent);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.column-editor-field-date-offsets {
+	flex-wrap: wrap;
+}
+
+.column-editor-date-offset-input {
+	width: 78px;
+}
+
+.column-editor-date-separator {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.column-editor-date-preview {
+	font-size: var(--font-ui-smaller);
+	line-height: 1.35;
+}
+
 .column-editor-inline-label {
 	flex: 0 0 auto;
 	color: var(--text-muted);

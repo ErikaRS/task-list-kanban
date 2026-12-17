@@ -587,4 +587,148 @@ describe("file columns and same-axis conflict rules (SPEC 0073)", () => {
 			}),
 		).toEqual({ kind: "column-only", changeColumn: true });
 	});
+
+	it("enforces schema guard and date × date drop rules for relative-date columns (SPEC 0074)", () => {
+		const today = new Date(Date.UTC(2026, 11, 17));
+		const overdueCol: ColumnDefinition = {
+			id: "col-overdue" as ColumnTag,
+			label: "Overdue",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { maxDays: -1 },
+		};
+		const todayCol: ColumnDefinition = {
+			id: "col-today" as ColumnTag,
+			label: "Today",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 0, maxDays: 0 },
+		};
+		const weekCol: ColumnDefinition = {
+			id: "col-week" as ColumnTag,
+			label: "Next 7 days",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 1, maxDays: 7 },
+		};
+		const dateCols = [overdueCol, todayCol, weekCol];
+		const dueSource: GroupSource = { kind: "property", key: "due" };
+		const dragFromToday = dragging({
+			fromColumn: todayCol.id,
+			fromSecondaryId: `property:due:date:${today.getTime()}`,
+		});
+
+		// Without a property schema, dropping into a date column is refused.
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: weekCol.id,
+				secondaryId: "__default__",
+				bucketMeta: undefined,
+				fileGroupTargetFilePath: null,
+				canWriteProperties: false,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toBeNull();
+
+		// Same-lane drop into another due column → column wins.
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: weekCol.id,
+				secondaryId: `property:due:date:${today.getTime()}`,
+				bucketMeta: { source: dueSource, value: today },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+
+		// Cross-lane drop into a date inside Next 7 days (+3d = Dec 20) → accepted with exact lane date.
+		const dec20 = new Date(Date.UTC(2026, 11, 20));
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: weekCol.id,
+				secondaryId: `property:due:date:${dec20.getTime()}`,
+				bucketMeta: { source: dueSource, value: dec20 },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toEqual({ kind: "set-property", key: "due", value: dec20, changeColumn: true });
+
+		// Cross-lane drop into a date outside Next 7 days (+10d = Dec 27) → refused.
+		const dec27 = new Date(Date.UTC(2026, 11, 27));
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: weekCol.id,
+				secondaryId: `property:due:date:${dec27.getTime()}`,
+				bucketMeta: { source: dueSource, value: dec27 },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toBeNull();
+
+		// Cross-lane drop into Overdue synthetic lane: accepted for Overdue column (writes yesterday), refused for Today.
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: overdueCol.id,
+				secondaryId: "property:due:__overdue__",
+				bucketMeta: { source: dueSource, value: null },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: todayCol.id,
+				secondaryId: "property:due:__overdue__",
+				bucketMeta: { source: dueSource, value: null },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toBeNull();
+
+		// Cross-lane drop onto Uncategorized: refused for claimed date (Dec 20), allowed for unclaimed date (Dec 27).
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: "uncategorised",
+				secondaryId: `property:due:date:${dec20.getTime()}`,
+				bucketMeta: { source: dueSource, value: dec20 },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toBeNull();
+		expect(
+			deriveDropPlan({
+				dragging: dragFromToday,
+				column: "uncategorised",
+				secondaryId: `property:due:date:${dec27.getTime()}`,
+				bucketMeta: { source: dueSource, value: dec27 },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: dateCols,
+				today,
+			}),
+		).toEqual({ kind: "set-property", key: "due", value: dec27, changeColumn: true });
+	});
 });

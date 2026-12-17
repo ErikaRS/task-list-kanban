@@ -13,12 +13,17 @@ import {
 } from "../../parsing/tags/note_tags";
 import { getSchemaImpl } from "../../parsing/properties";
 import {
+	dateMatchesColumnRule,
+	getColumnDateProperty,
+	getColumnDateRule,
 	getColumnText,
 	getColumnPriority,
 	getColumnPrioritySchema,
 	getColumnStatus,
 	isPlacementTag,
+	resolveDateColumnWriteDate,
 } from "../columns/definitions";
+import { getToday } from "../filters/date_filter";
 import { replacePlacementTags } from "./column_change";
 import { parseSourceTaskLine } from "./source_block";
 import { placeTaskLine, readTaskLine } from "./task_reading";
@@ -53,6 +58,8 @@ export interface NewTaskLineOptions {
 	noteTags?: ReadonlySet<string>;
 	/** Vault-relative path of the destination note (SPEC 0073). */
 	filePath?: string;
+	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
+	today?: Date;
 }
 
 export function buildNewTaskLine({
@@ -67,6 +74,7 @@ export function buildNewTaskLine({
 	additionalText = [],
 	noteTags = EMPTY_NOTE_TAGS,
 	filePath,
+	today = getToday(),
 }: NewTaskLineOptions): string {
 	validateMarkdownBody(content);
 	const [header, ...continuation] = sourceLines(content);
@@ -105,11 +113,27 @@ export function buildNewTaskLine({
 		taskLine = priorityAdapter.upsertPriority(taskLine, priority);
 	}
 
+	const columnDateProp = getColumnDateProperty(columnDefinition);
+	const columnDateRule = getColumnDateRule(columnDefinition);
+	const columnWriteDate = resolveDateColumnWriteDate(columnDefinition, today);
+	if (adapter && columnDateProp && columnWriteDate) {
+		taskLine = adapter.upsertDate(taskLine, columnDateProp, columnWriteDate);
+	}
+
 	if (adapter && groupProperty) {
-		// Applied before the entered dates so a date typed in the new-task form wins.
-		const transform = createSwimlanePropertyTransform(adapter, groupProperty.key, groupProperty.value);
-		if (transform) {
-			taskLine = transform(taskLine);
+		// If the column itself defines a relative-date rule on the same property,
+		// inherit the swimlane's exact date only when it satisfies the column's range.
+		const conflictsWithDateColumn =
+			columnDateProp !== undefined
+			&& columnDateRule !== undefined
+			&& groupProperty.key === columnDateProp
+			&& !(groupProperty.value instanceof Date && dateMatchesColumnRule(groupProperty.value, columnDateRule, today));
+		if (!conflictsWithDateColumn) {
+			// Applied before the entered dates so a date typed in the new-task form wins.
+			const transform = createSwimlanePropertyTransform(adapter, groupProperty.key, groupProperty.value);
+			if (transform) {
+				taskLine = transform(taskLine);
+			}
 		}
 	}
 
@@ -135,7 +159,7 @@ export function buildNewTaskLine({
 		taskLine = addTextLiteral(taskLine, columnText);
 	}
 	if (noteTags.size > 0 && column !== "done") {
-		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags, filePath);
+		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags, filePath, today);
 	}
 	return indentMarkdownBody([taskLine + trailing, ...continuation].join("\n"), "  ");
 }
@@ -147,6 +171,7 @@ function cancelHijackingNoteTags(
 	propertySchemaOption: PropertySchemaOption,
 	noteTags: ReadonlySet<string>,
 	filePath?: string,
+	today?: Date,
 ): string {
 	const schema = getSchemaImpl(propertySchemaOption);
 	const expectedColumn = targetColumn === "uncategorised" ? undefined : targetColumn;
@@ -161,6 +186,7 @@ function cancelHijackingNoteTags(
 			reading,
 			columnDefinitions,
 			propertySchemaOption,
+			{ today },
 		);
 		if (placement.column === expectedColumn) break;
 		if (placement.column === "done") {

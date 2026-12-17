@@ -11,6 +11,7 @@ import type { PathScopeV2 } from "../tasks/path_scope";
 import {
 	columnRuleSignature,
 	getColumnPrioritySchema,
+	usesDateMatching,
 	usesFileMatching,
 	usesPriorityMatching,
 } from "../columns/definitions";
@@ -37,8 +38,9 @@ export function getChangedColumnMatchRules(
 	return newSettings.columns.flatMap((newColumn) => {
 		const oldColumn = oldColumnsById.get(newColumn.id);
 		if (!oldColumn) return [];
-		// File columns never auto-move tasks between files on settings save (SPEC 0073).
+		// File and relative-date columns never auto-rewrite tasks on settings save (SPEC 0073, 0074).
 		if (usesFileMatching(oldColumn) || usesFileMatching(newColumn)) return [];
+		if (usesDateMatching(oldColumn) || usesDateMatching(newColumn)) return [];
 		if (columnRuleSignature(oldColumn) === columnRuleSignature(newColumn)) return [];
 
 		return [{ id: newColumn.id, oldColumn, newColumn }];

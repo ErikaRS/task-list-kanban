@@ -19,7 +19,11 @@ function makeFile(path: string, mtime: number): TFile {
 	} as unknown as TFile;
 }
 
-function harness(specs: Array<{ path: string; content?: string; board?: Partial<SettingValues> }>) {
+function harness(
+	specs: Array<{ path: string; content?: string; board?: Partial<SettingValues> }>,
+	initialNow: Date = new Date(2026, 10, 23, 9),
+) {
+	let currentNow = initialNow;
 	const files = new Map(specs.map((spec) => [spec.path, {
 		file: makeFile(spec.path, 1),
 		content: spec.content ?? "",
@@ -44,7 +48,7 @@ function harness(specs: Array<{ path: string; content?: string; board?: Partial<
 					?? null,
 				isBoardFile: (path) => files.get(path)?.payload !== undefined,
 				getGlobalViews: () => [],
-				now: () => new Date(2026, 10, 23, 9),
+				now: () => currentNow,
 			},
 			timers: {
 				setTimeout: (callback, delay) => setTimeout(callback, delay) as unknown as number,
@@ -60,6 +64,9 @@ function harness(specs: Array<{ path: string; content?: string; board?: Partial<
 		states,
 		cachedRead,
 		last: () => states.at(-1)!,
+		setNow(next: Date) {
+			currentNow = next;
+		},
 		edit(path: string, content: string) {
 			const entry = files.get(path)!;
 			entry.content = content;
@@ -186,6 +193,45 @@ describe("createEmbeddedBoardController", () => {
 		const controller = h.mount("board: Hass\nfilter: tag:hass");
 		await flush();
 		expect(cellTasks(h.last(), "column-todo")).toEqual(["Check sensor"]);
+		controller.stop();
+	});
+
+	it("re-buckets relative-date columns at local midnight without a file change (SPEC 0074)", async () => {
+		// 23:30 local time (already next day in UTC west of Greenwich) must still evaluate on Dec 17 local.
+		const lateEvening = new Date(2026, 11, 17, 23, 30, 0);
+		vi.setSystemTime(lateEvening);
+		const h = harness([
+			{
+				path: "boards/Dates.md",
+				board: {
+					propertySchema: "tasks" as never,
+					columns: [
+						{ id: "col-overdue" as never, label: "Overdue", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { maxDays: -1 } },
+						{ id: "col-today" as never, label: "Today", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { minDays: 0, maxDays: 0 } },
+						{ id: "col-tomorrow" as never, label: "Tomorrow", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { minDays: 1, maxDays: 1 } },
+					],
+				},
+			},
+			{
+				path: "boards/tasks.md",
+				content: "- [ ] Dec 17 task 📅 2026-12-17\n- [ ] Dec 18 task 📅 2026-12-18",
+			},
+		], lateEvening);
+
+		const controller = h.mount("board: Dates");
+		await flush();
+		expect(cellTasks(h.last(), "col-overdue")).toEqual([]);
+		expect(cellTasks(h.last(), "col-today")).toEqual(["Dec 17 task 📅 2026-12-17"]);
+		expect(cellTasks(h.last(), "col-tomorrow")).toEqual(["Dec 18 task 📅 2026-12-18"]);
+
+		// Cross local midnight into Dec 18: Dec 17 becomes Overdue and Dec 18 becomes Today.
+		const afterMidnight = new Date(2026, 11, 18, 0, 0, 2);
+		h.setNow(afterMidnight);
+		vi.setSystemTime(afterMidnight);
+		await vi.advanceTimersByTimeAsync(31 * 60 * 1_000);
+		expect(cellTasks(h.last(), "col-overdue")).toEqual(["Dec 17 task 📅 2026-12-17"]);
+		expect(cellTasks(h.last(), "col-today")).toEqual(["Dec 18 task 📅 2026-12-18"]);
+		expect(cellTasks(h.last(), "col-tomorrow")).toEqual([]);
 		controller.stop();
 	});
 });

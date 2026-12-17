@@ -3,7 +3,7 @@
 // same idea: a drop writes a signal only where that signal places the
 // subtask, and a drop that can't move anything is refused silently.
 import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
-import { usesFileMatching, usesStatusMatching } from "../columns/definitions";
+import { usesDateMatching, usesFileMatching, usesStatusMatching } from "../columns/definitions";
 import type { BoardColumn } from "./task_reading";
 
 /** A column only an open status reaches, which never places a subtask. */
@@ -11,9 +11,11 @@ export function placesOnlyOpenStatus(column: ColumnDefinition | undefined): bool
 	return !!column && usesStatusMatching(column) && column.matchStatus === " ";
 }
 
-/** A column that a subtask line's own metadata cannot place it into (SPEC 0070, 0073). */
-function cannotPlaceSubtask(column: ColumnDefinition | undefined): boolean {
-	return placesOnlyOpenStatus(column) || (!!column && usesFileMatching(column));
+/** A column that a subtask line's own metadata cannot place it into (SPEC 0070, 0073, 0074). */
+function cannotPlaceSubtask(column: ColumnDefinition | undefined, canWriteProperties = true): boolean {
+	return placesOnlyOpenStatus(column)
+		|| (!!column && usesFileMatching(column))
+		|| (!!column && usesDateMatching(column) && !canWriteProperties);
 }
 
 const definitionOf = (columns: ColumnDefinition[], target: string) => columns.find((column) => column.id === target);
@@ -35,10 +37,11 @@ export function movedCardDrop(
 	parentColumn: BoardColumn,
 	target: ColumnTag | DefaultColumns,
 	columns: ColumnDefinition[],
+	canWriteProperties = true,
 ): MovedCardDrop {
 	if (target === "done") return "move";
 	if (target === parentColumn || target === "uncategorised") return "reattach";
-	return cannotPlaceSubtask(definitionOf(columns, target)) ? "refuse" : "move";
+	return cannotPlaceSubtask(definitionOf(columns, target), canWriteProperties) ? "refuse" : "move";
 }
 
 /**
@@ -52,8 +55,9 @@ export function acceptsSubtaskRowDrop(
 	target: string,
 	columns: ColumnDefinition[],
 	rowDone: boolean,
+	canWriteProperties = true,
 ): boolean {
 	if (target === fromColumn || target === "uncategorised") return false;
 	if (target === "done") return !rowDone;
-	return !cannotPlaceSubtask(definitionOf(columns, target));
+	return !cannotPlaceSubtask(definitionOf(columns, target), canWriteProperties);
 }

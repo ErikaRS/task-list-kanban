@@ -19,15 +19,28 @@ import type { ColumnDefinition } from "../columns/columns";
 import {
 	columnRuleSignature,
 	createColumnId,
+	DATE_COLUMN_PRESETS,
+	DATE_COLUMN_PROPERTIES,
+	formatDateColumnDescription,
+	formatDateColumnPropertyLabel,
+	formatDateColumnSummary,
+	getColumnDateProperty,
+	getColumnDateRule,
 	getColumnFile,
 	getColumnPrioritySchema,
+	getDateColumnConditionKind,
 	getPriorityColumnLabel,
 	getStatusColumnLabel,
+	isDateColumnProperty,
+	MAX_DATE_COLUMN_OFFSET_DAYS,
 	normalizeColumnFile,
+	usesDateMatching,
 	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTagMatching,
+	type ColumnDateConditionKind,
+	type ColumnDateRule,
 } from "../columns/definitions";
 import { MarkdownFileSuggest } from "./suggest";
 import { moveColumnRelativeTo, type DropPosition } from "./column_reorder";
@@ -156,6 +169,7 @@ export class ColumnsSettingsEditor {
 		const originalColumn = this.getOriginalColumn(column.id);
 		if (!originalColumn) return false;
 		if (usesFileMatching(originalColumn) || usesFileMatching(column)) return false;
+		if (usesDateMatching(originalColumn) || usesDateMatching(column)) return false;
 		return columnRuleSignature(originalColumn) !== columnRuleSignature(column);
 	}
 
@@ -175,6 +189,14 @@ export class ColumnsSettingsEditor {
 
 	private canEditPriorityValue(column: ColumnDefinition): boolean {
 		return usesPriorityMatching(column) && getColumnPrioritySchema(column) === this.getActivePrioritySchema();
+	}
+
+	private canSelectDateMode(column: ColumnDefinition): boolean {
+		return !!this.getActivePrioritySchema() || usesDateMatching(column);
+	}
+
+	private canEditDateRule(column: ColumnDefinition): boolean {
+		return usesDateMatching(column) && !!this.getActivePrioritySchema();
 	}
 
 	private confirmRemoveColumn(column: ColumnDefinition) {
@@ -289,7 +311,7 @@ export class ColumnsSettingsEditor {
 
 		new Setting(section)
 			.setName("Keep column metadata when completing")
-			.setDesc("Keep column tags when completing or archiving, and matching text when archiving. Completing always preserves matching text and priority. Status-based columns cannot be kept.")
+			.setDesc("Keep column tags when completing or archiving, and matching text when archiving. Completing always preserves matching text, priority, and dates. Status-based columns cannot be kept.")
 			.addToggle((toggle) => {
 				toggle.setValue(this.settings.keepColumnTagOnCompletion ?? false);
 				toggle.onChange((value) => {
@@ -367,6 +389,11 @@ export class ColumnsSettingsEditor {
 	}
 
 	private getColumnMatchSummary(column: ColumnDefinition): string {
+		if (usesDateMatching(column)) {
+			const prop = getColumnDateProperty(column);
+			const rule = getColumnDateRule(column);
+			return prop && rule ? formatDateColumnSummary(prop, rule) : "Needs date rule";
+		}
 		if (usesFileMatching(column)) {
 			const file = getColumnFile(column);
 			return file ? (file.split("/").pop() ?? file) : "Needs file";
@@ -475,6 +502,12 @@ export class ColumnsSettingsEditor {
 		matchSummary.setText(this.getColumnMatchSummary(column));
 		if (usesFileMatching(column) && column.matchFile) {
 			matchSummary.title = column.matchFile;
+		} else if (usesDateMatching(column)) {
+			const prop = getColumnDateProperty(column);
+			const rule = getColumnDateRule(column);
+			if (prop && rule) {
+				matchSummary.title = formatDateColumnDescription(prop, rule);
+			}
 		}
 		matchSummary.setAttribute("aria-haspopup", "dialog");
 		matchSummary.setAttribute("aria-expanded", activePopover === "match" ? "true" : "false");
@@ -600,6 +633,12 @@ export class ColumnsSettingsEditor {
 				text: "Priority",
 			});
 		}
+		if (this.canSelectDateMode(column)) {
+			matchModeSelect.createEl("option", {
+				value: "date",
+				text: "Date",
+			});
+		}
 		matchModeSelect.createEl("option", { value: "text", text: "Text" });
 		matchModeSelect.createEl("option", { value: "file", text: "File" });
 		matchModeSelect.value = column.matchMode;
@@ -610,7 +649,8 @@ export class ColumnsSettingsEditor {
 				matchModeSelect.value === "text" ||
 				matchModeSelect.value === "file" ||
 				matchModeSelect.value === "status" ||
-				(matchModeSelect.value === "priority" && activePrioritySchema)
+				(matchModeSelect.value === "priority" && activePrioritySchema) ||
+				(matchModeSelect.value === "date" && activePrioritySchema)
 					? matchModeSelect.value
 					: "name";
 			if (column.matchMode === "name" || column.matchMode === "text") {
@@ -619,29 +659,47 @@ export class ColumnsSettingsEditor {
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
 				column.matchFile = undefined;
+				column.matchDateProperty = undefined;
+				column.matchDateRule = undefined;
 			} else if (column.matchMode === "file") {
 				column.matchTags = [];
 				column.matchStatus = undefined;
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
 				column.matchFile = column.matchFile ?? "";
+				column.matchDateProperty = undefined;
+				column.matchDateRule = undefined;
 			} else if (column.matchMode === "status") {
 				column.matchTags = [];
 				column.matchStatus = column.matchStatus ?? " ";
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
 				column.matchFile = undefined;
+				column.matchDateProperty = undefined;
+				column.matchDateRule = undefined;
 			} else if (column.matchMode === "priority") {
 				column.matchTags = [];
 				column.matchStatus = undefined;
 				column.matchPriority = column.matchPriority ?? "medium";
 				column.matchPropertySchema = activePrioritySchema;
 				column.matchFile = undefined;
+				column.matchDateProperty = undefined;
+				column.matchDateRule = undefined;
+			} else if (column.matchMode === "date") {
+				column.matchTags = [];
+				column.matchStatus = undefined;
+				column.matchPriority = undefined;
+				column.matchPropertySchema = undefined;
+				column.matchFile = undefined;
+				column.matchDateProperty = column.matchDateProperty ?? "due";
+				column.matchDateRule = column.matchDateRule ?? { minDays: 0, maxDays: 0 };
 			} else {
 				column.matchStatus = undefined;
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
 				column.matchFile = undefined;
+				column.matchDateProperty = undefined;
+				column.matchDateRule = undefined;
 				this.focusTagEditorColumnId = column.id;
 			}
 			this.activeColumnPopover = { columnId: column.id, kind: "match" };
@@ -856,6 +914,183 @@ export class ColumnsSettingsEditor {
 				});
 			}
 		}
+		if (usesDateMatching(column)) {
+			this.renderDateMatchControls(column, matchPopover, summaryButton);
+		}
 		this.mountColumnPopoverDismiss(matchPopover, summaryButton);
+	}
+
+	private renderDateMatchControls(
+		column: ColumnDefinition,
+		matchPopover: HTMLDivElement,
+		summaryButton: HTMLButtonElement,
+	): void {
+		if (!this.canEditDateRule(column)) {
+			const prop = getColumnDateProperty(column);
+			const rule = getColumnDateRule(column);
+			const currentLabel = prop && rule ? `${formatDateColumnSummary(prop, rule)}. ` : "";
+			matchPopover.createDiv({
+				cls: "setting-item-description",
+				text: `${currentLabel}Switch Property schema to Tasks plugin or Dataview to edit or activate this date column.`,
+			});
+			return;
+		}
+
+		const propertyField = matchPopover.createDiv({
+			cls: "column-editor-popover-field column-editor-field-date-property",
+		});
+		propertyField.createDiv({ cls: "column-editor-inline-label", text: "Date field" });
+		const propertySelect = propertyField.createEl("select");
+		propertySelect.addClass("dropdown");
+		propertySelect.setAttribute("aria-label", `${column.label || "Column"} date property`);
+		for (const property of DATE_COLUMN_PROPERTIES) {
+			propertySelect.createEl("option", {
+				value: property,
+				text: formatDateColumnPropertyLabel(property),
+			});
+		}
+		propertySelect.value = column.matchDateProperty ?? "due";
+
+		const presetsRow = matchPopover.createDiv({ cls: "column-editor-date-presets" });
+		const presetButtons: Array<{ rule: ColumnDateRule; button: HTMLButtonElement }> = [];
+		for (const preset of DATE_COLUMN_PRESETS) {
+			const btn = presetsRow.createEl("button", {
+				text: preset.label,
+				cls: "column-editor-date-preset",
+			});
+			btn.type = "button";
+			btn.addEventListener("click", () => {
+				column.matchDateRule = { ...preset.rule };
+				this.activeColumnPopover = { columnId: column.id, kind: "match" };
+				this.render();
+				this.host.onChanged();
+			});
+			presetButtons.push({ rule: preset.rule, button: btn });
+		}
+
+		const conditionKind = getDateColumnConditionKind(column.matchDateRule);
+		const conditionField = matchPopover.createDiv({
+			cls: "column-editor-popover-field column-editor-field-date-condition",
+		});
+		conditionField.createDiv({ cls: "column-editor-inline-label", text: "When" });
+		const conditionSelect = conditionField.createEl("select");
+		conditionSelect.addClass("dropdown");
+		conditionSelect.setAttribute("aria-label", `${column.label || "Column"} date condition`);
+		const conditionOptions: Array<{ value: ColumnDateConditionKind; label: string }> = [
+			{ value: "exact", label: "Exact day" },
+			{ value: "between", label: "Between" },
+			{ value: "on-or-before", label: "On or before" },
+			{ value: "on-or-after", label: "On or after" },
+		];
+		for (const option of conditionOptions) {
+			conditionSelect.createEl("option", { value: option.value, text: option.label });
+		}
+		conditionSelect.value = conditionKind;
+		conditionSelect.addEventListener("change", () => {
+			const nextKind = conditionSelect.value as ColumnDateConditionKind;
+			const current = column.matchDateRule ?? {};
+			if (nextKind === "exact") {
+				const day = current.minDays ?? current.maxDays ?? 0;
+				column.matchDateRule = { minDays: day, maxDays: day };
+			} else if (nextKind === "between") {
+				const from = current.minDays ?? 1;
+				const to = Math.max(from, current.maxDays ?? Math.max(from, 7));
+				column.matchDateRule = { minDays: from, maxDays: to };
+			} else if (nextKind === "on-or-before") {
+				column.matchDateRule = { maxDays: current.maxDays ?? current.minDays ?? -1 };
+			} else {
+				column.matchDateRule = { minDays: current.minDays ?? current.maxDays ?? 1 };
+			}
+			this.activeColumnPopover = { columnId: column.id, kind: "match" };
+			this.render();
+			this.host.onChanged();
+		});
+
+		const offsetsField = matchPopover.createDiv({
+			cls: "column-editor-popover-field column-editor-field-date-offsets",
+		});
+		offsetsField.createDiv({ cls: "column-editor-inline-label", text: "Days" });
+		const previewEl = matchPopover.createDiv({ cls: "setting-item-description column-editor-date-preview" });
+
+		const parseDayInput = (raw: string): number | undefined => {
+			const trimmed = raw.trim();
+			if (!/^-?\d+$/.test(trimmed)) return undefined;
+			const parsed = Number(trimmed);
+			return Number.isSafeInteger(parsed) ? parsed : undefined;
+		};
+
+		const refreshDatePreview = () => {
+			summaryButton.setText(this.getColumnMatchSummary(column));
+			const prop = getColumnDateProperty(column);
+			const rule = getColumnDateRule(column);
+			const description = prop && rule
+				? formatDateColumnDescription(prop, rule)
+				: "Enter whole-number day offsets (0 = today, 1 = tomorrow, -1 = yesterday).";
+			summaryButton.title = prop && rule ? description : "";
+			previewEl.setText(description);
+			for (const entry of presetButtons) {
+				const matches =
+					column.matchDateRule?.minDays === entry.rule.minDays
+					&& column.matchDateRule?.maxDays === entry.rule.maxDays;
+				entry.button.toggleClass("is-active", matches);
+			}
+		};
+
+		const createDayInput = (
+			initialValue: number | undefined,
+			ariaLabel: string,
+			placeholder: string,
+			onUpdate: (value: number | undefined) => void,
+		) => {
+			const input = offsetsField.createEl("input", {
+				type: "number",
+				value: initialValue !== undefined ? String(initialValue) : "",
+				placeholder,
+			});
+			input.addClass("setting-input", "column-editor-date-offset-input");
+			input.min = String(-MAX_DATE_COLUMN_OFFSET_DAYS);
+			input.max = String(MAX_DATE_COLUMN_OFFSET_DAYS);
+			input.step = "1";
+			input.setAttribute("aria-label", ariaLabel);
+			input.addEventListener("input", () => {
+				onUpdate(parseDayInput(input.value));
+				refreshDatePreview();
+				this.host.onChanged();
+			});
+			return input;
+		};
+
+		const labelPrefix = column.label || "Column";
+		if (conditionKind === "exact") {
+			createDayInput(column.matchDateRule?.minDays, `${labelPrefix} days from today`, "0", (value) => {
+				column.matchDateRule = value !== undefined ? { minDays: value, maxDays: value } : {};
+			});
+		} else if (conditionKind === "between") {
+			createDayInput(column.matchDateRule?.minDays, `${labelPrefix} start days from today`, "1", (value) => {
+				column.matchDateRule = { ...column.matchDateRule, minDays: value };
+			});
+			offsetsField.createSpan({ cls: "column-editor-date-separator", text: "to" });
+			createDayInput(column.matchDateRule?.maxDays, `${labelPrefix} end days from today`, "7", (value) => {
+				column.matchDateRule = { ...column.matchDateRule, maxDays: value };
+			});
+		} else if (conditionKind === "on-or-before") {
+			createDayInput(column.matchDateRule?.maxDays, `${labelPrefix} max days from today`, "-1", (value) => {
+				column.matchDateRule = value !== undefined ? { maxDays: value } : {};
+			});
+		} else {
+			createDayInput(column.matchDateRule?.minDays, `${labelPrefix} min days from today`, "8", (value) => {
+				column.matchDateRule = value !== undefined ? { minDays: value } : {};
+			});
+		}
+
+		propertySelect.addEventListener("change", () => {
+			if (isDateColumnProperty(propertySelect.value)) {
+				column.matchDateProperty = propertySelect.value;
+				refreshDatePreview();
+				this.host.onChanged();
+			}
+		});
+
+		refreshDatePreview();
 	}
 }

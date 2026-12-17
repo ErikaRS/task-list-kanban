@@ -8,10 +8,14 @@ import {
 	columnRuleSignature,
 	getColumnPrioritySchema,
 	getPriorityColumnLabel,
+	isDateColumnProperty,
+	MAX_DATE_COLUMN_OFFSET_DAYS,
+	normalizeColumnDateRule,
 	normalizeColumnFile,
 	normalizePriorityMatchValue,
 	getStatusColumnLabel,
 	sanitizeColumnColor,
+	usesDateMatching,
 	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
@@ -149,10 +153,51 @@ export function getColumnValidationError(
 			}
 		}
 
+		if (usesDateMatching(column)) {
+			const originalColumn = originalColumnsById.get(column.id);
+			const dateRuleUnchanged =
+				!!originalColumn &&
+				usesDateMatching(originalColumn) &&
+				columnRuleSignature(originalColumn) === columnRuleSignature(column);
+			if (options.propertySchema === PropertySchemaOption.None) {
+				if (dateRuleUnchanged) {
+					continue;
+				}
+				errors.push(`Column "${label}" uses date matching, but task properties are disabled.`);
+				continue;
+			}
+			if (!isDateColumnProperty(column.matchDateProperty)) {
+				errors.push(`Column "${label}" must choose a date property (due, scheduled, or start).`);
+				continue;
+			}
+			const rawRule = column.matchDateRule;
+			if (!rawRule || (rawRule.minDays === undefined && rawRule.maxDays === undefined)) {
+				errors.push(`Column "${label}" must define a relative date offset or range.`);
+				continue;
+			}
+			if (
+				(rawRule.minDays !== undefined && (!Number.isInteger(rawRule.minDays) || Math.abs(rawRule.minDays) > MAX_DATE_COLUMN_OFFSET_DAYS))
+				|| (rawRule.maxDays !== undefined && (!Number.isInteger(rawRule.maxDays) || Math.abs(rawRule.maxDays) > MAX_DATE_COLUMN_OFFSET_DAYS))
+			) {
+				errors.push(`Column "${label}" date offsets must be whole numbers between -${MAX_DATE_COLUMN_OFFSET_DAYS} and ${MAX_DATE_COLUMN_OFFSET_DAYS} days.`);
+				continue;
+			}
+			if (rawRule.minDays !== undefined && rawRule.maxDays !== undefined && rawRule.minDays > rawRule.maxDays) {
+				errors.push(`Column "${label}" date range start cannot be after its end.`);
+				continue;
+			}
+			if (!normalizeColumnDateRule(rawRule)) {
+				errors.push(`Column "${label}" has an invalid relative date rule.`);
+				continue;
+			}
+		}
+
 		const signature = columnRuleSignature(column);
 		const existingLabel = seenSignatures.get(signature);
 		if (existingLabel) {
-			const criterion = usesFileMatching(column)
+			const criterion = usesDateMatching(column)
+				? "date rule"
+				: usesFileMatching(column)
 				? "file"
 				: usesStatusMatching(column)
 				? "status marker"

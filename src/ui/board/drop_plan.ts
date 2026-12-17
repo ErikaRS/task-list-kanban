@@ -5,9 +5,14 @@ import { isWritableSwimlanePropertyKey } from "../tasks/swimlane_property";
 import type { AxisBucket, PrimaryBucketId, SecondaryBucketId } from "./board_matrix";
 import type { TaskActions } from "../tasks/actions";
 import {
+	dateMatchesColumnRule,
+	getColumnDateProperty,
+	getColumnDateRule,
 	getColumnFile,
 	getColumnPrioritySchema,
+	getDateColumnWriteOffset,
 	normalizePriorityMatchValue,
+	usesDateMatching,
 	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
@@ -16,6 +21,7 @@ import {
 } from "../columns/definitions";
 import { PropertySchemaOption, UNIVERSAL_STATUS_PROPERTY_KEY } from "../../parsing/properties/property_schema";
 import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
+import { getToday } from "../filters/date_filter";
 
 export type ResolvedColumnFile = {
 	matchFile: string;
@@ -96,6 +102,7 @@ export function deriveDropPlan({
 	changeColumnOverride,
 	columnDefinitions = [],
 	columnTargetFilePath,
+	today = getToday(),
 }: {
 	dragging: DraggingData | null;
 	column: PrimaryBucketId;
@@ -107,13 +114,15 @@ export function deriveDropPlan({
 	canWriteProperties: boolean;
 	/** Used by collapsed group headers, which only change swimlane metadata. */
 	changeColumnOverride?: boolean;
-	/** Board columns for file-column targets and same-axis conflict rules (SPEC 0073). */
+	/** Board columns for file-column targets and same-axis conflict rules (SPEC 0073, 0074). */
 	columnDefinitions?: readonly ColumnDefinition[];
 	/**
 	 * Resolved in-scope target file path when `column` is a file column;
 	 * `null` when missing/outside scope; omitted falls back to the column's `matchFile`.
 	 */
 	columnTargetFilePath?: string | null;
+	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
+	today?: Date;
 }): DropPlan | null {
 	if (!dragging) return null;
 
@@ -135,6 +144,13 @@ export function deriveDropPlan({
 	// A file column whose file is missing or outside board scope cannot accept moves.
 	if (changeColumn && targetIsFileColumn && resolvedColumnFilePath === null) {
 		return null;
+	}
+
+	// A relative-date column requires a property schema (Tasks Plugin or Dataview) to write dates.
+	if (changeColumn && targetColumnDef && usesDateMatching(targetColumnDef)) {
+		if (!canWriteProperties || !getColumnDateProperty(targetColumnDef) || !getColumnDateRule(targetColumnDef)) {
+			return null;
+		}
 	}
 
 	const source = bucketMeta?.source;
@@ -257,6 +273,42 @@ export function deriveDropPlan({
 					}
 					return changeColumn ? { kind: "column-only", changeColumn: true } : null;
 				}
+				// Same-axis date × date rules (SPEC 0074):
+				// - Overdue lane: accept via column-only when the column writes a past date; otherwise refuse.
+				// - Concrete date lane inside column range: accept and write the lane's exact date.
+				// - Out-of-range or Unassigned lane: refuse.
+				if (targetColumnDef && usesDateMatching(targetColumnDef) && source.key === getColumnDateProperty(targetColumnDef)) {
+					const rule = getColumnDateRule(targetColumnDef);
+					if (!canWriteProperties || !rule) {
+						return null;
+					}
+					if (secondaryId === `property:${source.key}:__overdue__`) {
+						return getDateColumnWriteOffset(rule) < 0 && changeColumn
+							? { kind: "column-only", changeColumn: true }
+							: null;
+					}
+					if (!(bucketMeta?.value instanceof Date) || !dateMatchesColumnRule(bucketMeta.value, rule, today)) {
+						return null;
+					}
+					return {
+						kind: "set-property",
+						key: source.key,
+						value: bucketMeta.value,
+						changeColumn,
+					};
+				}
+				// A cross-lane date drop onto Uncategorized whose date is claimed by a date column on that key would bounce.
+				if (
+					column === "uncategorised"
+					&& bucketMeta?.value instanceof Date
+					&& columnDefinitions.some((candidate) => {
+						if (!usesDateMatching(candidate) || getColumnDateProperty(candidate) !== source.key) return false;
+						const rule = getColumnDateRule(candidate);
+						return !!rule && dateMatchesColumnRule(bucketMeta.value as Date, rule, today);
+					})
+				) {
+					return null;
+				}
 				// Reject drops onto lanes we cannot write back; accepting them
 				// would only change the column and the card would snap back to
 				// its original lane.
@@ -300,6 +352,7 @@ export function deriveCollapsedGroupDropPlan({
 	canWriteProperties,
 	columnDefinitions,
 	columnTargetFilePath,
+	today,
 }: Omit<Parameters<typeof deriveDropPlan>[0], "column" | "changeColumnOverride"> & {
 	column?: PrimaryBucketId;
 }): DropPlan | null {
@@ -321,6 +374,7 @@ export function deriveCollapsedGroupDropPlan({
 		changeColumnOverride: column === undefined ? false : undefined,
 		columnDefinitions,
 		columnTargetFilePath,
+		today,
 	});
 }
 

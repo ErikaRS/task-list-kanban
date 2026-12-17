@@ -6,6 +6,30 @@ import type {
 } from "../settings/settings_store";
 
 export const TODAY_FILTER_VALUE = "$TODAY";
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Formats a UTC-midnight date (as returned by `getToday()` or `parseDateOnly`)
+ * shifted by `days` calendar days as `YYYY-MM-DD`.
+ */
+export function addCalendarDays(baseUtcMidnight: Date, days: number): string {
+	const shifted = new Date(Date.UTC(
+		baseUtcMidnight.getUTCFullYear(),
+		baseUtcMidnight.getUTCMonth(),
+		baseUtcMidnight.getUTCDate() + days,
+	));
+	return shifted.toISOString().slice(0, 10);
+}
+
+/** Exact signed calendar-day delta (`toCalendarDay(value) - today`), 0 = today. */
+export function calendarDayOffset(value: Date, today: Date): number {
+	return Math.round((toCalendarDay(value).getTime() - today.getTime()) / MS_PER_DAY);
+}
+
+/** Formats a UTC-midnight day (as returned by `getToday()`) as `YYYY-MM-DD`. */
+export function formatUtcDayKey(utcMidnight: Date): string {
+	return utcMidnight.toISOString().slice(0, 10);
+}
 
 export const DATE_FILTER_OPERATORS: ReadonlyArray<{
 	value: DateFilterOperator;
@@ -20,14 +44,22 @@ export const DATE_FILTER_OPERATORS: ReadonlyArray<{
 ];
 
 /**
+ * Encodes the user's local calendar day of `now` as UTC midnight so it compares
+ * against `parseDateOnly()` values without timezone drift. Never reads UTC
+ * year/month/day from `now`, so late-evening local times stay on the local day.
+ */
+export function localCalendarDay(now: Date = new Date()): Date {
+	return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+}
+
+/**
  * UTC midnight of the user's local calendar day. Parsed date-only values are
  * stored as UTC midnight of their written calendar date (see parseDateOnly),
  * so encoding "today" the same way makes every comparison an exact
  * local-calendar-day comparison via getTime().
  */
 export function getToday(): Date {
-	const now = new Date();
-	return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+	return localCalendarDay(new Date());
 }
 
 /**
