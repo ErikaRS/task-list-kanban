@@ -6,7 +6,7 @@ Active specs stay here until their required implementation is complete and accep
 
 ## Active work and remaining validation
 
-- [0074 — Relative-Date Columns](SPEC_0074__IN_PROGRESS__RELATIVE_DATE_COLUMNS.md) — Refs [#267](https://github.com/ErikaRS/task-list-kanban/issues/267).
+None.
 
 ## Completed and historical specs
 
@@ -87,6 +87,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0071 — Configurable Quick Action](complete/SPEC_0071__COMPLETE__QUICK_ACTION.md) — Per-board (inheritable) named write shortcut applying any combination of Due/Scheduled/Start dates, priority, status marker, tags, and text literals via a card `lucide-zap` button (1-click when dateless; quick-pick date menu + Pick date… when dates are enabled) and Select-mode bulk menu. Owner confirmed manual acceptance on 2026-12-13. Refs [#245](https://github.com/ErikaRS/task-list-kanban/issues/245).
 - [0072 — Performance Pass (UI Reactivity, Vault I/O, and Hot Loops)](complete/SPEC_0072__COMPLETE__PERFORMANCE_PASS.md) — UI reactivity, vault/archive/dashboard I/O, and parsing/matching/sorting hot-loop optimizations preserving architecture clarity. Owner confirmed manual acceptance on 2026-12-15; implemented in [b5af552](https://github.com/ErikaRS/task-list-kanban/commit/b5af552).
 - [0073 — File-Matched Columns and Same-Axis Drop Conflict Rules](complete/SPEC_0073__COMPLETE__FILE_COLUMNS.md) — Single-file column match mode (`matchMode: "file"`) moving task blocks across files and targeting that file on task creation, plus unified column-wins / conflicting cross-lane drop refusal for `file × file`, `priority × priority`, and `status × status`. Owner confirmed manual acceptance on 2026-12-17; implemented in [490e867](https://github.com/ErikaRS/task-list-kanban/commit/490e867). Refs [#263](https://github.com/ErikaRS/task-list-kanban/issues/263).
+- [0074 — Relative-Date Columns](complete/SPEC_0074__COMPLETE__RELATIVE_DATE_COLUMNS.md) — Schema-agnostic relative-date column match mode (`matchMode: "date"`) for `due`, `scheduled`, and `start` supporting exact offsets and bounded/open-ended ranges, start-of-range drop/creation writes (with upper-bound backdating for open-past ranges), same-axis `date × date` drop rules, and local-midnight rollover across live boards, embeds, and dashboard counts. Owner confirmed manual acceptance on 2026-12-17; implemented in [#268](https://github.com/ErikaRS/task-list-kanban/pull/268). Refs [#267](https://github.com/ErikaRS/task-list-kanban/issues/267).
 
 ## Numbering and maintenance
 
