@@ -6,7 +6,7 @@
 	import { TFile } from "obsidian";
 	import { isDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
-	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
+	import { deriveCollapsedGroupDropPlan, executeDropPlan, resolveColumnTargetFile } from "./drop_plan";
 	import { getPropertyWriteAdapter } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
 
@@ -23,7 +23,7 @@
 	export let column: PrimaryBucketId | undefined = undefined;
 
 	const boardContext = getBoardContext();
-	$: ({ app, taskActions, excludedTags, propertySchemaOption } = $boardContext);
+	$: ({ app, taskActions, columnDefinitions, excludedTags, propertySchemaOption } = $boardContext);
 
 	$: fileGroupTargetFile = (() => {
 		if (!app || bucket.meta?.source?.kind !== "file" || typeof bucket.meta.value !== "string") return null;
@@ -32,6 +32,15 @@
 	})();
 	$: readonly = taskActions === undefined;
 	$: draggingData = readonly ? null : $isDraggingStore;
+	$: effectiveDropColumn = column ?? ((draggingData?.fromColumn ?? "uncategorised") as PrimaryBucketId);
+	$: resolvedColumnFile = draggingData && app
+		? resolveColumnTargetFile(
+			effectiveDropColumn,
+			columnDefinitions,
+			app.vault,
+			taskActions?.isPathInScope,
+		)
+		: null;
 	$: groupDropPlan = collapsible && isCollapsed && draggingData
 		? deriveCollapsedGroupDropPlan({
 			dragging: draggingData,
@@ -40,6 +49,8 @@
 			bucketMeta: bucket.meta,
 			fileGroupTargetFilePath: fileGroupTargetFile?.path ?? null,
 			canWriteProperties: getPropertyWriteAdapter(propertySchemaOption) !== null,
+			columnDefinitions,
+			columnTargetFilePath: resolvedColumnFile ? (resolvedColumnFile.file?.path ?? null) : undefined,
 		})
 		: null;
 

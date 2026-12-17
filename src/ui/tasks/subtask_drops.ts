@@ -3,12 +3,17 @@
 // same idea: a drop writes a signal only where that signal places the
 // subtask, and a drop that can't move anything is refused silently.
 import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
-import { usesStatusMatching } from "../columns/definitions";
+import { usesFileMatching, usesStatusMatching } from "../columns/definitions";
 import type { BoardColumn } from "./task_reading";
 
 /** A column only an open status reaches, which never places a subtask. */
 export function placesOnlyOpenStatus(column: ColumnDefinition | undefined): boolean {
 	return !!column && usesStatusMatching(column) && column.matchStatus === " ";
+}
+
+/** A column that a subtask line's own metadata cannot place it into (SPEC 0070, 0073). */
+function cannotPlaceSubtask(column: ColumnDefinition | undefined): boolean {
+	return placesOnlyOpenStatus(column) || (!!column && usesFileMatching(column));
 }
 
 const definitionOf = (columns: ColumnDefinition[], target: string) => columns.find((column) => column.id === target);
@@ -23,7 +28,8 @@ export type MovedCardDrop =
 /**
  * A moved card dropped on a column: onto Done it is ticked (and returns to
  * its parent); onto its parent's column or Uncategorized it reattaches;
- * onto a column only an open status reaches nothing could place it.
+ * onto a column only an open status reaches, or a file column other than its
+ * parent's, nothing on its line could place it.
  */
 export function movedCardDrop(
 	parentColumn: BoardColumn,
@@ -32,14 +38,14 @@ export function movedCardDrop(
 ): MovedCardDrop {
 	if (target === "done") return "move";
 	if (target === parentColumn || target === "uncategorised") return "reattach";
-	return placesOnlyOpenStatus(definitionOf(columns, target)) ? "refuse" : "move";
+	return cannotPlaceSubtask(definitionOf(columns, target)) ? "refuse" : "move";
 }
 
 /**
  * Whether a subtask row on a card in `fromColumn` can be dropped on a
- * column: not the column it is already in, nor Uncategorized or a column
- * only an open status reaches (it would just ride along), nor Done when the
- * row is already done.
+ * column: not the column it is already in, nor Uncategorized, a file column,
+ * or a column only an open status reaches (it would just ride along or cannot
+ * move files without detaching), nor Done when the row is already done.
  */
 export function acceptsSubtaskRowDrop(
 	fromColumn: BoardColumn,
@@ -49,5 +55,5 @@ export function acceptsSubtaskRowDrop(
 ): boolean {
 	if (target === fromColumn || target === "uncategorised") return false;
 	if (target === "done") return !rowDone;
-	return !placesOnlyOpenStatus(definitionOf(columns, target));
+	return !cannotPlaceSubtask(definitionOf(columns, target));
 }

@@ -94,6 +94,7 @@
 	$: showColumnMatchTags = columnMatchTags.length > 0 && !isCollapsed;
 	$: showColumnStatus = columnStatusMarker !== undefined && !isCollapsed;
 	$: showColumnText = columnSubtitle?.kind === "text" && !isCollapsed;
+	$: showColumnFile = columnSubtitle?.kind === "file" && !isCollapsed;
 	$: showColumnPriority = columnSubtitle?.kind === "priority" && !isCollapsed;
 
 	// Selection state
@@ -283,11 +284,14 @@
 			{/if}
 		</div>
 	</div>
-	{#if !isCollapsed && (!compactMobileHeader || showColumnMatchTags || showColumnStatus || showColumnPriority || showColumnText)}
+	{#if !isCollapsed && (!compactMobileHeader || showColumnMatchTags || showColumnStatus || showColumnPriority || showColumnText || showColumnFile)}
 		<div class="column-meta">
 			<div class="column-meta-line">
 				{#if showColumnText}
 					<div class="column-match-tags" title={columnSubtitle?.label}>{columnSubtitle?.label}</div>
+				{/if}
+				{#if showColumnFile}
+					<div class="column-match-tags" title={columnSubtitle?.value}>File: {columnSubtitle?.label}</div>
 				{/if}
 				{#if showColumnMatchTags}
 					<div class="column-match-tags" title={columnMatchTags.map((tag) => `#${tag}`).join(" ")}>

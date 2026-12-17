@@ -114,6 +114,28 @@ describe("createColumnStores", () => {
 		});
 	});
 
+	it("stores file columns without placement tags and with a header file subtitle", () => {
+		const columnId = "col-file" as ColumnTag;
+		const settingsStore = createSettingsStore();
+		settingsStore.set({
+			...defaultSettings,
+			columns: migrateColumnDefinitions([
+				{ id: columnId, label: "Inbox", matchMode: "file", matchTags: [], matchFile: "Projects/Inbox.md" },
+			]),
+		});
+		const { columnData } = createColumnStores(settingsStore);
+		const data = get(columnData);
+
+		expect(data.columnTagTable[columnId]).toBe("Inbox");
+		expect(data.columnPlacementTagTable[columnId]).toEqual([]);
+		expect(data.columnMatchTagTable[columnId]).toEqual([]);
+		expect(data.columnSubtitleTable[columnId]).toEqual({
+			kind: "file",
+			value: "Projects/Inbox.md",
+			label: "Inbox.md",
+		});
+	});
+
 	it("ignores prototype-key column IDs and non-hex colors and guards isColumnTag lookups", () => {
 		const data = createColumnData([
 			{ id: "__proto__" as ColumnTag, label: "Bad", color: "url(https://example.invalid/p)", matchMode: "name", matchTags: [] },

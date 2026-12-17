@@ -51,6 +51,8 @@ export interface NewTaskLineOptions {
 	additionalText?: string[];
 	/** Note-level frontmatter tags of the destination note when inheritNoteTags is on (SPEC 0067). */
 	noteTags?: ReadonlySet<string>;
+	/** Vault-relative path of the destination note (SPEC 0073). */
+	filePath?: string;
 }
 
 export function buildNewTaskLine({
@@ -64,6 +66,7 @@ export function buildNewTaskLine({
 	groupProperty = null,
 	additionalText = [],
 	noteTags = EMPTY_NOTE_TAGS,
+	filePath,
 }: NewTaskLineOptions): string {
 	validateMarkdownBody(content);
 	const [header, ...continuation] = sourceLines(content);
@@ -132,7 +135,7 @@ export function buildNewTaskLine({
 		taskLine = addTextLiteral(taskLine, columnText);
 	}
 	if (noteTags.size > 0 && column !== "done") {
-		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags);
+		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags, filePath);
 	}
 	return indentMarkdownBody([taskLine + trailing, ...continuation].join("\n"), "  ");
 }
@@ -143,6 +146,7 @@ function cancelHijackingNoteTags(
 	columnDefinitions: ColumnDefinition[],
 	propertySchemaOption: PropertySchemaOption,
 	noteTags: ReadonlySet<string>,
+	filePath?: string,
 ): string {
 	const schema = getSchemaImpl(propertySchemaOption);
 	const expectedColumn = targetColumn === "uncategorised" ? undefined : targetColumn;
@@ -153,7 +157,7 @@ function cancelHijackingNoteTags(
 		const { effectiveTags } = computeEffectiveTags(parsed.content, getTagsFromContent(parsed.content), noteTags);
 		const reading = readTaskLine(next, parsed.status || " ", { doneStatusMarkers: "xX", propertySchema: schema });
 		const placement = placeTaskLine(
-			{ rawLine: next, status: parsed.status || " ", content: parsed.content, tags: effectiveTags },
+			{ rawLine: next, status: parsed.status || " ", content: parsed.content, tags: effectiveTags, path: filePath },
 			reading,
 			columnDefinitions,
 			propertySchemaOption,

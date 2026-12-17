@@ -38,6 +38,41 @@ describe("getChangedColumnMatchRules", () => {
 		expect(changed).toHaveLength(1);
 		expect(changed[0]?.newColumn.matchTags).toEqual(["status/now"]);
 	});
+
+	it("skips changes involving file-matched columns so settings saves never move tasks across files", () => {
+		const fileCol = (matchFile: string): ColumnDefinition => ({
+			id: "col-file" as ColumnTag,
+			label: "Inbox",
+			matchMode: "file",
+			matchTags: [],
+			matchFile,
+		});
+		const nameCol: ColumnDefinition = {
+			id: "col-file" as ColumnTag,
+			label: "Inbox",
+			matchMode: "name",
+			matchTags: [],
+		};
+
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [fileCol("Inbox.md")] },
+				{ ...defaultSettings, columns: [fileCol("Next.md")] },
+			),
+		).toEqual([]);
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [nameCol] },
+				{ ...defaultSettings, columns: [fileCol("Inbox.md")] },
+			),
+		).toEqual([]);
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [fileCol("Inbox.md")] },
+				{ ...defaultSettings, columns: [nameCol] },
+			),
+		).toEqual([]);
+	});
 });
 
 describe("applyChangedColumnTagUpdates", () => {

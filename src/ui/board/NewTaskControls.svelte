@@ -24,8 +24,12 @@
 	export let additionalText: string[] = [];
 	/** The property a property lane writes so new tasks stay in that lane. */
 	export let groupProperty: GroupProperty | null = null;
-	/** The file a file-group lane creates tasks in; skips the picker menu. */
+	/** The file a file-group lane or file column creates tasks in; skips the picker menu. */
 	export let fileGroupTargetFile: TFile | null = null;
+	/** True when the column itself fixes the destination file (SPEC 0073). */
+	export let columnTargetFileFixed: boolean = false;
+	export let columnFileUnavailableReason: "missing" | "outsideScope" | undefined = undefined;
+	export let columnFileMissingPath: string | undefined = undefined;
 	/** The target shown in the "→ file" indicator. */
 	export let targetTaskFile: NewTaskTarget | null = null;
 	export let targetFileIsDefault: boolean = false;
@@ -52,6 +56,8 @@
 	let newTaskDateValues: PropertyFieldValues = { ...emptyDateValues };
 	$: canEditNewTaskDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
 	$: isColTag = isColumnTag(column, columnTagTable);
+	$: columnFileUnavailable = columnTargetFileFixed && !fileGroupTargetFile;
+	$: addDisabled = !!pendingNewTask || columnFileUnavailable;
 	$: targetFileName = targetTaskFile ? targetTaskFile.path.split("/").pop() : "";
 
 	async function handleNewTaskSave(event?: FocusEvent) {
@@ -116,7 +122,7 @@
 
 	function handleAddNewClick(e: MouseEvent | KeyboardEvent) {
 		const targetColumn = column;
-		if (!isColumnTag(targetColumn, columnTagTable)) {
+		if (!isColumnTag(targetColumn, columnTagTable) || columnFileUnavailable) {
 			return;
 		}
 
@@ -164,19 +170,21 @@
 </script>
 
 {#if mobileLayout}
-	<button type="button" class="mobile-create-task" aria-label={`Add task to ${[columnTitle, groupTitle].filter(Boolean).join(" / ")}`} use:mobileFloatingAction on:click={openMobileCreation}><Icon name="plus" size={24} /></button>
+	{#if !columnFileUnavailable}
+		<button type="button" class="mobile-create-task" aria-label={`Add task to ${[columnTitle, groupTitle].filter(Boolean).join(" / ")}`} use:mobileFloatingAction on:click={openMobileCreation}><Icon name="plus" size={24} /></button>
+	{/if}
 {:else if isColTag}
 	<div class="add-new-controls" class:vertical-flow={isVerticalFlow}>
 		<div
 			class="add-new-btn"
-			class:disabled={!!pendingNewTask}
+			class:disabled={addDisabled}
 			role="button"
-			tabindex={pendingNewTask ? -1 : 0}
+			tabindex={addDisabled ? -1 : 0}
 			aria-label="Add new task to {columnTitle}"
-			aria-disabled={!!pendingNewTask}
-			on:click={!pendingNewTask ? handleAddNewClick : undefined}
+			aria-disabled={addDisabled}
+			on:click={!addDisabled ? handleAddNewClick : undefined}
 			on:keydown={(e) => {
-				if (!pendingNewTask && (e.key === 'Enter' || e.key === ' ')) {
+				if (!addDisabled && (e.key === 'Enter' || e.key === ' ')) {
 					e.preventDefault();
 					handleAddNewClick(e);
 				}
@@ -185,15 +193,17 @@
 			<span aria-hidden="true">+</span>
 			Task
 		</div>
-		<IconButton
-			class="add-new-picker-btn {pendingNewTask ? 'disabled' : ''}"
-			icon="lucide-chevron-down"
-			aria-label="Choose file for new task in {columnTitle}"
-			disabled={!!pendingNewTask}
-			on:click={(e) => {
-				if (!pendingNewTask) handleChooseTaskFileClick(e);
-			}}
-		/>
+		{#if !columnTargetFileFixed}
+			<IconButton
+				class="add-new-picker-btn {pendingNewTask ? 'disabled' : ''}"
+				icon="lucide-chevron-down"
+				aria-label="Choose file for new task in {columnTitle}"
+				disabled={!!pendingNewTask}
+				on:click={(e) => {
+					if (!pendingNewTask) handleChooseTaskFileClick(e);
+				}}
+			/>
+		{/if}
 	</div>
 	{#if targetTaskFile}
 		<div class="file-indicator" class:vertical-flow={isVerticalFlow}>
@@ -205,6 +215,16 @@
 			{#if targetFileIsDefault}
 				<span class="file-indicator-label">(default)</span>
 			{/if}
+		</div>
+	{:else if columnFileUnavailable}
+		<div class="file-indicator" class:vertical-flow={isVerticalFlow}>
+			<span class="file-indicator-arrow">→</span>
+			<span class="file-indicator-name" title={columnFileMissingPath}>
+				{columnFileMissingPath?.split("/").pop() || "File"}
+			</span>
+			<span class="file-indicator-label">
+				({columnFileUnavailableReason === "outsideScope" ? "outside scope" : "not found"})
+			</span>
 		</div>
 	{/if}
 {/if}

@@ -68,6 +68,13 @@ export class FileSuggest extends VaultPathSuggest<TFile> {
 	}
 }
 
+export class MarkdownFileSuggest extends VaultPathSuggest<TFile> {
+	getSuggestions(query: string): TFile[] {
+		const lowerQuery = query.toLowerCase();
+		return this.app.vault.getMarkdownFiles().filter((file) => file.path.toLowerCase().includes(lowerQuery));
+	}
+}
+
 export class TagSuggest extends BaseInputSuggest<string> {
 	protected getText(tag: string): string {
 		return tag;

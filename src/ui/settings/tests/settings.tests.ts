@@ -262,6 +262,28 @@ describe("getColumnValidationError", () => {
 			'Column "High" uses priority matching, but task properties are disabled.',
 		);
 	});
+
+	it("validates file column paths and rejects duplicate file rules", () => {
+		const fileCol = (id: string, label: string, matchFile?: string) => ({
+			id: id as ColumnTag,
+			label,
+			matchMode: "file" as const,
+			matchTags: [],
+			matchFile,
+		});
+
+		expect(getColumnValidationError([fileCol("a", "Inbox", "")])).toBe('Column "Inbox" must define a file path.');
+		expect(getColumnValidationError([fileCol("a", "Inbox", "Projects/Inbox")])).toBe('Column "Inbox" file path must be a Markdown (.md) file.');
+		expect(getColumnValidationError([fileCol("a", "Inbox", "../Inbox.md")])).toBe('Column "Inbox" has an invalid vault-relative file path.');
+		expect(getColumnValidationError([fileCol("a", "Inbox", "/Inbox.md")])).toBe('Column "Inbox" has an invalid vault-relative file path.');
+		expect(getColumnValidationError([fileCol("a", "Inbox", "Projects/Inbox.md")])).toBeNull();
+		expect(
+			getColumnValidationError([
+				fileCol("a", "Inbox", "Projects/Inbox.md"),
+				fileCol("b", "Triage", "Projects\\Inbox.md"),
+			]),
+		).toBe('Columns "Inbox" and "Triage" match the same file.');
+	});
 });
 
 describe("columnRuleSignature", () => {

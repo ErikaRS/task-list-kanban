@@ -145,13 +145,13 @@ export class Task {
 		this.propertySchemaOption = context.propertySchema.id;
 		// Done-ness, properties, and column are readings of the line under
 		// this board's settings (SPEC 0069).
-		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags };
+		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags, path: fileHandle.path };
 		const reading = precomputed?.reading ?? readTaskLine(rawContent, this._displayStatus, context);
 		// A card that sits under another task is placed by its own signals,
-		// where an open status is none (SPEC 0070); the policy made it a card
-		// because those signals put it in a different column.
+		// where an open status or its parent's file is none (SPEC 0070, 0073);
+		// the policy made it a card because those signals put it in a different column.
 		const placement = precomputed?.placement ?? placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption,
-			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus) });
+			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus), filePlaces: !scope.parent });
 		const matchedColumn = placement.matched;
 		this.properties = reading.properties;
 		this._done = reading.done;

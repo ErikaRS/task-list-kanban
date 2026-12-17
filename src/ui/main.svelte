@@ -816,6 +816,7 @@
 			app,
 			taskActions,
 			columnData: $columnDataStore,
+			columnDefinitions: $settingsStore.columns ?? [],
 			...displayProps,
 			cardActionMode,
 			workflowColumns: columns,

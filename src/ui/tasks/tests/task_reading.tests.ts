@@ -18,18 +18,19 @@ const started = column({ id: "started", label: "Started", matchMode: "status", m
 const open = column({ id: "open", label: "Open", matchMode: "status", matchStatus: " " });
 const high = column({ id: "high", label: "High", matchMode: "priority", matchPriority: "high" });
 const office = column({ id: "office", label: "@office", matchMode: "text" });
+const inboxFile = column({ id: "inbox-file", label: "Inbox", matchMode: "file", matchFile: "Inbox.md" });
 
 const tasksSchema = getSchemaImpl(PropertySchemaOption.TasksPlugin);
 const settings = { doneStatusMarkers: "xX", propertySchema: tasksSchema };
 
-function facts(line: string): TaskLineFacts {
+function facts(line: string, path?: string): TaskLineFacts {
 	const match = line.match(/^\s*[-*+] \[(.)\] (.*)$/)!;
 	const content = match[2]!;
-	return { rawLine: line, status: match[1]!, content, tags: getTagsFromContent(content) };
+	return { rawLine: line, status: match[1]!, content, tags: getTagsFromContent(content), path };
 }
 
-function place(line: string, columns: ColumnDefinition[]) {
-	const lineFacts = facts(line);
+function place(line: string, columns: ColumnDefinition[], path?: string) {
+	const lineFacts = facts(line, path);
 	const reading = readTaskLine(line, lineFacts.status, settings);
 	const placement = placeTaskLine(lineFacts, reading, columns, PropertySchemaOption.TasksPlugin);
 	return { done: reading.done, column: placement.column, tagged: placement.taggedColumn, matched: placement.matched?.id };
@@ -67,6 +68,19 @@ describe("placeTaskLine (SPEC 0069)", () => {
 	it("names a tagged column only for tags and text, not status", () => {
 		expect(place("- [/] Book", [started]).tagged).toBeUndefined();
 		expect(place("- [ ] Book #later", [later]).tagged).toBe("later");
+	});
+
+	it("places by exact file path in board order, lets Done win, and does not place subtasks by file", () => {
+		expect(place("- [ ] Book", [todo, inboxFile], "Inbox.md")).toMatchObject({ column: "inbox-file", tagged: undefined });
+		expect(place("- [ ] Book", [todo, inboxFile], "Other.md").column).toBeUndefined();
+		expect(place("- [x] Book", [inboxFile], "Inbox.md")).toMatchObject({ done: true, column: undefined, tagged: undefined });
+		expect(place("- [ ] Book #later", [inboxFile, later], "Inbox.md").column).toBe("inbox-file");
+		expect(place("- [ ] Book #later", [later, inboxFile], "Inbox.md").column).toBe("later");
+
+		// A subtask inherits its parent's column rather than splitting onto a file column (SPEC 0073).
+		const lineFacts = facts("- [ ] Subtask", "Inbox.md");
+		const reading = readTaskLine(lineFacts.rawLine, lineFacts.status, settings);
+		expect(placeTaskLine(lineFacts, reading, [later, inboxFile], PropertySchemaOption.TasksPlugin, { filePlaces: false }).column).toBeUndefined();
 	});
 });
 

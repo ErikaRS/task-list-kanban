@@ -36,6 +36,7 @@
 			app,
 			onOpenCard: onOpenBoard,
 			columnData: createColumnData(settings.columns ?? []),
+			columnDefinitions: settings.columns ?? [],
 			...boardDisplayProps(settings),
 		}));
 	}

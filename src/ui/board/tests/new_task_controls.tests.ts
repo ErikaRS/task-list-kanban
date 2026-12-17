@@ -57,3 +57,60 @@ it("retains desktop text and dates after a failed write and prevents duplicate s
 	expect(createTask).toHaveBeenCalledTimes(2);
 	expect(createTask.mock.calls[1]).toEqual([file, "Keep my draft  \nnotes\n\nParagraph", "doing", [], expect.objectContaining({ due: "2026-10-20" }), null, []]);
 });
+
+it("hides the file picker for file columns and disables adding when the column's file is missing", async () => {
+	const createTask = vi.fn();
+	const pickFileForNewTask = vi.fn();
+	const inboxFile = { path: "Projects/Inbox.md" } as TFile;
+	const host = document.createElement("div");
+	document.body.append(host);
+
+	component = new NewTaskControls({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { inbox: "Inbox" } as ColumnTagTable },
+		}))]]),
+		props: {
+			taskActions: { createTask, pickFileForNewTask } as unknown as TaskActions,
+			column: "inbox" as ColumnTag,
+			columnTitle: "Inbox",
+			fileGroupTargetFile: inboxFile,
+			targetTaskFile: inboxFile,
+			columnTargetFileFixed: true,
+		},
+	});
+
+	expect(host.querySelector('[aria-label="Choose file for new task in Inbox"]')).toBeNull();
+	(host.querySelector('[aria-label="Add new task to Inbox"]') as HTMLElement).click();
+	await tick();
+	expect(pickFileForNewTask).not.toHaveBeenCalled();
+	expect(host.querySelector("textarea")).not.toBeNull();
+
+	component.$destroy();
+	host.innerHTML = "";
+
+	component = new NewTaskControls({
+		target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+			columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { inbox: "Inbox" } as ColumnTagTable },
+		}))]]),
+		props: {
+			taskActions: { createTask, pickFileForNewTask } as unknown as TaskActions,
+			column: "inbox" as ColumnTag,
+			columnTitle: "Inbox",
+			fileGroupTargetFile: null,
+			targetTaskFile: null,
+			columnTargetFileFixed: true,
+			columnFileUnavailableReason: "missing",
+			columnFileMissingPath: "Projects/Inbox.md",
+		},
+	});
+
+	const addBtn = host.querySelector('[aria-label="Add new task to Inbox"]') as HTMLElement;
+	expect(addBtn.getAttribute("aria-disabled")).toBe("true");
+	addBtn.click();
+	await tick();
+	expect(pickFileForNewTask).not.toHaveBeenCalled();
+	expect(host.querySelector("textarea")).toBeNull();
+	expect(host.querySelector(".file-indicator")?.textContent).toContain("not found");
+});

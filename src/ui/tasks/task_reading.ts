@@ -13,6 +13,7 @@ import {
 	isPlacementTag,
 	type PriorityColumnSchema,
 	resolveMatchedColumnDefinition,
+	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTextMatching,
@@ -29,6 +30,8 @@ export type TaskLineFacts = {
 	readonly content: string;
 	/** Tags written on the line itself. */
 	readonly tags: ReadonlySet<string>;
+	/** Vault-relative path of the file containing this task line. */
+	readonly path?: string;
 };
 
 /**
@@ -160,11 +163,12 @@ export function placeTaskLine(
 	reading: TaskLineReading,
 	columnDefinitions: ColumnDefinition[],
 	propertySchema: PropertySchemaOption,
-	{ statusPlaces = true }: { statusPlaces?: boolean } = {},
+	{ statusPlaces = true, filePlaces = true }: { statusPlaces?: boolean; filePlaces?: boolean } = {},
 ): TaskPlacement {
 	const matched = resolveMatchedColumnDefinition(columnDefinitions, {
 		tags: facts.tags,
 		content: facts.content,
+		filePath: filePlaces ? facts.path : undefined,
 		status: statusPlaces ? facts.status : undefined,
 		priority: getTaskPriorityMatchValue(propertySchema, reading.properties),
 		prioritySchema: propertySchema === PropertySchemaOption.TasksPlugin
@@ -242,7 +246,7 @@ export function resolveTaskColumn(
 		reading,
 		columnDefinitions,
 		propertySchema,
-		{ statusPlaces: subtaskStatusPlaces(facts.status) },
+		{ statusPlaces: subtaskStatusPlaces(facts.status), filePlaces: false },
 	);
 	return { column: placement.column ?? parentColumn, placement };
 }
@@ -253,7 +257,7 @@ function columnFromLine(facts: TaskLineFacts, matched: ColumnDefinition | undefi
 		if (tag === "done") return "done";
 		if (matched && isPlacementTag(matched, tag)) return matched.id;
 	}
-	if (matched && (usesStatusMatching(matched) || usesPriorityMatching(matched) || usesTextMatching(matched))) {
+	if (matched && (usesStatusMatching(matched) || usesPriorityMatching(matched) || usesTextMatching(matched) || usesFileMatching(matched))) {
 		return matched.id;
 	}
 	return undefined;

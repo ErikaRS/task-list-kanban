@@ -208,9 +208,9 @@ file rows
   | Nested on | no placing parent, or a column other than its parent's (SPEC 0070) | `pointers` | `pointers` | `pointers` |
 
   Columns come from `taskColumn` in `task_reading.ts`. A top-level task is
-  placed as always. A subtask takes its parent's column unless its own line
-  places it elsewhere; done and cancelled subtasks and an open `[ ]` status
-  never place one. `deriveCards` resolves parents first and memoizes each
+  placed as always (including exact `matchFile` matching for file columns, SPEC 0073). A subtask takes its parent's column unless its own line
+  places it elsewhere; done and cancelled subtasks, an open `[ ]` status, and
+  the parent's file never place one. `deriveCards` resolves parents first and memoizes each
   node's column. It gives each card a `CardScope`: the coverage, the nested
   rows that are cards of their own with their columns (`separateCards`), and,
   for a nested card, its parent and the parent's column. The board derives
@@ -221,11 +221,13 @@ file rows
   (`Task.pointerColumn`).
 - **Subtask drops** (`subtask_drops.ts`, SPEC 0070): which board columns a
   moved card or a subtask row can be dropped on, and whether a moved card
-  reattaches (loses the signal it moved by), moves, or is refused. Cards pass
+  reattaches (loses the signal it moved by), moves, or is refused (including
+  other file columns, SPEC 0073). Cards pass
   their refused columns in `DraggingData`; rows pass a `canDropOnColumn`
   check in `subtaskDraggingStore`, so board cells need no column logic.
   `actions.ts` writes the drops (`editTaskColumns`, `moveSourceRowToColumn`)
   with the same `changeColumnTransform` as any column change.
+- **File columns and drop planning** (`columns/definitions.ts`, `board/drop_plan.ts`, `tasks/actions.ts`, SPEC 0073): a column with `matchMode: "file"` matches open tasks by exact vault-relative `matchFile` path. Moving tasks into a file column (via drag, task/bulk menu, Advance, or diagonal swimlane drop) moves the complete Markdown block to that file through `actions.ts`'s shared `moveEntriesToFile` path, and task creation (`BoardCell`, `NewTaskControls`, `create_card_modal.ts`) locks directly onto that file. `deriveDropPlan` enforces column-wins and refuses conflicting cross-lane drops whenever columns and swimlanes share a single-valued axis (`file × file`, `priority × priority`, `status × status`). `BoardContext` exposes `columnDefinitions` so cells and collapsed group headers evaluate the same drop rules.
 
 **Changing board behavior:** a new way to show tasks (roll-ups, a tree
 view) is a new policy or derivation, not a change to the tree or to `Task`. A new line fact every reader agrees on goes

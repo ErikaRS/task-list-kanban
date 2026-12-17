@@ -166,11 +166,12 @@ const columnDefinitionSchema = z.object({
 	id: z.string(),
 	label: z.string(),
 	color: z.string().optional().transform((value) => sanitizeColumnColor(value)),
-	matchMode: z.enum(["name", "tags", "status", "priority", "text"]).default("name"),
+	matchMode: z.enum(["name", "tags", "status", "priority", "text", "file"]).default("name"),
 	matchTags: z.array(z.string()).default([]),
 	matchStatus: z.string().optional(),
 	matchPriority: z.string().optional(),
 	matchPropertySchema: z.enum([PropertySchemaOption.TasksPlugin, PropertySchemaOption.Dataview]).optional(),
+	matchFile: z.string().optional(),
 });
 
 const manualOrderEntriesSchema = z.array(z.string());

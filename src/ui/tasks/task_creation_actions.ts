@@ -249,7 +249,7 @@ export function createTaskCreationActions({
 			groupProperty: GroupProperty | null = null,
 			additionalText: string[] = [],
 		) {
-			const insert = (contents: string) => {
+			const insert = (contents: string, filePath: string) => {
 				const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(contents) : undefined;
 				const taskLine = buildNewTaskLine({
 					content,
@@ -262,16 +262,17 @@ export function createTaskCreationActions({
 					groupProperty,
 					additionalText,
 					noteTags,
+					filePath,
 				});
 				return insertNewTask(contents, taskLine, getTaskInsertionSettings());
 			};
 
 			// A new daily note is written once, with the task already in it.
-			const { file, written } = await prepareTarget(target, insert);
+			const { file, written } = await prepareTarget(target, (contents) => insert(contents, target.path));
 			if (written) return;
 
 			const apply = (contents: string) => {
-				const nextContents = insert(contents);
+				const nextContents = insert(contents, file.path);
 				return prepareFileContentsForWrite
 					? prepareFileContentsForWrite(file, nextContents)
 					: nextContents;

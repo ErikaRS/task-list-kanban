@@ -44,6 +44,16 @@ describe("subtask drop rules (SPEC 0070)", () => {
 		expect(movedCardDrop(id("todo"), id("todo"), columns)).toBe("reattach");
 	});
 
+	it("refuses subtask drops on file columns, while letting a moved card reattach to its parent's file column", () => {
+		const inbox = column({ id: "inbox", label: "Inbox", matchMode: "file", matchFile: "Inbox.md" });
+		const next = column({ id: "next", label: "Next", matchMode: "file", matchFile: "Next.md" });
+		const withFiles = [...columns, inbox, next];
+		expect(movedCardDrop(id("inbox"), id("next"), withFiles)).toBe("refuse");
+		expect(movedCardDrop(id("inbox"), id("inbox"), withFiles)).toBe("reattach");
+		expect(acceptsSubtaskRowDrop(id("inbox"), "next", withFiles, false)).toBe(false);
+		expect(acceptsSubtaskRowDrop(id("started"), "inbox", withFiles, false)).toBe(false);
+	});
+
 	it("refuses row drops that can't move the row", () => {
 		expect(acceptsSubtaskRowDrop(id("started"), "review", columns, false)).toBe(true);
 		expect(acceptsSubtaskRowDrop(id("started"), "later", columns, false)).toBe(true);

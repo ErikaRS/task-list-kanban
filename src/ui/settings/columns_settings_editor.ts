@@ -1,4 +1,4 @@
-import { Setting, setIcon, type App } from "obsidian";
+import { Setting, setIcon, TFile, type App } from "obsidian";
 import { mount, unmount } from "svelte";
 import { z } from "zod";
 import { ConfirmModal } from "./confirm_modal";
@@ -11,7 +11,7 @@ import {
 import { DEFAULT_IGNORED_STATUS_MARKERS } from "../tasks/status_markers";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
 import { TASKS_PRIORITY_OPTIONS } from "../../parsing/properties/tasks_schema";
-import { shouldIncludeFilePath } from "../tasks/scope";
+import { getProtectedBoardFolderPath, shouldIncludeFilePath } from "../tasks/scope";
 import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "src/parsing/tags/note_tags";
 import { effectiveTaskLineFacts, taskVisibility } from "../tasks/task_reading";
 import { parseTaskForest } from "../tasks/task_tree";
@@ -19,13 +19,17 @@ import type { ColumnDefinition } from "../columns/columns";
 import {
 	columnRuleSignature,
 	createColumnId,
+	getColumnFile,
 	getColumnPrioritySchema,
 	getPriorityColumnLabel,
 	getStatusColumnLabel,
+	normalizeColumnFile,
+	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTagMatching,
 } from "../columns/definitions";
+import { MarkdownFileSuggest } from "./suggest";
 import { moveColumnRelativeTo, type DropPosition } from "./column_reorder";
 import { taskColorHex } from "../board/task_colors";
 import {
@@ -151,6 +155,7 @@ export class ColumnsSettingsEditor {
 		if (this.host.isGlobalDefaultsMode()) return false;
 		const originalColumn = this.getOriginalColumn(column.id);
 		if (!originalColumn) return false;
+		if (usesFileMatching(originalColumn) || usesFileMatching(column)) return false;
 		return columnRuleSignature(originalColumn) !== columnRuleSignature(column);
 	}
 
@@ -362,6 +367,10 @@ export class ColumnsSettingsEditor {
 	}
 
 	private getColumnMatchSummary(column: ColumnDefinition): string {
+		if (usesFileMatching(column)) {
+			const file = getColumnFile(column);
+			return file ? (file.split("/").pop() ?? file) : "Needs file";
+		}
 		if (column.matchMode === "text") return "Matches title text";
 		if (usesStatusMatching(column)) {
 			return column.matchStatus ? `Status: ${getStatusColumnLabel(column.matchStatus)}` : "Needs status";
@@ -399,6 +408,9 @@ export class ColumnsSettingsEditor {
 			const target = event.target;
 			if (!(target instanceof Node)) return;
 			if (popover.contains(target) || trigger.contains(target)) return;
+			// Suggestions from AbstractInputSuggest mount directly on document.body.
+			const element = target.nodeType === Node.ELEMENT_NODE ? (target as Element) : target.parentElement;
+			if (element?.closest(".suggestion-container")) return;
 			closePopover();
 		};
 		const handleKeyDown = (event: KeyboardEvent) => {
@@ -461,6 +473,9 @@ export class ColumnsSettingsEditor {
 		});
 		matchSummary.type = "button";
 		matchSummary.setText(this.getColumnMatchSummary(column));
+		if (usesFileMatching(column) && column.matchFile) {
+			matchSummary.title = column.matchFile;
+		}
 		matchSummary.setAttribute("aria-haspopup", "dialog");
 		matchSummary.setAttribute("aria-expanded", activePopover === "match" ? "true" : "false");
 		matchSummary.setAttribute("aria-label", `Edit match settings for ${column.label || "column"}`);
@@ -586,12 +601,14 @@ export class ColumnsSettingsEditor {
 			});
 		}
 		matchModeSelect.createEl("option", { value: "text", text: "Text" });
+		matchModeSelect.createEl("option", { value: "file", text: "File" });
 		matchModeSelect.value = column.matchMode;
 		matchModeSelect.addEventListener("change", () => {
 			const activePrioritySchema = this.getActivePrioritySchema();
 			column.matchMode =
 				matchModeSelect.value === "tags" ||
 				matchModeSelect.value === "text" ||
+				matchModeSelect.value === "file" ||
 				matchModeSelect.value === "status" ||
 				(matchModeSelect.value === "priority" && activePrioritySchema)
 					? matchModeSelect.value
@@ -601,20 +618,30 @@ export class ColumnsSettingsEditor {
 				column.matchStatus = undefined;
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
+				column.matchFile = undefined;
+			} else if (column.matchMode === "file") {
+				column.matchTags = [];
+				column.matchStatus = undefined;
+				column.matchPriority = undefined;
+				column.matchPropertySchema = undefined;
+				column.matchFile = column.matchFile ?? "";
 			} else if (column.matchMode === "status") {
 				column.matchTags = [];
 				column.matchStatus = column.matchStatus ?? " ";
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
+				column.matchFile = undefined;
 			} else if (column.matchMode === "priority") {
 				column.matchTags = [];
 				column.matchStatus = undefined;
 				column.matchPriority = column.matchPriority ?? "medium";
 				column.matchPropertySchema = activePrioritySchema;
+				column.matchFile = undefined;
 			} else {
 				column.matchStatus = undefined;
 				column.matchPriority = undefined;
 				column.matchPropertySchema = undefined;
+				column.matchFile = undefined;
 				this.focusTagEditorColumnId = column.id;
 			}
 			this.activeColumnPopover = { columnId: column.id, kind: "match" };
@@ -626,6 +653,72 @@ export class ColumnsSettingsEditor {
 			matchPopover.createDiv({
 				cls: "setting-item-description",
 				text: "Uses the column title as literal text, e.g. @office or [[Project A]]. Matches whole tokens with exact case, not tags.",
+			});
+		}
+
+		if (usesFileMatching(column)) {
+			const fileField = matchPopover.createDiv({ cls: "column-editor-popover-field column-editor-field-file" });
+			fileField.createDiv({ cls: "column-editor-inline-label", text: "File" });
+			const fileInput = fileField.createEl("input", {
+				type: "text",
+				value: column.matchFile ?? "",
+				placeholder: "e.g., Projects/Inbox.md",
+			});
+			fileInput.addClass("setting-input");
+			fileInput.setAttribute("aria-label", `${column.label || "Column"} file path`);
+			new MarkdownFileSuggest(this.host.app, fileInput);
+
+			const fileNoticeEl = matchPopover.createDiv({ cls: "column-editor-file-notice" });
+			const updateFileNotice = () => {
+				const normalized = normalizeColumnFile(column.matchFile);
+				if (!normalized || this.host.isGlobalDefaultsMode()) {
+					fileNoticeEl.setText("");
+					fileNoticeEl.toggleClass("is-visible", false);
+					return;
+				}
+				const scopeBoardFolder = getProtectedBoardFolderPath(
+					this.settings.scope,
+					this.host.boardFolderPath,
+				);
+				const inScope = shouldIncludeFilePath(
+					normalized,
+					this.host.getScopeFilter(),
+					this.settings.excludePaths ?? [],
+					scopeBoardFolder,
+				);
+				const exists = this.host.app.vault.getAbstractFileByPath(normalized) instanceof TFile;
+				const notice = !exists
+					? "File not found in vault."
+					: !inScope
+					? "File is outside this board's scope."
+					: "";
+				fileNoticeEl.setText(notice);
+				fileNoticeEl.toggleClass("is-visible", !!notice);
+			};
+			updateFileNotice();
+
+			fileInput.addEventListener("input", () => {
+				column.matchFile = fileInput.value;
+				summaryButton.setText(this.getColumnMatchSummary(column));
+				summaryButton.title = column.matchFile ?? "";
+				updateFileNotice();
+				updateRenameOption();
+				this.host.onChanged();
+			});
+			fileInput.addEventListener("blur", () => {
+				const normalized = normalizeColumnFile(column.matchFile);
+				if (normalized && normalized !== column.matchFile) {
+					column.matchFile = normalized;
+					fileInput.value = normalized;
+					summaryButton.setText(this.getColumnMatchSummary(column));
+					summaryButton.title = normalized;
+					this.host.onChanged();
+				}
+			});
+
+			matchPopover.createDiv({
+				cls: "setting-item-description",
+				text: "Matches every open task in this file. Dragging a card here moves it into this file. Renames are not followed.",
 			});
 		}
 

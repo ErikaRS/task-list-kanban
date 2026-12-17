@@ -6,7 +6,7 @@ import { PropertySchemaOption } from "src/parsing/properties/property_schema";
 import { getTasksPriorityOption } from "src/parsing/properties/tasks_schema";
 
 export type ColumnTag = Brand<string, "ColumnTag">;
-export type ColumnMatchMode = "name" | "tags" | "status" | "priority" | "text";
+export type ColumnMatchMode = "name" | "tags" | "status" | "priority" | "text" | "file";
 export type PriorityColumnSchema = PropertySchemaOption.TasksPlugin | PropertySchemaOption.Dataview;
 
 export interface ParsedColumn {
@@ -24,12 +24,14 @@ export interface ColumnDefinition {
 	matchStatus?: string;
 	matchPriority?: string;
 	matchPropertySchema?: PriorityColumnSchema;
+	matchFile?: string;
 }
 
 export type ColumnHeaderSubtitle =
 	| { kind: "text"; value: string; label: string }
 	| { kind: "status"; value: string; label: string }
-	| { kind: "priority"; value: string; label: string; icon?: string };
+	| { kind: "priority"; value: string; label: string; icon?: string }
+	| { kind: "file"; value: string; label: string };
 
 export const RESERVED_COLUMN_KEYS: ReadonlySet<string> = new Set<string>(["uncategorised", "done"]);
 export const FORBIDDEN_COLUMN_IDS: ReadonlySet<string> = new Set<string>(["__proto__", "constructor", "prototype"]);
@@ -111,13 +113,37 @@ export function usesTextMatching(column: ColumnDefinition): boolean {
 	return column.matchMode === "text";
 }
 
+export function usesFileMatching(column: ColumnDefinition): boolean {
+	return column.matchMode === "file";
+}
+
+/** Normalizes a vault-relative Markdown file path, or returns undefined if invalid. */
+export function normalizeColumnFile(value: string | undefined): string | undefined {
+	if (typeof value !== "string") return undefined;
+	const trimmed = value.trim().replace(/\\/g, "/");
+	if (!trimmed || trimmed.startsWith("/") || /^[a-z]:/i.test(trimmed)) return undefined;
+	for (let i = 0; i < trimmed.length; i += 1) {
+		const code = trimmed.charCodeAt(i);
+		if (code < 0x20 || code === 0x7f) return undefined;
+	}
+	const parts = trimmed.split("/");
+	if (parts.some((part) => part === "" || part === "." || part === "..")) return undefined;
+	const basename = parts[parts.length - 1] ?? "";
+	if (!/\.md$/i.test(basename) || basename.length <= 3) return undefined;
+	return parts.join("/");
+}
+
+export function getColumnFile(column: ColumnDefinition | undefined): string | undefined {
+	return column && usesFileMatching(column) ? normalizeColumnFile(column.matchFile) : undefined;
+}
+
 /** Text placement uses the column title verbatim, without tag normalization. */
 export function getColumnText(column: ColumnDefinition | undefined): string | undefined {
 	return column && usesTextMatching(column) ? column.label.trim() : undefined;
 }
 
 export function getColumnWriteTags(column: ColumnDefinition): string[] {
-	return usesStatusMatching(column) || usesPriorityMatching(column) || usesTextMatching(column)
+	return !usesTagBasedPlacement(column)
 		? []
 		: usesTagMatching(column)
 		? column.matchTags
@@ -125,7 +151,9 @@ export function getColumnWriteTags(column: ColumnDefinition): string[] {
 }
 
 export function columnRuleSignature(column: ColumnDefinition): string {
-	return usesTextMatching(column)
+	return usesFileMatching(column)
+		? `file:${getColumnFile(column) ?? ""}`
+		: usesTextMatching(column)
 		? `text:${getColumnText(column) ?? ""}`
 		: usesStatusMatching(column)
 		? `status:${column.matchStatus ?? ""}`
@@ -139,6 +167,7 @@ export function columnRuleSignature(column: ColumnDefinition): string {
 export interface ColumnMatchContext {
 	tags: ReadonlySet<string>;
 	content?: string;
+	filePath?: string;
 	status?: string;
 	priority?: string;
 	prioritySchema?: PriorityColumnSchema;
@@ -207,7 +236,12 @@ function getCachedColumnMatcher(column: ColumnDefinition): CachedColumnMatcher {
 }
 
 export function matchesColumnDefinition(column: ColumnDefinition, context: Set<string> | ColumnMatchContext): boolean {
-	const { tags: taskTags, content, status, priority, prioritySchema, priorities } = normalizeColumnMatchContext(context);
+	const { tags: taskTags, content, filePath, status, priority, prioritySchema, priorities } = normalizeColumnMatchContext(context);
+
+	if (usesFileMatching(column)) {
+		const matchFile = getColumnFile(column);
+		return !!matchFile && filePath === matchFile;
+	}
 
 	if (usesTextMatching(column)) {
 		return (getCachedColumnMatcher(column).textMatcher?.(content ?? "").length ?? 0) > 0;
@@ -249,7 +283,7 @@ export function getColumnMatchSpecificity(column: ColumnDefinition): number {
 }
 
 function usesTagBasedPlacement(column: ColumnDefinition): boolean {
-	return !usesStatusMatching(column) && !usesPriorityMatching(column) && !usesTextMatching(column);
+	return column.matchMode === "name" || column.matchMode === "tags";
 }
 
 export function resolveMatchedColumnDefinition(
@@ -281,7 +315,7 @@ export function resolveMatchedColumnDefinition(
 }
 
 export function isPlacementTag(column: ColumnDefinition, tag: string): boolean {
-	if (usesStatusMatching(column) || usesPriorityMatching(column) || usesTextMatching(column)) {
+	if (!usesTagBasedPlacement(column)) {
 		return false;
 	}
 	if (usesTagMatching(column)) {
@@ -295,6 +329,12 @@ export function getColumnHeaderTags(column: ColumnDefinition): string[] {
 }
 
 export function getColumnHeaderSubtitle(column: ColumnDefinition): ColumnHeaderSubtitle | undefined {
+	if (usesFileMatching(column)) {
+		const file = getColumnFile(column);
+		return file
+			? { kind: "file", value: file, label: file.split("/").pop() ?? file }
+			: undefined;
+	}
 	if (usesTextMatching(column)) {
 		const literal = getColumnText(column);
 		return literal
@@ -338,6 +378,7 @@ export function migrateColumnDefinitions(
 					matchStatus: undefined,
 					matchPriority: undefined,
 					matchPropertySchema: undefined,
+					matchFile: undefined,
 				},
 			];
 		}
@@ -357,11 +398,16 @@ export function migrateColumnDefinitions(
 				: createColumnId(label, usedIds);
 
 		const matchMode: ColumnMatchMode =
-			column.matchMode === "tags" || column.matchMode === "status" || column.matchMode === "priority" || column.matchMode === "text"
+			column.matchMode === "tags" ||
+			column.matchMode === "status" ||
+			column.matchMode === "priority" ||
+			column.matchMode === "text" ||
+			column.matchMode === "file"
 				? column.matchMode
 				: "name";
 		const matchStatus = typeof column.matchStatus === "string" ? column.matchStatus : undefined;
 		const matchPriority = typeof column.matchPriority === "string" ? column.matchPriority : undefined;
+		const matchFile = matchMode === "file" ? normalizeColumnFile(column.matchFile) : undefined;
 		const matchPropertySchema: PriorityColumnSchema | undefined =
 			column.matchPropertySchema === PropertySchemaOption.Dataview ||
 			column.matchPropertySchema === PropertySchemaOption.TasksPlugin
@@ -380,6 +426,7 @@ export function migrateColumnDefinitions(
 				matchStatus,
 				matchPriority,
 				matchPropertySchema,
+				matchFile,
 			},
 		];
 	});

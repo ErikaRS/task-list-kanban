@@ -252,7 +252,7 @@ export function createCardBoard(
 		isCancelled: (node) => isStatusMatch(node.status, parseContext.cancelledStatusMarkers),
 		columnOf: (node, parentColumn) => {
 			const { effectiveTags, cancelledNoteTags } = effectiveOf(node);
-			const facts = { rawLine: node.rawLine, status: node.status, content: node.content, tags: effectiveTags };
+			const facts = { rawLine: node.rawLine, status: node.status, content: node.content, tags: effectiveTags, path: node.path };
 			const reading = readTaskLine(node.rawLine, node.status, parseContext);
 			const { column, placement } = resolveTaskColumn(
 				facts,

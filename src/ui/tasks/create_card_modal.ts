@@ -1,6 +1,7 @@
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type { BoardIndexEntry } from "../boards/board_index";
 import { createColumnData, type ColumnTag } from "../columns/columns";
+import { getColumnFile } from "../columns/definitions";
 import {
 	parseKanbanPathScopeFromViewData,
 	parseKanbanSettingsOverridesFromViewData,
@@ -114,6 +115,7 @@ class CreateCardModal extends Modal {
 	private selectedFilePath = "";
 	private draftContent = "";
 	private textAreaEl: HTMLTextAreaElement | null = null;
+	private fileSelectEl: HTMLSelectElement | null = null;
 	private submitButtonEl: HTMLButtonElement | null = null;
 
 	constructor(
@@ -128,7 +130,7 @@ class CreateCardModal extends Modal {
 		this.selectedBoardIndex = preferredIndex >= 0 ? preferredIndex : 0;
 		const initialBoard = this.boardOptions[this.selectedBoardIndex]!;
 		this.selectedColumn = defaultColumnFor(initialBoard.settings);
-		this.selectedFilePath = defaultFileFor(initialBoard);
+		this.selectedFilePath = resolveInitialFileFor(initialBoard, this.selectedColumn);
 	}
 
 	onOpen() {
@@ -177,7 +179,7 @@ class CreateCardModal extends Modal {
 				this.selectedBoardIndex = Number(value);
 				const board = this.currentBoard();
 				this.selectedColumn = defaultColumnFor(board.settings);
-				this.selectedFilePath = defaultFileFor(board);
+				this.selectedFilePath = resolveInitialFileFor(board, this.selectedColumn);
 				this.render();
 			},
 		});
@@ -190,18 +192,28 @@ class CreateCardModal extends Modal {
 			})),
 			value: this.selectedColumn,
 			onChange: (value) => {
+				const previousLocked = columnFilePathFor(this.currentBoard(), this.selectedColumn);
 				this.selectedColumn = value as NewTaskColumn;
+				const nextLocked = columnFilePathFor(this.currentBoard(), this.selectedColumn);
+				if (nextLocked !== undefined) {
+					this.selectedFilePath = resolveInitialFileFor(this.currentBoard(), this.selectedColumn);
+				} else if (previousLocked !== undefined || !this.selectedFilePath) {
+					this.selectedFilePath = defaultFileFor(this.currentBoard());
+				}
+				this.syncFileSelect();
 			},
 		});
 
-		this.createSelectField({
+		this.fileSelectEl = this.createSelectField({
 			label: "File",
-			options: fileSelectOptionsFor(this.app, this.currentBoard()),
+			options: [],
 			value: this.selectedFilePath,
 			onChange: (value) => {
 				this.selectedFilePath = value;
+				this.updateSubmitState();
 			},
 		});
+		this.syncFileSelect();
 
 		const actions = this.contentEl.createDiv({ cls: "confirm-modal-actions" });
 		const cancelButton = actions.createEl("button", { text: "Cancel" });
@@ -246,6 +258,33 @@ class CreateCardModal extends Modal {
 		return this.boardOptions[this.selectedBoardIndex] ?? this.boardOptions[0]!;
 	}
 
+	private syncFileSelect() {
+		const select = this.fileSelectEl;
+		const board = this.currentBoard();
+		const lockedFile = columnFilePathFor(board, this.selectedColumn);
+		if (select) {
+			select.empty();
+			if (lockedFile !== undefined) {
+				const inScopeFile = board.fileOptions.find((file) => file.path === lockedFile);
+				select.createEl("option", {
+					value: inScopeFile ? inScopeFile.path : "",
+					text: inScopeFile ? inScopeFile.path : `${lockedFile} (not found or outside scope)`,
+				});
+				select.disabled = true;
+			} else {
+				for (const option of fileSelectOptionsFor(this.app, board)) {
+					select.createEl("option", {
+						text: option.label,
+						value: option.value,
+					});
+				}
+				select.disabled = false;
+			}
+			select.value = this.selectedFilePath;
+		}
+		this.updateSubmitState();
+	}
+
 	private updateSubmitState() {
 		if (!this.submitButtonEl) {
 			return;
@@ -263,11 +302,13 @@ class CreateCardModal extends Modal {
 		}
 		const board = this.currentBoard();
 		const now = new Date();
-		const dailyNotePath = this.selectedFilePath === DAILY_NOTE_TARGET
+		const lockedFile = columnFilePathFor(board, this.selectedColumn);
+		const dailyNotePath = lockedFile === undefined && this.selectedFilePath === DAILY_NOTE_TARGET
 			? todaysDailyNotePath(board, now)
 			: null;
+		const targetFilePath = lockedFile ?? this.selectedFilePath;
 		const targetFile = board.fileOptions.find(
-			(file) => file.path === this.selectedFilePath,
+			(file) => file.path === targetFilePath,
 		);
 		if (!targetFile && !dailyNotePath) {
 			new Notice("Choose a file for the new card.");
@@ -282,6 +323,7 @@ class CreateCardModal extends Modal {
 			getPlacementTagsForColumn: (column: ColumnTag) =>
 				columnPlacementTagTable[column] ?? [column],
 			propertySchemaOption: board.settings.propertySchema ?? PropertySchemaOption.None,
+			filePath: dailyNotePath ?? targetFile!.path,
 		});
 		const nextLastUsedTaskFile = dailyNotePath ? DAILY_NOTE_TARGET : targetFile!.path;
 		const updateBoardOverrides = (contents: string) => {
@@ -348,6 +390,19 @@ function columnOptionsFor(settings: SettingValues): ColumnOption[] {
 
 function defaultColumnFor(settings: SettingValues): NewTaskColumn {
 	return settings.columns[0]?.id ?? "uncategorised";
+}
+
+function columnFilePathFor(board: BoardOption, column: NewTaskColumn): string | undefined {
+	if (column === "uncategorised" || column === "done") return undefined;
+	return getColumnFile(board.settings.columns.find((candidate) => candidate.id === column));
+}
+
+function resolveInitialFileFor(board: BoardOption, column: NewTaskColumn): string {
+	const lockedFile = columnFilePathFor(board, column);
+	if (lockedFile !== undefined) {
+		return board.fileOptions.some((file) => file.path === lockedFile) ? lockedFile : "";
+	}
+	return defaultFileFor(board);
 }
 
 /** Today's in-scope daily note path for a board, or null. */

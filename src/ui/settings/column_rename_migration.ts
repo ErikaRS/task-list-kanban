@@ -11,6 +11,7 @@ import type { PathScopeV2 } from "../tasks/path_scope";
 import {
 	columnRuleSignature,
 	getColumnPrioritySchema,
+	usesFileMatching,
 	usesPriorityMatching,
 } from "../columns/definitions";
 import { changeColumnTransform } from "../tasks/column_change";
@@ -36,6 +37,8 @@ export function getChangedColumnMatchRules(
 	return newSettings.columns.flatMap((newColumn) => {
 		const oldColumn = oldColumnsById.get(newColumn.id);
 		if (!oldColumn) return [];
+		// File columns never auto-move tasks between files on settings save (SPEC 0073).
+		if (usesFileMatching(oldColumn) || usesFileMatching(newColumn)) return [];
 		if (columnRuleSignature(oldColumn) === columnRuleSignature(newColumn)) return [];
 
 		return [{ id: newColumn.id, oldColumn, newColumn }];
@@ -137,7 +140,7 @@ async function updateFileForChangedColumns(
 				reading,
 				oldColumnDefinitions,
 				oldPropertySchemaOption,
-				{ statusPlaces: !isNestedSubtask || subtaskStatusPlaces(node.status) },
+				{ statusPlaces: !isNestedSubtask || subtaskStatusPlaces(node.status), filePlaces: !isNestedSubtask },
 			);
 			const targetColumnId = placement.column;
 			if (!targetColumnId || targetColumnId === "done") {

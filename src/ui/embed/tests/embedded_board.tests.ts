@@ -76,7 +76,7 @@ function file(path: string): TFile {
 	return f;
 }
 
-function mountEmbed(source: string) {
+function mountEmbed(source: string, boardSettingsOverrides: Record<string, unknown> = {}) {
 	const contents = new Map<string, string>([
 		["boards/Work.md", "---\nkanban_plugin: ...\n---\n"],
 		["boards/alpha.md", "- [ ] Write spec #todo\n- [ ] Read [[Notes]] #todo"],
@@ -90,6 +90,7 @@ function mountEmbed(source: string) {
 		groupSource: { kind: "file" },
 		doneVisibility: "never",
 		collapsedCells: [JSON.stringify(["file:boards/beta.md", "column-todo"])],
+		...boardSettingsOverrides,
 	};
 	const writes: string[] = [];
 	const refuse = (name: string) => () => { writes.push(name); throw new Error(`embed wrote via ${name}`); };
@@ -220,4 +221,23 @@ it("refuses to mount nested embeds inside a live board or embedded board contain
 		ancestor.remove();
 	}
 	expect(load).not.toHaveBeenCalled();
+});
+
+it("renders file-matched columns and their header subtitle read-only in embedded boards", async () => {
+	const { el, writes } = mountEmbed("board: Work", {
+		columns: [{ id: "col-alpha", label: "Alpha", matchMode: "file", matchTags: [], matchFile: "boards/alpha.md" }],
+		collapsedColumns: [],
+		collapsedCells: [],
+		groupSource: { kind: "none" },
+		uncategorizedVisibility: "never",
+	});
+	await settle();
+
+	const subtitle = el.querySelector(".column-match-tags");
+	expect(subtitle?.textContent?.trim()).toBe("File: alpha.md");
+	expect(subtitle?.getAttribute("title")).toBe("boards/alpha.md");
+	const cards = Array.from(el.querySelectorAll(".task.is-readonly")).map((card) => card.querySelector(".content-preview")?.textContent);
+	expect(cards).toEqual(["Write spec #todo", "Read Notes #todo"]);
+	expect(el.querySelector(".add-new-controls")).toBeNull();
+	expect(writes).toEqual([]);
 });

@@ -223,3 +223,31 @@ it("lets board overrides take precedence over global board defaults and preserve
 	expect(contents.get(BOARD_PATH)).toContain("- [ ] Added concurrently");
 	expect(parseKanbanSettingsOverridesFromViewData(contents.get(BOARD_PATH)!).lastUsedTaskFile).toBe("$DAILY_NOTE");
 });
+
+it("targets a file column's configured file instead of the board's default task file", async () => {
+	const inboxPath = "Inbox.md";
+	const inboxCol = { id: "col-inbox" as never, label: "Inbox", matchMode: "file" as const, matchTags: [], matchFile: inboxPath };
+	const { vault, contents, modal, addFile } = await setup({
+		settings: {
+			columns: [inboxCol],
+			defaultTaskFile: "$DAILY_NOTE",
+		},
+	});
+	// When Inbox.md doesn't exist yet, submitting refuses to fall back to the daily note.
+	await modal.submit();
+	expect(vault.create).not.toHaveBeenCalled();
+	expect(modal.close).not.toHaveBeenCalled();
+
+	// Re-open with Inbox.md present: task lands in Inbox.md with no placement tag.
+	addFile(inboxPath, "## Tasks\n");
+	await openCreateCardModal(
+		{ vault, internalPlugins: { getPluginById: () => undefined } } as unknown as App,
+		[{ path: BOARD_PATH, name: "Board", folder: "boards" }],
+		{ version: 1, boardDefaults: {} },
+	);
+	const secondModal = state.modal!;
+	secondModal.textAreaEl = { value: "File column task" } as HTMLTextAreaElement;
+	await secondModal.submit();
+	expect(contents.get(inboxPath)).toBe("## Tasks\n- [ ] File column task\n");
+	expect(secondModal.close).toHaveBeenCalledOnce();
+});

@@ -1,9 +1,63 @@
+import { TFile } from "obsidian";
 import type { DraggingData } from "../dnd/store";
 import type { GroupBucket } from "../tasks/task_grouping";
 import { isWritableSwimlanePropertyKey } from "../tasks/swimlane_property";
 import type { AxisBucket, PrimaryBucketId, SecondaryBucketId } from "./board_matrix";
 import type { TaskActions } from "../tasks/actions";
-import type { TFile } from "obsidian";
+import {
+	getColumnFile,
+	getColumnPrioritySchema,
+	normalizePriorityMatchValue,
+	usesFileMatching,
+	usesPriorityMatching,
+	usesStatusMatching,
+	type ColumnDefinition,
+	type PriorityColumnSchema,
+} from "../columns/definitions";
+import { PropertySchemaOption, UNIVERSAL_STATUS_PROPERTY_KEY } from "../../parsing/properties/property_schema";
+import { getTasksPriorityValueFromWeight } from "../../parsing/properties/tasks_schema";
+
+export type ResolvedColumnFile = {
+	matchFile: string;
+	file: TFile | null;
+	reason?: "missing" | "outsideScope";
+};
+
+/**
+ * Resolves a file-matched column's destination file against the vault and board
+ * scope. Returns `null` when `column` is not a file-matched column.
+ */
+export function resolveColumnTargetFile(
+	column: PrimaryBucketId,
+	columnDefinitions: readonly ColumnDefinition[],
+	vault: { getAbstractFileByPath: (path: string) => unknown },
+	isPathInScope?: (path: string) => boolean,
+): ResolvedColumnFile | null {
+	if (column === "done" || column === "uncategorised") return null;
+	const definition = columnDefinitions.find((candidate) => candidate.id === column);
+	if (!definition || !usesFileMatching(definition)) return null;
+	const matchFile = getColumnFile(definition);
+	if (!matchFile) return { matchFile: "", file: null, reason: "missing" };
+	if (isPathInScope && !isPathInScope(matchFile)) {
+		return { matchFile, file: null, reason: "outsideScope" };
+	}
+	const found = vault.getAbstractFileByPath(matchFile);
+	return found instanceof TFile
+		? { matchFile, file: found }
+		: { matchFile, file: null, reason: "missing" };
+}
+
+function normalizeLanePriorityValue(
+	value: GroupBucket["value"] | undefined,
+	schema: PriorityColumnSchema | undefined,
+): string | undefined {
+	if (value === null || value === undefined || value instanceof Date || !schema) return undefined;
+	if (schema === PropertySchemaOption.TasksPlugin) {
+		if (typeof value === "number") return getTasksPriorityValueFromWeight(value);
+		return normalizePriorityMatchValue(value, schema);
+	}
+	return normalizePriorityMatchValue(String(value), schema);
+}
 
 /**
  * What a drop onto a board cell should do. Derived once per drag state by
@@ -40,6 +94,8 @@ export function deriveDropPlan({
 	fileGroupTargetFilePath,
 	canWriteProperties,
 	changeColumnOverride,
+	columnDefinitions = [],
+	columnTargetFilePath,
 }: {
 	dragging: DraggingData | null;
 	column: PrimaryBucketId;
@@ -51,18 +107,96 @@ export function deriveDropPlan({
 	canWriteProperties: boolean;
 	/** Used by collapsed group headers, which only change swimlane metadata. */
 	changeColumnOverride?: boolean;
+	/** Board columns for file-column targets and same-axis conflict rules (SPEC 0073). */
+	columnDefinitions?: readonly ColumnDefinition[];
+	/**
+	 * Resolved in-scope target file path when `column` is a file column;
+	 * `null` when missing/outside scope; omitted falls back to the column's `matchFile`.
+	 */
+	columnTargetFilePath?: string | null;
 }): DropPlan | null {
 	if (!dragging) return null;
 
 	const crossLane = dragging.fromSecondaryId !== secondaryId;
 	const changeColumn = changeColumnOverride ?? dragging.fromColumn !== column;
 	if (changeColumn && dragging.refusedColumns?.includes(column)) return null;
+
+	const targetColumnDef = column === "done" || column === "uncategorised"
+		? undefined
+		: columnDefinitions.find((candidate) => candidate.id === column);
+	const fromColumnDef = dragging.fromColumn && dragging.fromColumn !== "done" && dragging.fromColumn !== "uncategorised"
+		? columnDefinitions.find((candidate) => candidate.id === dragging.fromColumn)
+		: undefined;
+	const targetIsFileColumn = !!targetColumnDef && usesFileMatching(targetColumnDef);
+	const resolvedColumnFilePath = targetIsFileColumn
+		? (columnTargetFilePath === undefined ? (getColumnFile(targetColumnDef) ?? null) : columnTargetFilePath)
+		: undefined;
+
+	// A file column whose file is missing or outside board scope cannot accept moves.
+	if (changeColumn && targetIsFileColumn && resolvedColumnFilePath === null) {
+		return null;
+	}
+
 	const source = bucketMeta?.source;
+
+	// Dropping from a file column onto Uncategorized cannot move the task out of
+	// its file unless a cross-lane file swimlane moves it to a different unclaimed file.
+	if (
+		changeColumn
+		&& column === "uncategorised"
+		&& fromColumnDef
+		&& usesFileMatching(fromColumnDef)
+		&& !(
+			source?.kind === "file"
+			&& crossLane
+			&& fileGroupTargetFilePath !== null
+			&& fileGroupTargetFilePath !== getColumnFile(fromColumnDef)
+		)
+	) {
+		return null;
+	}
 
 	if (source && source.kind !== "none") {
 		switch (source.kind) {
 			case "file": {
+				if (targetIsFileColumn) {
+					if (crossLane) {
+						// Column wins: refuse cross-lane drops onto a file lane that disagrees
+						// with the target file column (SPEC 0073).
+						if (!resolvedColumnFilePath || fileGroupTargetFilePath !== resolvedColumnFilePath) {
+							return null;
+						}
+						return {
+							kind: "move-to-file",
+							targetFilePath: resolvedColumnFilePath,
+							changeColumn,
+						};
+					}
+					// Same-lane drop into another file column: column wins.
+					return changeColumn ? { kind: "column-only", changeColumn: true } : null;
+				}
 				if (fileGroupTargetFilePath === null) break;
+				// If a cross-lane file drop targets Uncategorized (or a column preceded by a
+				// file column matching that lane's file), the file column would claim it.
+				if (crossLane) {
+					if (
+						column === "uncategorised"
+						&& columnDefinitions.some((candidate) => usesFileMatching(candidate) && getColumnFile(candidate) === fileGroupTargetFilePath)
+					) {
+						return null;
+					}
+					if (targetColumnDef) {
+						const targetIndex = columnDefinitions.findIndex((candidate) => candidate.id === column);
+						if (
+							targetIndex > 0
+							&& columnDefinitions
+								.slice(0, targetIndex)
+								.some((candidate) => usesFileMatching(candidate) && getColumnFile(candidate) === fileGroupTargetFilePath)
+						) {
+							return null;
+						}
+					}
+				}
 				// A same-lane drop still moves files when the multi-selection
 				// includes tasks living outside this lane's file.
 				const hasTaskOutsideTargetFile = dragging.draggedTaskIds.some(
@@ -105,6 +239,24 @@ export function deriveDropPlan({
 			}
 			case "property": {
 				if (!crossLane) break;
+				// Same-axis column × swimlane conflict rules (SPEC 0073):
+				// column wins; conflicting cross-lane drops are refused, matching ones accepted.
+				if (source.key === "priority" && targetColumnDef && usesPriorityMatching(targetColumnDef)) {
+					const colSchema = getColumnPrioritySchema(targetColumnDef);
+					const colPriority = normalizePriorityMatchValue(targetColumnDef.matchPriority, colSchema);
+					const lanePriority = normalizeLanePriorityValue(bucketMeta?.value, colSchema);
+					if (!colPriority || lanePriority !== colPriority) {
+						return null;
+					}
+					return changeColumn ? { kind: "column-only", changeColumn: true } : null;
+				}
+				if (source.key === UNIVERSAL_STATUS_PROPERTY_KEY && targetColumnDef && usesStatusMatching(targetColumnDef)) {
+					const laneStatus = typeof bucketMeta?.value === "string" ? bucketMeta.value : undefined;
+					if (!targetColumnDef.matchStatus || laneStatus !== targetColumnDef.matchStatus) {
+						return null;
+					}
+					return changeColumn ? { kind: "column-only", changeColumn: true } : null;
+				}
 				// Reject drops onto lanes we cannot write back; accepting them
 				// would only change the column and the card would snap back to
 				// its original lane.
@@ -146,6 +298,8 @@ export function deriveCollapsedGroupDropPlan({
 	bucketMeta,
 	fileGroupTargetFilePath,
 	canWriteProperties,
+	columnDefinitions,
+	columnTargetFilePath,
 }: Omit<Parameters<typeof deriveDropPlan>[0], "column" | "changeColumnOverride"> & {
 	column?: PrimaryBucketId;
 }): DropPlan | null {
@@ -165,6 +319,8 @@ export function deriveCollapsedGroupDropPlan({
 		fileGroupTargetFilePath,
 		canWriteProperties,
 		changeColumnOverride: column === undefined ? false : undefined,
+		columnDefinitions,
+		columnTargetFilePath,
 	});
 }
 

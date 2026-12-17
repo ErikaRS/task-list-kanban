@@ -4,7 +4,7 @@ Task List Kanban is a free, open source Obsidian plugin that turns Markdown task
 
 Use it to:
 - collect tasks from one folder, selected folders, or the whole vault
-- move tasks between columns matched by tags, text, status, or priority
+- move tasks between columns matched by tags, text, status, priority, or file
 - manage multiple boards from a dashboard and board rail
 - edit, complete, cancel, archive, duplicate, and bulk-update tasks
 - filter by content, tag, file, or date with a single search query
@@ -154,7 +154,8 @@ Column matching options:
 - **Text matching**: choose Text and enter the literal once as the column title, such as `@office` or `[[Project A]]`. Matching is case-sensitive and uses the trimmed title directly, without tag conversion or a separate matching-text field. A Text column titled `office` matches `office`, not `#office`. It must be a standalone token: `@home` does not match an email address, `@homework`, or `@home-office`. Moving a card adds, removes, or replaces the literal in its source line. The matching text stays visible in the task description, including in its own column, so intentionally inline context and links remain readable.
 - **Status marker matching**: configure a column to match an active checkbox marker such as unchecked `[ ]`, in-progress `[/]`, or blocked `[!]`. Moving a task into that column updates the checkbox marker.
 - **Priority matching**: configure a column to match Tasks Plugin or Dataview priority metadata when a property schema is enabled. Moving a task into that column writes the matching priority value.
-- **Updating changed match rules**: settings can optionally update existing tasks when a name-matched column is renamed, an explicit tag mapping changes, a status marker mapping changes, a priority mapping changes, or a Text column is renamed. The **Update existing tasks** checkbox appears beneath the edited column. Leave it unchecked to change the matching rule without rewriting task text; affected cards may leave that column. Updates skip done tasks.
+- **File matching**: configure a column to match a single vault-relative Markdown file (such as `Projects/Inbox.md`). Every open task in that file appears in the column; moving a card into the column (by drag, task menu, bulk menu, or Advance) moves the task block and its nested items into that file, and **Add task** / **Add card** targets that file directly. File columns keep their configured path and do not follow renames or deletions; if the file is missing or outside scope, the column stays empty and moves/additions to it are disabled.
+- **Updating changed match rules**: settings can optionally update existing tasks when a name-matched column is renamed, an explicit tag mapping changes, a status marker mapping changes, a priority mapping changes, or a Text column is renamed. The **Update existing tasks** checkbox appears beneath the edited column. Leave it unchecked to change the matching rule without rewriting task text; affected cards may leave that column. Updates skip done tasks and are not offered for File columns.
 
 Column display options:
 - **Colors**: add a hex color like `#FF5733` to show a color bar on the column and its cards.
@@ -609,8 +610,12 @@ Use **Group by** in the board header to split tasks into swimlanes.
 - In vertical layouts, groups appear as columns across the top of the transposed grid.
 - Use the group direction control to switch grouped boards between ascending and descending group order.
 - Dragging tasks between file, tag, or property swimlanes updates the relevant
-  file, tag, or property. Moving a card onto a folder swimlane changes only its
-  column, because a folder lane can contain tasks from multiple source files.
+  file, tag, or property. When columns and swimlanes share the same single-valued
+  axis (file × file, priority × priority, or status × status), the column wins:
+  cross-lane drops that disagree with the target column are refused, while
+  matching cross-lane drops and same-lane column moves are accepted. Moving a
+  card onto a folder swimlane changes only its column, because a folder lane can
+  contain tasks from multiple source files.
 
 Group and column headers stay visible while scrolling grouped boards, making large swimlane views easier to scan.
 

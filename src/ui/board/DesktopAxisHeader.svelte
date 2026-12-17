@@ -8,7 +8,7 @@
 	import { getBoardTaskCount } from "../board_counts";
 	import { isDraggingStore } from "../dnd/store";
 	import { dropZone, type DropZoneAdapter } from "../dnd/drop_zone";
-	import { deriveCollapsedGroupDropPlan, executeDropPlan } from "./drop_plan";
+	import { deriveCollapsedGroupDropPlan, executeDropPlan, resolveColumnTargetFile } from "./drop_plan";
 	import { getPropertyWriteAdapter } from "../../parsing/properties";
 	import { clearColumnSelections } from "../selection/task_selection_store";
 
@@ -17,7 +17,7 @@
 	export let tasks: Task[];
 
 	const boardContext = getBoardContext();
-	$: ({ app, taskActions, excludedTags, propertySchemaOption, onToggleCollapse, onToggleGroupCollapse } = $boardContext);
+	$: ({ app, taskActions, columnDefinitions, excludedTags, propertySchemaOption, onToggleCollapse, onToggleGroupCollapse } = $boardContext);
 
 	$: isCollapsibleGroup = bucket.kind === "group" && bucket.meta?.source !== undefined &&
 		bucket.meta.source.kind !== "none";
@@ -34,6 +34,14 @@
 	})();
 	$: readonly = taskActions === undefined;
 	$: draggingData = readonly ? null : $isDraggingStore;
+	$: resolvedColumnFile = draggingData?.fromColumn
+		? resolveColumnTargetFile(
+			draggingData.fromColumn as PrimaryBucketId,
+			columnDefinitions,
+			app.vault,
+			taskActions?.isPathInScope,
+		)
+		: null;
 	$: groupDropPlan = bucket.kind === "group" && bucket.collapsed && draggingData
 		? deriveCollapsedGroupDropPlan({
 			dragging: draggingData,
@@ -41,6 +49,8 @@
 			bucketMeta: bucket.meta,
 			fileGroupTargetFilePath: fileGroupTargetFile?.path ?? null,
 			canWriteProperties: getPropertyWriteAdapter(propertySchemaOption) !== null,
+			columnDefinitions,
+			columnTargetFilePath: resolvedColumnFile ? (resolvedColumnFile.file?.path ?? null) : undefined,
 		})
 		: null;
 

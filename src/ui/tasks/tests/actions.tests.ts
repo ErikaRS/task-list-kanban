@@ -2197,3 +2197,169 @@ describe("note tags in tag swimlanes and new tasks (SPEC 0067)", () => {
 		)).toBe("- [ ] Check thermostat ⏫ @home -#doing");
 	});
 });
+
+describe("file column moves (SPEC 0073)", () => {
+	function setupMultiFileBoard(
+		initialFiles: Record<string, string>,
+		columns: ColumnDefinition[],
+		options: { filenameFilter?: string[] | null; schemaOption?: PropertySchemaOption } = {},
+	) {
+		const contentsByPath = new Map(Object.entries(initialFiles));
+		const filesByPath = new Map<string, TFile>();
+		for (const path of contentsByPath.keys()) {
+			const file = Object.assign(new TFile(), { path });
+			filesByPath.set(path, file);
+		}
+		const vault = {
+			getAbstractFileByPath: (path: string) => filesByPath.get(path) ?? null,
+			read: async (file: TFile) => contentsByPath.get(file.path) ?? "",
+			modify: async (file: TFile, next: string) => {
+				contentsByPath.set(file.path, next);
+			},
+			process: async (file: TFile, fn: (data: string) => string) => {
+				const next = fn(contentsByPath.get(file.path) ?? "");
+				contentsByPath.set(file.path, next);
+				return next;
+			},
+		};
+
+		const schemaOption = options.schemaOption ?? PropertySchemaOption.None;
+		const propertySchema = schemaOption === PropertySchemaOption.TasksPlugin ? new TasksPluginSchema() : new NoneSchema();
+		const tasksByTaskId = new Map<string, Task>();
+		const metadataByTaskId = new Map<string, Metadata>();
+
+		for (const [path, file] of filesByPath) {
+			const rows = (contentsByPath.get(path) ?? "").split("\n");
+			rows.forEach((line, rowIndex) => {
+				if (!line.startsWith("- [")) return;
+				const task = parseTask(line, {
+					columns,
+					propertySchema,
+					path,
+					rowIndex,
+				});
+				tasksByTaskId.set(task.id, task);
+				metadataByTaskId.set(task.id, { fileHandle: file, rowIndex });
+			});
+		}
+
+		const actions = createTaskActions({
+			tasksByTaskId,
+			metadataByTaskId,
+			vault: vault as never,
+			workspace: {} as never,
+			getFilenameFilter: () => options.filenameFilter ?? null,
+			getExcludeFilter: () => null,
+			getBoardFolderPath: () => null,
+			getPlacementTagsForColumn: (col) => columns.find((c) => c.id === col)?.matchTags ?? [],
+			getColumnDefinitions: () => columns,
+			getDefaultTaskFile: () => null,
+			getLastUsedTaskFile: () => null,
+			setLastUsedTaskFile: () => undefined,
+			getPropertySchemaOption: () => schemaOption,
+			getStatusMarkerOrder: () => "",
+			getCurrentDate: () => new Date(2026, 6, 1, 12),
+			getManualOrder: () => ({}),
+			setManualOrder: () => undefined,
+		});
+
+		const taskAt = (path: string, rowIndex: number) =>
+			[...tasksByTaskId.values()].find((task) => task.path === path && task.rowIndex === rowIndex)!;
+
+		return { actions, taskAt, contents: (path: string) => contentsByPath.get(path) ?? "" };
+	}
+
+	const inboxCol: ColumnDefinition = { id: "col-inbox" as ColumnTag, label: "Inbox", matchMode: "file", matchTags: [], matchFile: "Inbox.md" };
+	const nextCol: ColumnDefinition = { id: "col-next" as ColumnTag, label: "Next", matchMode: "file", matchTags: [], matchFile: "Next.md" };
+	const doingCol: ColumnDefinition = { id: "col-doing" as ColumnTag, label: "Doing", matchMode: "name", matchTags: [] };
+
+	it("moves a task block and its nested subtasks when moving into a file column", async () => {
+		const board = setupMultiFileBoard(
+			{
+				"Inbox.md": "- [ ] Ship release\n  - [ ] Write notes\n- [ ] Keep me",
+				"Next.md": "# Next",
+			},
+			[inboxCol, nextCol],
+		);
+
+		await board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], nextCol.id);
+
+		expect(board.contents("Inbox.md")).toBe("- [ ] Keep me");
+		expect(board.contents("Next.md")).toBe("# Next\n- [ ] Ship release\n  - [ ] Write notes");
+	});
+
+	it("clears source column metadata when moving from a tag column into a file column", async () => {
+		const board = setupMultiFileBoard(
+			{
+				"Work.md": "- [ ] Draft spec #doing",
+				"Next.md": "",
+			},
+			[doingCol, nextCol],
+		);
+
+		await board.actions.changeColumn(board.taskAt("Work.md", 0).id, nextCol.id);
+
+		expect(board.contents("Work.md")).toBe("");
+		expect(board.contents("Next.md")).toBe("- [ ] Draft spec");
+	});
+
+	it("reopens a Done task in place when moving back to its own file column", async () => {
+		const board = setupMultiFileBoard(
+			{
+				"Next.md": "- [x] Already in Next",
+			},
+			[nextCol],
+		);
+
+		await board.actions.moveTasksToColumn([board.taskAt("Next.md", 0).id], nextCol.id);
+
+		expect(board.contents("Next.md")).toBe("- [ ] Already in Next");
+	});
+
+	it("applies swimlane metadata and moves the block on diagonal drops into a file column", async () => {
+		const board = setupMultiFileBoard(
+			{
+				"Inbox.md": "- [ ] Buy milk #project/a",
+				"Next.md": "",
+			},
+			[inboxCol, nextCol],
+		);
+
+		await board.actions.updateSwimlaneTag(
+			[board.taskAt("Inbox.md", 0).id],
+			"project/b",
+			"project/",
+			[],
+			undefined,
+			nextCol.id,
+		);
+
+		expect(board.contents("Inbox.md")).toBe("");
+		expect(board.contents("Next.md")).toBe("- [ ] Buy milk #project/b");
+	});
+
+	it("does not modify files when a file column's target file is missing or out of scope", async () => {
+		const board = setupMultiFileBoard(
+			{
+				"Inbox.md": "- [ ] Stay put",
+			},
+			[inboxCol, nextCol],
+		);
+
+		await board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], nextCol.id);
+		expect(board.contents("Inbox.md")).toBe("- [ ] Stay put");
+
+		const outOfScopeBoard = setupMultiFileBoard(
+			{
+				"Inbox.md": "- [ ] Stay put",
+				"Next.md": "",
+			},
+			[inboxCol, nextCol],
+			{ filenameFilter: ["Inbox.md"] },
+		);
+
+		await outOfScopeBoard.actions.moveTasksToColumn([outOfScopeBoard.taskAt("Inbox.md", 0).id], nextCol.id);
+		expect(outOfScopeBoard.contents("Inbox.md")).toBe("- [ ] Stay put");
+		expect(outOfScopeBoard.contents("Next.md")).toBe("");
+	});
+});

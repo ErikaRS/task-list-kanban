@@ -3,7 +3,7 @@
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
 	import { getBoardContext } from "./board_context";
 	import { deriveCellCreationMetadata } from "./cell_creation";
-	import { deriveDropPlan, executeDropPlan } from "./drop_plan";
+	import { deriveDropPlan, executeDropPlan, resolveColumnTargetFile } from "./drop_plan";
 	import type { Task } from "../tasks/task";
 	import TaskComponent from "../components/task.svelte";
 	import { resolveTaskAccent } from "./task_colors";
@@ -45,6 +45,7 @@
 	$: ({
 		app,
 		taskActions,
+		columnDefinitions,
 		propertySchemaOption,
 		excludedTags,
 		targetTaskFile,
@@ -65,8 +66,16 @@
 		const file = app.vault.getAbstractFileByPath(creationMetadata.targetFilePath);
 		return file instanceof TFile ? file : null;
 	})();
-	$: effectiveTargetTaskFile = fileGroupTargetFile ?? targetTaskFile;
-	$: effectiveTargetFileIsDefault = fileGroupTargetFile
+	$: resolvedColumnFile = resolveColumnTargetFile(
+		column,
+		columnDefinitions,
+		app.vault,
+		taskActions?.isPathInScope,
+	);
+	$: effectiveTargetTaskFile = resolvedColumnFile
+		? resolvedColumnFile.file
+		: (fileGroupTargetFile ?? targetTaskFile);
+	$: effectiveTargetFileIsDefault = resolvedColumnFile || fileGroupTargetFile
 		? false
 		: targetFileIsDefault;
 
@@ -152,6 +161,8 @@
 		bucketMeta: secondaryAxisBucket.meta,
 		fileGroupTargetFilePath: fileGroupTargetFile?.path ?? null,
 		canWriteProperties: getPropertyWriteAdapter(propertySchemaOption) !== null,
+		columnDefinitions,
+		columnTargetFilePath: resolvedColumnFile ? (resolvedColumnFile.file?.path ?? null) : undefined,
 	});
 	$: canDrop = dropPlan !== null;
 	// SPEC 0070: a subtask row dragged onto a column takes its signal.
@@ -222,7 +233,10 @@
 		additionalTags={creationMetadata.additionalTags}
 		groupProperty={creationMetadata.groupProperty}
 		additionalText={creationMetadata.additionalText ?? []}
-		{fileGroupTargetFile}
+		fileGroupTargetFile={resolvedColumnFile ? resolvedColumnFile.file : fileGroupTargetFile}
+		columnTargetFileFixed={!!resolvedColumnFile}
+		columnFileUnavailableReason={resolvedColumnFile && !resolvedColumnFile.file ? resolvedColumnFile.reason : undefined}
+		columnFileMissingPath={resolvedColumnFile && !resolvedColumnFile.file ? resolvedColumnFile.matchFile : undefined}
 		targetTaskFile={effectiveTargetTaskFile}
 		targetFileIsDefault={effectiveTargetFileIsDefault}
 		{isVerticalFlow}

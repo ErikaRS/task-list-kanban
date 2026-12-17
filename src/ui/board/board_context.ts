@@ -2,7 +2,7 @@ import type { App } from "obsidian";
 import { getContext } from "svelte";
 import type { Readable } from "svelte/store";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-import { EMPTY_COLUMN_DATA, type ColumnData, type ColumnTag } from "../columns/columns";
+import { EMPTY_COLUMN_DATA, type ColumnData, type ColumnDefinition, type ColumnTag } from "../columns/columns";
 import type { CardActionMode } from "../selection/card_action_mode";
 import { PropertyDisplayMode } from "../settings/settings_store";
 import { isDailyNoteDestination, type NewTaskTarget, type TaskActions } from "../tasks/actions";
@@ -22,6 +22,7 @@ export interface BoardContext extends BoardDisplayProps {
 	/** Read-only boards only: a card click (outside links) opens the board. */
 	onOpenCard?: (e: MouseEvent | KeyboardEvent) => void;
 	columnData: ColumnData;
+	columnDefinitions: ColumnDefinition[];
 	cardActionMode: CardActionMode;
 	workflowColumns: ColumnTag[];
 	targetTaskFile: NewTaskTarget | null;
@@ -45,6 +46,7 @@ export function createBoardContext(overrides: Partial<BoardContext> = {}): Board
 		taskActions: undefined,
 		onOpenCard: undefined,
 		columnData: EMPTY_COLUMN_DATA,
+		columnDefinitions: [],
 		taskColors: undefined,
 		quickAction: undefined,
 		showFilepath: false,
@@ -104,6 +106,7 @@ export function boardContextsEqual(a: BoardContext, b: BoardContext): boolean {
 		a.onToggleGroupCollapse === b.onToggleGroupCollapse &&
 		sameTargetTaskFile(a.targetTaskFile, b.targetTaskFile) &&
 		JSON.stringify(a.columnData) === JSON.stringify(b.columnData) &&
+		JSON.stringify(a.columnDefinitions) === JSON.stringify(b.columnDefinitions) &&
 		JSON.stringify(a.taskColors) === JSON.stringify(b.taskColors) &&
 		JSON.stringify(a.quickAction) === JSON.stringify(b.quickAction) &&
 		JSON.stringify(a.excludedTags) === JSON.stringify(b.excludedTags) &&

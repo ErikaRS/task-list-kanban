@@ -13,6 +13,8 @@ import {
 import type { Task } from "./task";
 import type { Metadata } from "./tasks";
 import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
+import { getColumnFile, usesFileMatching } from "../columns/definitions";
+import { shouldIncludeFilePath } from "./scope";
 import type { DailyNoteSource } from "./daily_note";
 import { createDuplicateLine } from "./duplicate";
 import { flattenTreeItems, type TreeItem } from "./task_tree";
@@ -186,6 +188,8 @@ export type TaskActions = {
 		additionalText?: string[],
 	) => Promise<void>;
 	getTargetDestination: () => TaskDestination | null;
+	/** Whether a vault-relative path is included by this board's current scope. */
+	isPathInScope?: (path: string) => boolean;
 	/**
 	 * Pins a manual reorder: drops `draggedId` at `targetIndex` within a column's
 	 * current `displayOrderIds`, assigning block links to the new prefix as needed.
@@ -390,20 +394,149 @@ export function createTaskActions({
 		};
 	}
 
-	function applyColumnChangeToRow(task: Task, row: string, column: ColumnTag | DefaultColumns): string {
+	function applyColumnChangeToRow(
+		task: Task,
+		row: string,
+		column: ColumnTag | DefaultColumns,
+		noteTags: ReadonlySet<string> = task.noteTags,
+	): string {
 		const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions());
 		if (drop === "refuse") return row;
-		return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column));
+		return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column, noteTags));
+	}
+
+	function isPathInScope(path: string): boolean {
+		return shouldIncludeFilePath(path, getFilenameFilter(), getExcludeFilter(), getBoardFolderPath());
+	}
+
+	type FileColumnDestination =
+		| { kind: "not-file" }
+		| { kind: "unavailable"; reason: string }
+		| { kind: "file"; file: TFile };
+
+	function resolveFileColumnDestination(column: ColumnTag | DefaultColumns): FileColumnDestination {
+		if (column === "done" || column === "uncategorised") return { kind: "not-file" };
+		const definition = getColumnDefinitions().find((candidate) => candidate.id === column);
+		if (!definition || !usesFileMatching(definition)) return { kind: "not-file" };
+		const matchFile = getColumnFile(definition);
+		if (!matchFile) {
+			return { kind: "unavailable", reason: `Column "${definition.label}" does not have a valid file path.` };
+		}
+		if (!isPathInScope(matchFile)) {
+			return { kind: "unavailable", reason: `File "${matchFile}" is outside this board's scope.` };
+		}
+		const abstractFile = vault.getAbstractFileByPath(matchFile);
+		if (!(abstractFile instanceof TFile)) {
+			return { kind: "unavailable", reason: `File "${matchFile}" was not found.` };
+		}
+		return { kind: "file", file: abstractFile };
+	}
+
+	async function moveEntriesToFile(
+		requested: Array<{ task: Task; metadata: Metadata }>,
+		destinationFile: TFile,
+		transformHeader: (task: Task, row: string, destinationNoteTags: ReadonlySet<string>) => string,
+	) {
+		if (!requested.length) return;
+		const byFile = new Map<TFile, string[]>();
+		for (const { metadata } of requested) {
+			if (!byFile.has(metadata.fileHandle)) {
+				byFile.set(metadata.fileHandle, await readFileRows(vault, metadata.fileHandle));
+			}
+		}
+		const planned = requested.map((entry) => ({
+			...entry,
+			block: checkedTaskBlock(entry.task, byFile.get(entry.metadata.fileHandle)!, entry.metadata.rowIndex),
+		}));
+		const roots = planned.filter((entry) => !planned.some((other) => other !== entry
+			&& other.metadata.fileHandle === entry.metadata.fileHandle
+			&& other.block.start < entry.block.start
+			&& other.block.end >= entry.block.end));
+		const destinationContents = await vault.read(destinationFile);
+		const destinationNoteTags = getInheritNoteTags() ? getNoteTagsFromContents(destinationContents) : EMPTY_NOTE_TAGS;
+		let nextDestination = destinationContents;
+		for (const root of roots) {
+			const blockRows = byFile.get(root.metadata.fileHandle)!.slice(root.block.start, root.block.end);
+			for (const entry of planned.filter((entry) => entry.metadata.fileHandle === root.metadata.fileHandle
+				&& entry.block.start >= root.block.start && entry.block.end <= root.block.end)) {
+				const index = entry.block.start - root.block.start;
+				blockRows[index] = transformHeader(entry.task, blockRows[index]!, destinationNoteTags);
+			}
+			nextDestination = insertNewTask(nextDestination, blockRows.map((row) => removeContainerPrefix(row, root.block.indentation)).join("\n"));
+		}
+		await replaceSourceRanges(vault, destinationFile, [{ start: 0, end: destinationContents.length, expected: destinationContents, replacement: nextDestination }], prepareFileContentsForWrite);
+		for (const [file, rows] of byFile) {
+			const expected = serializeFileRows(rows);
+			for (const root of roots.filter((entry) => entry.metadata.fileHandle === file).sort((a, b) => b.block.start - a.block.start)) {
+				rows.splice(root.block.start, root.block.end - root.block.start);
+			}
+			await replaceSourceRanges(vault, file, [{ start: 0, end: expected.length, expected, replacement: serializeFileRows(rows) }], prepareFileContentsForWrite)
+				.catch(() => { throw new Error("Source could not be removed after the move. The destination copy was kept; refresh before retrying."); });
+		}
+	}
+
+	async function editOrMoveForTargetColumn(
+		ids: string[],
+		targetColumn: ColumnTag | DefaultColumns | undefined,
+		transformLine: (task: Task, row: string, noteTags: ReadonlySet<string>) => string,
+	) {
+		if (!targetColumn) {
+			await editTasks(ids, (task, row) => transformLine(task, row, task.noteTags));
+			return;
+		}
+		const fileDest = resolveFileColumnDestination(targetColumn);
+		if (fileDest.kind === "unavailable") {
+			new Notice(fileDest.reason);
+			return;
+		}
+		if (fileDest.kind === "not-file") {
+			await editTasks(ids, (task, row) =>
+				applyColumnChangeToRow(task, transformLine(task, row, task.noteTags), targetColumn),
+			);
+			return;
+		}
+
+		const uniqueIds = [...new Set(ids)];
+		const entries = uniqueIds
+			.map(getTaskWithMetadata)
+			.filter((entry): entry is { task: Task; metadata: Metadata } => !!entry);
+		notifyMissingTasks(uniqueIds.length, entries.length);
+
+		const columns = getColumnDefinitions();
+		const allowedEntries = entries.filter(({ task }) =>
+			task.parentColumn === undefined || movedCardDrop(task.parentColumn, targetColumn, columns) !== "refuse",
+		);
+		const sameFileIds: string[] = [];
+		const otherFileEntries: Array<{ task: Task; metadata: Metadata }> = [];
+		for (const entry of allowedEntries) {
+			if (entry.metadata.fileHandle.path === fileDest.file.path) {
+				sameFileIds.push(entry.task.id);
+			} else {
+				otherFileEntries.push(entry);
+			}
+		}
+
+		if (sameFileIds.length > 0) {
+			await editTasks(sameFileIds, (task, row) =>
+				applyColumnChangeToRow(task, transformLine(task, row, task.noteTags), targetColumn),
+			);
+		}
+		if (otherFileEntries.length > 0) {
+			await moveEntriesToFile(otherFileEntries, fileDest.file, (task, row, destinationNoteTags) =>
+				applyColumnChangeToRow(task, transformLine(task, row, destinationNoteTags), targetColumn, destinationNoteTags),
+			);
+		}
 	}
 
 	/**
 	 * Every column change, completion included, goes through this one
-	 * surgical transform. A moved subtask card (SPEC 0070) rejoins its parent
-	 * on its parent's column or Uncategorized, by losing the signal of the
-	 * column it left, and is left alone on a column that can't place it.
+	 * surgical transform (and moves task blocks when targeting a file column,
+	 * SPEC 0073). A moved subtask card (SPEC 0070) rejoins its parent on its
+	 * parent's column or Uncategorized, by losing the signal of the column it
+	 * left, and is left alone on a column that can't place it.
 	 */
 	async function editTaskColumns(ids: string[], column: ColumnTag | DefaultColumns) {
-		await editTasks(ids, (task, row) => applyColumnChangeToRow(task, row, column));
+		await editOrMoveForTargetColumn(ids, column, (_task, row) => row);
 	}
 
 	function changeTaskStatus(task: Task, row: string, status: string): string {
@@ -803,25 +936,21 @@ export function createTaskActions({
 		deleteTasks,
 
 		async updateSwimlaneText(ids, literal, literals, targetColumn) {
-			await editTasks(ids, (task, row) => {
+			await editOrMoveForTargetColumn(ids, targetColumn, (_task, row) => {
 				const content = row.replace(/^\s*[-*+]\s+\[[^[\]]*\]\s/u, "");
 				const old = literals.find((value) => findTextLiteralMatches(content, value).length > 0);
-				let next = old ? replaceTextLiteral(row, old, literal) : literal ? addTextLiteral(row, literal) : row;
-				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
-				return next;
+				return old ? replaceTextLiteral(row, old, literal) : literal ? addTextLiteral(row, literal) : row;
 			});
 		},
 
 		async updateSwimlaneTag(ids, newTag, prefix, excludedTags, includeTags, targetColumn) {
-			await editTasks(ids, (task, row) => {
+			await editOrMoveForTargetColumn(ids, targetColumn, (task, row, noteTags) => {
 				const oldTag = getTaskTagGroupValue(
 					task,
 					{ kind: "tag-prefix", prefix, includeTags },
 					excludedTags,
 				);
-				let next = replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : [], task.noteTags);
-				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
-				return next;
+				return replacePlacementTags(row, oldTag ? [oldTag] : [], newTag ? [newTag] : [], noteTags);
 			});
 		},
 
@@ -830,11 +959,9 @@ export function createTaskActions({
 			const transform = adapter ? createSwimlanePropertyTransform(adapter, key, value) : null;
 			if (!transform && !targetColumn) return;
 
-			await editTasks(ids, (task, row) => {
-				let next = transform ? transform(row) : row;
-				if (targetColumn) next = applyColumnChangeToRow(task, next, targetColumn);
-				return next;
-			});
+			await editOrMoveForTargetColumn(ids, targetColumn, (_task, row) =>
+				transform ? transform(row) : row,
+			);
 		},
 
 		async duplicateTask(id) {
@@ -844,36 +971,18 @@ export function createTaskActions({
 		duplicateTasks,
 
 		async moveTasksToFile(ids, destinationFile, destinationColumn) {
-			const requested = [...new Set(ids)].map(getTaskWithMetadata).filter((entry): entry is { task: Task; metadata: Metadata } => !!entry)
-				.filter(entry => entry.metadata.fileHandle.path !== destinationFile.path);
-			if (!requested.length) return;
-			const byFile = new Map<TFile, string[]>();
-			for (const { metadata } of requested) if (!byFile.has(metadata.fileHandle)) byFile.set(metadata.fileHandle, await readFileRows(vault, metadata.fileHandle));
-			const planned = requested.map(entry => ({ ...entry, block: checkedTaskBlock(entry.task, byFile.get(entry.metadata.fileHandle)!, entry.metadata.rowIndex) }));
-			const roots = planned.filter(entry => !planned.some(other => other !== entry
-				&& other.metadata.fileHandle === entry.metadata.fileHandle && other.block.start < entry.block.start && other.block.end >= entry.block.end));
-			const destinationContents = await vault.read(destinationFile);
-			const destinationNoteTags = getInheritNoteTags() ? getNoteTagsFromContents(destinationContents) : EMPTY_NOTE_TAGS;
-			let nextDestination = destinationContents;
-			for (const root of roots) {
-				const blockRows = byFile.get(root.metadata.fileHandle)!.slice(root.block.start, root.block.end);
-				for (const entry of planned.filter(entry => entry.metadata.fileHandle === root.metadata.fileHandle
-					&& entry.block.start >= root.block.start && entry.block.end <= root.block.end)) {
-					const index = entry.block.start - root.block.start;
-					blockRows[index] = changeColumnTransform(blockRows[index]!, getColumnChangeOptions(entry.task, destinationColumn, destinationNoteTags));
-				}
-				nextDestination = insertNewTask(nextDestination, blockRows.map(row => removeContainerPrefix(row, root.block.indentation)).join("\n"));
-			}
-			await replaceSourceRanges(vault, destinationFile, [{ start: 0, end: destinationContents.length, expected: destinationContents, replacement: nextDestination }], prepareFileContentsForWrite);
-			for (const [file, rows] of byFile) {
-				const expected = serializeFileRows(rows);
-				for (const root of roots.filter(entry => entry.metadata.fileHandle === file).sort((a, b) => b.block.start - a.block.start)) {
-					rows.splice(root.block.start, root.block.end - root.block.start);
-				}
-				await replaceSourceRanges(vault, file, [{ start: 0, end: expected.length, expected, replacement: serializeFileRows(rows) }], prepareFileContentsForWrite)
-					.catch(() => { throw new Error("Source could not be removed after the move. The destination copy was kept; refresh before retrying."); });
-			}
+			const columns = getColumnDefinitions();
+			const requested = [...new Set(ids)]
+				.map(getTaskWithMetadata)
+				.filter((entry): entry is { task: Task; metadata: Metadata } => !!entry)
+				.filter((entry) => entry.metadata.fileHandle.path !== destinationFile.path)
+				.filter(({ task }) => task.parentColumn === undefined || movedCardDrop(task.parentColumn, destinationColumn, columns) !== "refuse");
+			await moveEntriesToFile(requested, destinationFile, (task, row, destinationNoteTags) =>
+				applyColumnChangeToRow(task, row, destinationColumn, destinationNoteTags),
+			);
 		},
+
+		isPathInScope,
 
 		async viewFile(id, event) {
 			const metadata = metadataByTaskId.get(id);

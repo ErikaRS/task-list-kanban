@@ -8,9 +8,11 @@ import {
 	columnRuleSignature,
 	getColumnPrioritySchema,
 	getPriorityColumnLabel,
+	normalizeColumnFile,
 	normalizePriorityMatchValue,
 	getStatusColumnLabel,
 	sanitizeColumnColor,
+	usesFileMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTagMatching,
@@ -131,10 +133,28 @@ export function getColumnValidationError(
 			}
 		}
 
+		if (usesFileMatching(column)) {
+			const rawPath = column.matchFile?.trim() ?? "";
+			if (!rawPath) {
+				errors.push(`Column "${label}" must define a file path.`);
+				continue;
+			}
+			if (!/\.md$/i.test(rawPath)) {
+				errors.push(`Column "${label}" file path must be a Markdown (.md) file.`);
+				continue;
+			}
+			if (!normalizeColumnFile(rawPath)) {
+				errors.push(`Column "${label}" has an invalid vault-relative file path.`);
+				continue;
+			}
+		}
+
 		const signature = columnRuleSignature(column);
 		const existingLabel = seenSignatures.get(signature);
 		if (existingLabel) {
-			const criterion = usesStatusMatching(column)
+			const criterion = usesFileMatching(column)
+				? "file"
+				: usesStatusMatching(column)
 				? "status marker"
 				: usesPriorityMatching(column)
 				? `priority "${getPriorityColumnLabel(normalizePriorityMatchValue(column.matchPriority, getColumnPrioritySchema(column)))}"`

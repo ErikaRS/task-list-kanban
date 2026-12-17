@@ -3,6 +3,8 @@ import { deriveCollapsedGroupDropPlan, deriveDropPlan, executeDropPlan } from ".
 import type { DraggingData } from "../../dnd/store";
 import type { AxisBucket, PrimaryBucketId, SecondaryBucketId } from "../board_matrix";
 import type { GroupSource } from "../../tasks/task_grouping";
+import type { ColumnDefinition, ColumnTag } from "../../columns/columns";
+import { PropertySchemaOption } from "../../../parsing/properties";
 
 const COLUMN = "in-progress" as PrimaryBucketId;
 const OTHER_COLUMN = "review" as PrimaryBucketId;
@@ -24,6 +26,8 @@ function derive({
 	bucketMeta = undefined,
 	fileGroupTargetFilePath = null,
 	canWriteProperties = true,
+	columnDefinitions = [],
+	columnTargetFilePath = undefined,
 }: {
 	drag?: DraggingData | null;
 	column?: PrimaryBucketId;
@@ -31,6 +35,8 @@ function derive({
 	bucketMeta?: AxisBucket<SecondaryBucketId>["meta"];
 	fileGroupTargetFilePath?: string | null;
 	canWriteProperties?: boolean;
+	columnDefinitions?: readonly ColumnDefinition[];
+	columnTargetFilePath?: string | null;
 } = {}) {
 	return deriveDropPlan({
 		dragging: drag,
@@ -39,6 +45,8 @@ function derive({
 		bucketMeta,
 		fileGroupTargetFilePath,
 		canWriteProperties,
+		columnDefinitions,
+		columnTargetFilePath,
 	});
 }
 
@@ -304,5 +312,279 @@ describe("text lane drops", () => {
 		await executeDropPlan({ ...args, plan: { kind: "set-text", literal: null, literals: source.literals, changeColumn: false } });
 		expect(updateSwimlaneText).toHaveBeenCalledWith(["task-1"], null, source.literals, undefined);
 		expect(moveTasksToColumn).not.toHaveBeenCalled();
+	});
+});
+
+describe("file columns and same-axis conflict rules (SPEC 0073)", () => {
+	const inboxCol: ColumnDefinition = { id: "col-inbox" as ColumnTag, label: "Inbox", matchMode: "file", matchTags: [], matchFile: "Inbox.md" };
+	const nextCol: ColumnDefinition = { id: "col-next" as ColumnTag, label: "Next", matchMode: "file", matchTags: [], matchFile: "Next.md" };
+	const doingCol: ColumnDefinition = { id: "col-doing" as ColumnTag, label: "Doing", matchMode: "name", matchTags: [] };
+	const fileColumns = [inboxCol, nextCol, doingCol];
+	const fileSource: GroupSource = { kind: "file" };
+
+	it("refuses drops onto a file column whose target file is missing or out of scope", () => {
+		expect(
+			derive({
+				drag: dragging({ fromColumn: inboxCol.id, fromSecondaryId: "__default__" }),
+				column: nextCol.id,
+				secondaryId: "__default__",
+				columnDefinitions: fileColumns,
+				columnTargetFilePath: null,
+			}),
+		).toBeNull();
+		expect(
+			derive({
+				drag: dragging({ fromColumn: inboxCol.id, fromSecondaryId: "__default__" }),
+				column: nextCol.id,
+				secondaryId: "__default__",
+				columnDefinitions: fileColumns,
+				columnTargetFilePath: "Next.md",
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+	});
+
+	it("refuses dropping from a file column onto Uncategorized unless moving to an unclaimed file lane", () => {
+		expect(
+			derive({
+				drag: dragging({ fromColumn: inboxCol.id, fromSecondaryId: "__default__" }),
+				column: "uncategorised",
+				secondaryId: "__default__",
+				columnDefinitions: fileColumns,
+			}),
+		).toBeNull();
+
+		// Moving to an unclaimed file lane while targeting Uncategorized succeeds.
+		expect(
+			derive({
+				drag: dragging({ fromColumn: inboxCol.id, fromSecondaryId: "file:Inbox.md" }),
+				column: "uncategorised",
+				secondaryId: "file:Other.md",
+				bucketMeta: { source: fileSource, value: "Other.md" },
+				fileGroupTargetFilePath: "Other.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toEqual({ kind: "move-to-file", targetFilePath: "Other.md", changeColumn: true });
+
+		// Moving to a file lane claimed by another file column while targeting Uncategorized is refused.
+		expect(
+			derive({
+				drag: dragging({ fromColumn: inboxCol.id, fromSecondaryId: "file:Inbox.md" }),
+				column: "uncategorised",
+				secondaryId: "file:Next.md",
+				bucketMeta: { source: fileSource, value: "Next.md" },
+				fileGroupTargetFilePath: "Next.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toBeNull();
+	});
+
+	it("enforces column-wins and refuses conflicting cross-lane drops for file × file", () => {
+		const dragFromInbox = dragging({
+			fromColumn: inboxCol.id,
+			fromSecondaryId: "file:Inbox.md",
+			taskSecondaryIds: { "task-1": "Inbox.md" },
+		});
+
+		// Cross-lane drop within the same file column → refused.
+		expect(
+			derive({
+				drag: dragFromInbox,
+				column: inboxCol.id,
+				secondaryId: "file:Next.md",
+				bucketMeta: { source: fileSource, value: "Next.md" },
+				fileGroupTargetFilePath: "Next.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toBeNull();
+
+		// Cross-lane drop onto another file column with disagreeing lane → refused.
+		expect(
+			derive({
+				drag: dragFromInbox,
+				column: nextCol.id,
+				secondaryId: "file:Other.md",
+				bucketMeta: { source: fileSource, value: "Other.md" },
+				fileGroupTargetFilePath: "Other.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toBeNull();
+
+		// Collapsed outer group header for a disagreeing file lane → refused.
+		expect(
+			deriveCollapsedGroupDropPlan({
+				dragging: dragFromInbox,
+				secondaryId: "file:Next.md",
+				bucketMeta: { source: fileSource, value: "Next.md" },
+				fileGroupTargetFilePath: "Next.md",
+				canWriteProperties: false,
+				columnDefinitions: fileColumns,
+			}),
+		).toBeNull();
+
+		// Matching cross-lane drop onto (Next col, Next.md lane) → accepted.
+		expect(
+			derive({
+				drag: dragFromInbox,
+				column: nextCol.id,
+				secondaryId: "file:Next.md",
+				bucketMeta: { source: fileSource, value: "Next.md" },
+				fileGroupTargetFilePath: "Next.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toEqual({ kind: "move-to-file", targetFilePath: "Next.md", changeColumn: true });
+
+		// Same-lane drop into another file column (e.g. when Next.md is empty) → column wins.
+		expect(
+			derive({
+				drag: dragFromInbox,
+				column: nextCol.id,
+				secondaryId: "file:Inbox.md",
+				bucketMeta: { source: fileSource, value: "Inbox.md" },
+				fileGroupTargetFilePath: "Inbox.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+
+		// Cross-lane drop onto Done still works.
+		expect(
+			derive({
+				drag: dragFromInbox,
+				column: "done",
+				secondaryId: "file:Other.md",
+				bucketMeta: { source: fileSource, value: "Other.md" },
+				fileGroupTargetFilePath: "Other.md",
+				columnDefinitions: fileColumns,
+			}),
+		).toEqual({ kind: "move-to-file", targetFilePath: "Other.md", changeColumn: true });
+	});
+
+	it("enforces column-wins and refuses conflicting cross-lane drops for priority × priority", () => {
+		const highCol: ColumnDefinition = {
+			id: "col-high" as ColumnTag,
+			label: "High",
+			matchMode: "priority",
+			matchTags: [],
+			matchPriority: "high",
+			matchPropertySchema: PropertySchemaOption.TasksPlugin,
+		};
+		const lowCol: ColumnDefinition = {
+			id: "col-low" as ColumnTag,
+			label: "Low",
+			matchMode: "priority",
+			matchTags: [],
+			matchPriority: "low",
+			matchPropertySchema: PropertySchemaOption.TasksPlugin,
+		};
+		const priorityCols = [highCol, lowCol];
+		const prioritySource: GroupSource = { kind: "property", key: "priority" };
+		const dragFromHigh = dragging({ fromColumn: highCol.id, fromSecondaryId: "property:priority:number:4" });
+
+		// Cross-lane within same column → refused.
+		expect(
+			derive({
+				drag: dragFromHigh,
+				column: highCol.id,
+				secondaryId: "property:priority:number:2",
+				bucketMeta: { source: prioritySource, value: 2 },
+				columnDefinitions: priorityCols,
+			}),
+		).toBeNull();
+
+		// Cross-lane into different column with disagreeing lane (medium vs low) → refused.
+		expect(
+			derive({
+				drag: dragFromHigh,
+				column: lowCol.id,
+				secondaryId: "property:priority:number:3",
+				bucketMeta: { source: prioritySource, value: 3 },
+				columnDefinitions: priorityCols,
+			}),
+		).toBeNull();
+
+		// Collapsed outer group header for disagreeing priority lane → refused.
+		expect(
+			deriveCollapsedGroupDropPlan({
+				dragging: dragFromHigh,
+				secondaryId: "property:priority:number:2",
+				bucketMeta: { source: prioritySource, value: 2 },
+				fileGroupTargetFilePath: null,
+				canWriteProperties: true,
+				columnDefinitions: priorityCols,
+			}),
+		).toBeNull();
+
+		// Matching cross-lane drop onto (Low col, Low lane) → accepted.
+		expect(
+			derive({
+				drag: dragFromHigh,
+				column: lowCol.id,
+				secondaryId: "property:priority:number:2",
+				bucketMeta: { source: prioritySource, value: 2 },
+				columnDefinitions: priorityCols,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+
+		// Same-lane drop into another priority column → column wins.
+		expect(
+			derive({
+				drag: dragFromHigh,
+				column: lowCol.id,
+				secondaryId: "property:priority:number:4",
+				bucketMeta: { source: prioritySource, value: 4 },
+				columnDefinitions: priorityCols,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+	});
+
+	it("enforces column-wins and refuses conflicting cross-lane drops for status × status", () => {
+		const todoCol: ColumnDefinition = { id: "col-todo" as ColumnTag, label: "Todo", matchMode: "status", matchTags: [], matchStatus: " " };
+		const doingStatusCol: ColumnDefinition = { id: "col-started" as ColumnTag, label: "Started", matchMode: "status", matchTags: [], matchStatus: "/" };
+		const statusCols = [todoCol, doingStatusCol];
+		const statusSource: GroupSource = { kind: "property", key: "status" };
+		const dragFromTodo = dragging({ fromColumn: todoCol.id, fromSecondaryId: "property:status:string: " });
+
+		// Cross-lane within same status column → refused.
+		expect(
+			derive({
+				drag: dragFromTodo,
+				column: todoCol.id,
+				secondaryId: "property:status:string:/",
+				bucketMeta: { source: statusSource, value: "/" },
+				columnDefinitions: statusCols,
+			}),
+		).toBeNull();
+
+		// Cross-lane into different status column with disagreeing status lane → refused.
+		expect(
+			derive({
+				drag: dragFromTodo,
+				column: doingStatusCol.id,
+				secondaryId: "property:status:string:?",
+				bucketMeta: { source: statusSource, value: "?" },
+				columnDefinitions: statusCols,
+			}),
+		).toBeNull();
+
+		// Matching cross-lane drop onto (Started col, [/] lane) → accepted.
+		expect(
+			derive({
+				drag: dragFromTodo,
+				column: doingStatusCol.id,
+				secondaryId: "property:status:string:/",
+				bucketMeta: { source: statusSource, value: "/" },
+				columnDefinitions: statusCols,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
+
+		// Same-lane drop into another status column → column wins.
+		expect(
+			derive({
+				drag: dragFromTodo,
+				column: doingStatusCol.id,
+				secondaryId: "property:status:string: ",
+				bucketMeta: { source: statusSource, value: " " },
+				columnDefinitions: statusCols,
+			}),
+		).toEqual({ kind: "column-only", changeColumn: true });
 	});
 });
