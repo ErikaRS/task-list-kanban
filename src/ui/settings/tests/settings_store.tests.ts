@@ -679,8 +679,15 @@ describe("Property display configuration", () => {
 });
 
 describe("Nested subtask display configuration", () => {
-	it("parses the setting", () => {
-		expect(parseSettings({ treatNestedTasksAsSubtasks: true }).treatNestedTasksAsSubtasks).toBe(true);
+	it("defaults to enabled when absent and respects global and board overrides", () => {
+		expect(parseSettingsOverrides("{}")).not.toHaveProperty("treatNestedTasksAsSubtasks");
+		expect(parseSettings({}).treatNestedTasksAsSubtasks).toBe(true);
+		expect(parseSettings({ treatNestedTasksAsSubtasks: false }).treatNestedTasksAsSubtasks).toBe(false);
+		expect(resolveSettings({}, { treatNestedTasksAsSubtasks: false }).treatNestedTasksAsSubtasks).toBe(false);
+		expect(
+			resolveSettings({ treatNestedTasksAsSubtasks: true }, { treatNestedTasksAsSubtasks: false })
+				.treatNestedTasksAsSubtasks,
+		).toBe(true);
 	});
 });
 

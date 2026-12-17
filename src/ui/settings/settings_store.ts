@@ -338,7 +338,7 @@ export const defaultSettings: SettingValues = {
 	groupSource: { kind: "none" },
 	propertySchema: PropertySchemaOption.None,
 	propertyDisplay: PropertyDisplayMode.None,
-	treatNestedTasksAsSubtasks: false,
+	treatNestedTasksAsSubtasks: true,
 	columnOrderMode: ColumnOrderMode.FileOrder,
 	sortProperty: null,
 	sortDirection: "asc",

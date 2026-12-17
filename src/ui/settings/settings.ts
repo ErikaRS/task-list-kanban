@@ -702,7 +702,7 @@ export class SettingsModal extends Modal {
 			.setDesc("Display nested task rows inside their root task card instead of as separate cards.")
 			.addToggle((toggle) => {
 				toggle
-					.setValue(this.settings.treatNestedTasksAsSubtasks ?? false)
+					.setValue(this.settings.treatNestedTasksAsSubtasks ?? true)
 					.onChange((value) => {
 						this.settings.treatNestedTasksAsSubtasks = value;
 						this.updateDirtyBanner();

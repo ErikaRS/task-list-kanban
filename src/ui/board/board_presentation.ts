@@ -106,7 +106,7 @@ export function boardDisplayProps(settings: SettingValues) {
 		excludedTags: settings.excludedTags ?? [],
 		propertyDisplay: settings.propertyDisplay ?? PropertyDisplayMode.None,
 		propertySchemaOption: settings.propertySchema ?? PropertySchemaOption.None,
-		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
+		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? true,
 		uncategorizedColumnName: settings.uncategorizedColumnName,
 		doneColumnName: settings.doneColumnName,
 		columnSizing: settings.columnSizing ?? "fixed",

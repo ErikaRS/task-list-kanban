@@ -372,12 +372,13 @@ converts them to Markdown continuation lines. Cancelling leaves the file alone.
 Inline code, fenced code, and escaped text keep literal `<br />` text. Other
 HTML break spellings receive normal Markdown/HTML handling.
 
-Enable **Treat nested tasks as subtasks** to show only the root task as a card
-while keeping nested tasks and notes inside that card. Subtask checkboxes can
-cycle status directly; nested items can be edited, added, deleted, and reordered
-from the card. When this setting is off, nested tasks get their own board
-cards instead, so a card shows its nested notes and bullets but not the nested
-tasks (or anything nested under them), and no task appears twice.
+**Treat nested tasks as subtasks** is on by default: only the root task appears
+as a card while nested tasks and notes stay inside that card. Subtask checkboxes
+can cycle status directly; nested items can be edited, added, deleted, and
+reordered from the card. Turn this setting off in board settings—or in
+plugin-wide board defaults—to give nested tasks their own board cards instead,
+so a card shows its nested notes and bullets but not the nested tasks (or
+anything nested under them), and no task appears twice.
 
 Deleting a nested row asks for confirmation. Check **Don't ask again for this
 board** when confirming to skip future subtask delete prompts on that board.

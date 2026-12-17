@@ -81,7 +81,9 @@ describe("updateMapsFromFile", () => {
 	});
 
 	it("keeps nested tasks as independent cards when nested subtask parsing is off", async () => {
-		const { tasks } = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #todo");
+		const { tasks } = await parseFileTasks("- [ ] Parent #todo\n  - [ ] Child #todo", {
+			treatNestedTasksAsSubtasks: false,
+		});
 
 		expect(tasks.map((task) => task.content)).toEqual(["Parent", "Child"]);
 		expect(tasks.map(task => task.sourceBlockLineCount)).toEqual([2, 1]);
@@ -285,7 +287,10 @@ describe("previewSourceChildren", () => {
 	].join("\n");
 
 	it("leaves out nested tasks that are their own cards and keeps other nested content", async () => {
-		const { tasks } = await parseFileTasks(source, { ignoredStatusMarkers: "?" });
+		const { tasks } = await parseFileTasks(source, {
+			ignoredStatusMarkers: "?",
+			treatNestedTasksAsSubtasks: false,
+		});
 		const parent = tasks.find(task => task.content === "Plan launch")!;
 		expect(flattenTreeItems(parent.previewSourceChildren).map(node => node.rawLine.trim())).toEqual([
 			"- notes from kickoff",
@@ -374,7 +379,7 @@ async function parseFileTasks(
 		archiveStatusMarkers: options.archiveStatusMarkers ?? "",
 		excludedTaskTags: options.excludedTaskTags ?? new Set(),
 		propertySchema: new NoneSchema(),
-		treatNestedTasksAsSubtasks: options.treatNestedTasksAsSubtasks ?? false,
+		treatNestedTasksAsSubtasks: options.treatNestedTasksAsSubtasks,
 	});
 
 	return {

@@ -44,7 +44,7 @@ export function getMarkerSettings(settings: SettingValues) {
 			(settings.excludedTaskTags ?? []).map((t) => t.trim().toLowerCase())
 		),
 		propertySchema: getSchemaImpl(settings.propertySchema ?? PropertySchemaOption.None),
-		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? false,
+		treatNestedTasksAsSubtasks: settings.treatNestedTasksAsSubtasks ?? true,
 	};
 }
 
@@ -140,7 +140,7 @@ export async function updateMapsFromFile({
 			};
 
 			const cardBoard = createCardBoard(parseContext, excludedTaskTags);
-			for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? false))) {
+			for (const card of deriveCards(forest, cardBoard, cardPolicy(treatNestedTasksAsSubtasks ?? true))) {
 				const { node, scope } = card;
 				const task = new Task(
 					node.rawLine,

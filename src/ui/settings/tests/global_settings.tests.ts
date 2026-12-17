@@ -535,6 +535,18 @@ it("drops a cleared global quickAction default without throwing", () => {
 	expect(merged).not.toHaveProperty("quickAction");
 });
 
+it("persists disabling treatNestedTasksAsSubtasks as a global board default", () => {
+	const merged = mergeChangedBoardDefaults({}, defaultSettings, {
+		...defaultSettings,
+		treatNestedTasksAsSubtasks: false,
+	});
+	expect(merged).toEqual({ treatNestedTasksAsSubtasks: false });
+	const parsed = parseGlobalSettings({ version: 1, boardDefaults: merged });
+	expect(inheritedSettingsFromGlobalSettings(parsed)).toEqual({
+		treatNestedTasksAsSubtasks: false,
+	});
+});
+
 describe("SETTING_DESCRIPTORS registry invariants", () => {
 	const sections: SettingsSectionId[] = [
 		"columns",

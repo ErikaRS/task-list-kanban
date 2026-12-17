@@ -219,17 +219,17 @@ describe("createBoardStatsService", () => {
 		expect(harness.counts("Board.md")).toMatchObject({ open: 1, done: 0 });
 	});
 
-	it("counts only root tasks in nested-subtasks mode", async () => {
+	it("counts only root tasks in nested-subtasks mode by default, and all tasks when disabled", async () => {
 		const nested = "- [ ] parent\n  - [ ] child";
 		const flat = createHarness([
-			{ path: "Board.md", boardSettings: {}, content: nested },
-		]);
-		const subtasks = createHarness([
 			{
 				path: "Board.md",
-				boardSettings: { treatNestedTasksAsSubtasks: true },
+				boardSettings: { treatNestedTasksAsSubtasks: false },
 				content: nested,
 			},
+		]);
+		const subtasks = createHarness([
+			{ path: "Board.md", boardSettings: {}, content: nested },
 		]);
 
 		await flat.request("Board.md");
