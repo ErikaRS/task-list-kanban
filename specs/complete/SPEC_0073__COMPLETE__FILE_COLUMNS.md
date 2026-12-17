@@ -1,5 +1,7 @@
-Status: IN_PROGRESS
+Status: COMPLETE
 Implemented: 2026-12
+
+Owner confirmed manual acceptance on 2026-12-17. Implemented in [490e867](https://github.com/ErikaRS/task-list-kanban/commit/490e867). Refs [#263](https://github.com/ErikaRS/task-list-kanban/issues/263).
 
 # SPEC 0073 — File-Matched Columns and Same-Axis Drop Conflict Rules
 
@@ -147,11 +149,13 @@ Alongside file columns, this spec enforces a unified **"column wins; conflicting
 
 ## Manual Verification Checklist (for Owner)
 
-- [ ] Configure two File columns (`Backlog.md`, `Doing.md`) in Board Settings; verify autocomplete, summary pill, and column header subtitles.
-- [ ] Verify tasks in each file appear in the matching column; Done tasks appear in Done.
-- [ ] Drag a card from `Backlog` to `Doing`, and use `⋯ → Move to Doing`, Select bulk move, and Advance: verify the task block (with nested subtasks/notes) moves between files cleanly.
-- [ ] Click `+ Task` in a File column (desktop, mobile, and **Add card** command): verify it targets that column's file directly.
-- [ ] Group by **File** with File columns: verify conflicting cross-lane drops are refused, matching cross-lane drops work, and same-lane drops into another (including empty) File column move the card.
-- [ ] Group by **Priority** with Priority columns, and by **Status** with Status columns: verify conflicting cross-lane drops are refused and matching/same-lane column moves work.
-- [ ] Rename or delete a File column's file: verify the column shows empty, drops are refused, Add task indicates the missing file, and Board Settings still saves cleanly.
-- [ ] Check an embedded board (`task-list-kanban` block) with File columns: verify cards and file subtitles render read-only with no interactive controls.
+Owner confirmed manual verification on 2026-12-17.
+
+- [x] Configure two File columns (`Backlog.md`, `Doing.md`) in Board Settings; verify autocomplete, summary pill, and column header subtitles.
+- [x] Verify tasks in each file appear in the matching column; Done tasks appear in Done.
+- [x] Drag a card from `Backlog` to `Doing`, and use `⋯ → Move to Doing`, Select bulk move, and Advance: verify the task block (with nested subtasks/notes) moves between files cleanly.
+- [x] Click `+ Task` in a File column (desktop, mobile, and **Add card** command): verify it targets that column's file directly.
+- [x] Group by **File** with File columns: verify conflicting cross-lane drops are refused, matching cross-lane drops work, and same-lane drops into another (including empty) File column move the card.
+- [x] Group by **Priority** with Priority columns, and by **Status** with Status columns: verify conflicting cross-lane drops are refused and matching/same-lane column moves work.
+- [x] Rename or delete a File column's file: verify the column shows empty, drops are refused, Add task indicates the missing file, and Board Settings still saves cleanly.
+- [x] Check an embedded board (`task-list-kanban` block) with File columns: verify cards and file subtitles render read-only with no interactive controls.
