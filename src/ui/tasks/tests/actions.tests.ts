@@ -2362,4 +2362,47 @@ describe("file column moves (SPEC 0073)", () => {
 		expect(outOfScopeBoard.contents("Inbox.md")).toBe("- [ ] Stay put");
 		expect(outOfScopeBoard.contents("Next.md")).toBe("");
 	});
+
+	it("writes the compatible swimlane date on date × date diagonal drops and refuses date columns when schema is None (SPEC 0074)", async () => {
+		const todayCol: ColumnDefinition = {
+			id: "col-today" as ColumnTag,
+			label: "Today",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 0, maxDays: 0 },
+		};
+		const weekCol: ColumnDefinition = {
+			id: "col-week" as ColumnTag,
+			label: "Next 7 days",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 1, maxDays: 7 },
+		};
+		const dec21 = new Date(Date.UTC(2026, 11, 21));
+
+		const board = setupMultiFileBoard(
+			{ "Tasks.md": "- [ ] Pay rent 📅 2026-12-17" },
+			[todayCol, weekCol],
+			{ schemaOption: PropertySchemaOption.TasksPlugin },
+		);
+		await board.actions.updateSwimlaneProperty(
+			[board.taskAt("Tasks.md", 0).id],
+			"due",
+			dec21,
+			weekCol.id,
+		);
+		// Compatible lane date (Dec 21) wins over range start (Dec 18).
+		expect(board.contents("Tasks.md")).toBe("- [ ] Pay rent 📅 2026-12-21");
+
+		// When schema is None, moving into a date column does not modify the file.
+		const noSchemaBoard = setupMultiFileBoard(
+			{ "Tasks.md": "- [ ] Pay rent" },
+			[weekCol],
+			{ schemaOption: PropertySchemaOption.None },
+		);
+		await noSchemaBoard.actions.moveTasksToColumn([noSchemaBoard.taskAt("Tasks.md", 0).id], weekCol.id);
+		expect(noSchemaBoard.contents("Tasks.md")).toBe("- [ ] Pay rent");
+	});
 });

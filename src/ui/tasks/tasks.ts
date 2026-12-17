@@ -70,6 +70,7 @@ export async function updateMapsFromFile({
 	propertySchema,
 	treatNestedTasksAsSubtasks,
 	forestCache,
+	today,
 	isCurrent = () => true,
 }: {
 	fileHandle: TFile;
@@ -98,6 +99,8 @@ export async function updateMapsFromFile({
 	treatNestedTasksAsSubtasks?: boolean;
 	/** Optional shared per-file `TaskForest` cache across boards and views. */
 	forestCache?: FileTaskForestCache;
+	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
+	today?: Date;
 	/** Reject obsolete asynchronous reads before touching the shared cache. */
 	isCurrent?: () => boolean;
 }) {
@@ -137,6 +140,7 @@ export async function updateMapsFromFile({
 				archiveStatusMarkers,
 				excludedTaskTags,
 				propertySchema,
+				today,
 			};
 
 			const cardBoard = createCardBoard(parseContext, excludedTaskTags);
@@ -260,6 +264,7 @@ export function createCardBoard(
 				parentColumn,
 				parseContext.columnDefinitions,
 				parseContext.propertySchema.id,
+				parseContext.today,
 			);
 			precomputedByNode.set(node, { effectiveTags, cancelledNoteTags, reading, placement, visibilityOf });
 			return column;

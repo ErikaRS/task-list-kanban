@@ -2,12 +2,41 @@ import { createTextLiteralMatcher, type TextLiteralMatch } from "../../parsing/t
 import type { Brand } from "src/brand";
 import { kebab } from "src/parsing/kebab/kebab";
 import { formatPriorityColumnLabel } from "src/parsing/properties/display";
-import { PropertySchemaOption } from "src/parsing/properties/property_schema";
+import { PropertySchemaOption, type TaskPropertyMap } from "src/parsing/properties/property_schema";
 import { getTasksPriorityOption } from "src/parsing/properties/tasks_schema";
+import { EDITABLE_DATE_PROPERTY_KEYS, type EditableDatePropertyKey } from "src/parsing/properties/write";
+import { addCalendarDays, calendarDayOffset, getToday } from "../filters/date_filter";
 
 export type ColumnTag = Brand<string, "ColumnTag">;
-export type ColumnMatchMode = "name" | "tags" | "status" | "priority" | "text" | "file";
+export type ColumnMatchMode = "name" | "tags" | "status" | "priority" | "text" | "file" | "date";
 export type PriorityColumnSchema = PropertySchemaOption.TasksPlugin | PropertySchemaOption.Dataview;
+export type DateColumnProperty = EditableDatePropertyKey;
+
+export const DATE_COLUMN_PROPERTIES: readonly DateColumnProperty[] = EDITABLE_DATE_PROPERTY_KEYS;
+export const MAX_DATE_COLUMN_OFFSET_DAYS = 3650;
+
+export interface ColumnDateRule {
+	/** Inclusive lower bound in calendar days from today (0 = today). Undefined = unbounded past. */
+	minDays?: number;
+	/** Inclusive upper bound in calendar days from today (0 = today). Undefined = unbounded future. */
+	maxDays?: number;
+}
+
+export type ColumnDateConditionKind = "exact" | "between" | "on-or-before" | "on-or-after";
+
+export interface DateColumnPreset {
+	id: string;
+	label: string;
+	rule: ColumnDateRule;
+}
+
+export const DATE_COLUMN_PRESETS: readonly DateColumnPreset[] = [
+	{ id: "overdue", label: "Overdue", rule: { maxDays: -1 } },
+	{ id: "today", label: "Today", rule: { minDays: 0, maxDays: 0 } },
+	{ id: "tomorrow", label: "Tomorrow", rule: { minDays: 1, maxDays: 1 } },
+	{ id: "next-7-days", label: "Next 7 days", rule: { minDays: 1, maxDays: 7 } },
+	{ id: "later", label: "Later", rule: { minDays: 8 } },
+];
 
 export interface ParsedColumn {
 	raw: string;
@@ -25,13 +54,16 @@ export interface ColumnDefinition {
 	matchPriority?: string;
 	matchPropertySchema?: PriorityColumnSchema;
 	matchFile?: string;
+	matchDateProperty?: DateColumnProperty;
+	matchDateRule?: ColumnDateRule;
 }
 
 export type ColumnHeaderSubtitle =
 	| { kind: "text"; value: string; label: string }
 	| { kind: "status"; value: string; label: string }
 	| { kind: "priority"; value: string; label: string; icon?: string }
-	| { kind: "file"; value: string; label: string };
+	| { kind: "file"; value: string; label: string }
+	| { kind: "date"; value: string; property: DateColumnProperty; label: string };
 
 export const RESERVED_COLUMN_KEYS: ReadonlySet<string> = new Set<string>(["uncategorised", "done"]);
 export const FORBIDDEN_COLUMN_IDS: ReadonlySet<string> = new Set<string>(["__proto__", "constructor", "prototype"]);
@@ -117,6 +149,160 @@ export function usesFileMatching(column: ColumnDefinition): boolean {
 	return column.matchMode === "file";
 }
 
+export function usesDateMatching(column: ColumnDefinition): boolean {
+	return column.matchMode === "date";
+}
+
+export function hasDateColumns(columns: readonly ColumnDefinition[]): boolean {
+	return columns.some(usesDateMatching);
+}
+
+export function isDateColumnProperty(value: unknown): value is DateColumnProperty {
+	return typeof value === "string" && (DATE_COLUMN_PROPERTIES as readonly string[]).includes(value);
+}
+
+function normalizeDateOffset(value: unknown): number | undefined {
+	if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
+		return undefined;
+	}
+	if (value < -MAX_DATE_COLUMN_OFFSET_DAYS || value > MAX_DATE_COLUMN_OFFSET_DAYS) {
+		return undefined;
+	}
+	return Object.is(value, -0) ? 0 : value;
+}
+
+/** Validates and normalizes a relative-date column rule, or returns undefined if invalid. */
+export function normalizeColumnDateRule(rule: ColumnDateRule | undefined | null): ColumnDateRule | undefined {
+	if (!rule || typeof rule !== "object") return undefined;
+	const hasMin = rule.minDays !== undefined;
+	const hasMax = rule.maxDays !== undefined;
+	if (!hasMin && !hasMax) return undefined;
+	const minDays = hasMin ? normalizeDateOffset(rule.minDays) : undefined;
+	const maxDays = hasMax ? normalizeDateOffset(rule.maxDays) : undefined;
+	if ((hasMin && minDays === undefined) || (hasMax && maxDays === undefined)) return undefined;
+	if (minDays !== undefined && maxDays !== undefined && minDays > maxDays) return undefined;
+	const normalized: ColumnDateRule = {};
+	if (minDays !== undefined) normalized.minDays = minDays;
+	if (maxDays !== undefined) normalized.maxDays = maxDays;
+	return normalized;
+}
+
+export function getColumnDateProperty(column: ColumnDefinition | undefined): DateColumnProperty | undefined {
+	return column && usesDateMatching(column) && isDateColumnProperty(column.matchDateProperty)
+		? column.matchDateProperty
+		: undefined;
+}
+
+export function getColumnDateRule(column: ColumnDefinition | undefined): ColumnDateRule | undefined {
+	return column && usesDateMatching(column) ? normalizeColumnDateRule(column.matchDateRule) : undefined;
+}
+
+export function getDateColumnConditionKind(rule: ColumnDateRule | undefined): ColumnDateConditionKind {
+	if (!rule) return "exact";
+	if (rule.minDays !== undefined && rule.maxDays !== undefined) {
+		return rule.minDays === rule.maxDays ? "exact" : "between";
+	}
+	if (rule.minDays !== undefined) return "on-or-after";
+	return "on-or-before";
+}
+
+export function dateMatchesColumnRule(value: Date, rule: ColumnDateRule, today: Date = getToday()): boolean {
+	const deltaDays = calendarDayOffset(value, today);
+	if (rule.minDays !== undefined && deltaDays < rule.minDays) return false;
+	if (rule.maxDays !== undefined && deltaDays > rule.maxDays) return false;
+	return true;
+}
+
+/**
+ * Day offset written when moving or creating a task in a date column:
+ * the start of the range (`minDays`) whenever a lower bound exists, or the
+ * upper bound (`maxDays`) for open-ended past ranges (e.g. Overdue / <= today).
+ */
+export function getDateColumnWriteOffset(rule: ColumnDateRule): number {
+	return rule.minDays !== undefined ? rule.minDays : rule.maxDays!;
+}
+
+export function resolveDateColumnWriteDate(
+	column: ColumnDefinition | undefined,
+	today: Date = getToday(),
+): string | undefined {
+	const rule = getColumnDateRule(column);
+	if (!rule) return undefined;
+	return addCalendarDays(today, getDateColumnWriteOffset(rule));
+}
+
+export function formatDateColumnPropertyLabel(property: DateColumnProperty): string {
+	switch (property) {
+		case "due": return "Due";
+		case "scheduled": return "Scheduled";
+		case "start": return "Start";
+	}
+}
+
+function formatShortRelativeDay(days: number): string {
+	if (days === 0) return "Today";
+	if (days === 1) return "Tomorrow";
+	if (days === -1) return "Yesterday";
+	return days > 0 ? `+${days}d` : `${days}d`;
+}
+
+function formatProseRelativeDay(days: number): string {
+	if (days === 0) return "today";
+	if (days === 1) return "tomorrow";
+	if (days === -1) return "yesterday";
+	return days > 0 ? `in ${days} days` : `${Math.abs(days)} days ago`;
+}
+
+export function formatDateColumnRuleShort(rule: ColumnDateRule): string {
+	if (rule.minDays === undefined && rule.maxDays === -1) {
+		return "Overdue";
+	}
+	if (rule.minDays === undefined && rule.maxDays !== undefined) {
+		return `≤ ${formatShortRelativeDay(rule.maxDays)}`;
+	}
+	if (rule.maxDays === undefined && rule.minDays !== undefined) {
+		return `≥ ${formatShortRelativeDay(rule.minDays)}`;
+	}
+	if (rule.minDays !== undefined && rule.maxDays !== undefined) {
+		if (rule.minDays === rule.maxDays) {
+			return formatShortRelativeDay(rule.minDays);
+		}
+		return `${formatShortRelativeDay(rule.minDays)}..${formatShortRelativeDay(rule.maxDays)}`;
+	}
+	return "";
+}
+
+export function formatDateColumnSummary(property: DateColumnProperty, rule: ColumnDateRule): string {
+	return `${formatDateColumnPropertyLabel(property)}: ${formatDateColumnRuleShort(rule)}`;
+}
+
+/** Human-readable description of both what matches and which date is written on drop/creation. */
+export function formatDateColumnDescription(property: DateColumnProperty, rule: ColumnDateRule): string {
+	const propLower = property;
+	const writeDay = formatProseRelativeDay(getDateColumnWriteOffset(rule));
+	if (rule.minDays === undefined && rule.maxDays === -1) {
+		return `Matches ${propLower} before today (overdue). Moving or adding a card sets ${propLower} to ${writeDay}.`;
+	}
+	if (rule.minDays === undefined && rule.maxDays !== undefined) {
+		const bound = formatProseRelativeDay(rule.maxDays);
+		return `Matches ${propLower} ${bound} or earlier. Moving or adding a card sets ${propLower} to ${writeDay}.`;
+	}
+	if (rule.maxDays === undefined && rule.minDays !== undefined) {
+		const bound = formatProseRelativeDay(rule.minDays);
+		return `Matches ${propLower} ${bound} or later. Moving or adding a card sets ${propLower} to the start of the range (${writeDay}).`;
+	}
+	if (rule.minDays !== undefined && rule.maxDays !== undefined) {
+		if (rule.minDays === rule.maxDays) {
+			const day = formatProseRelativeDay(rule.minDays);
+			return `Matches ${propLower} ${day}. Moving or adding a card sets ${propLower} to ${writeDay}.`;
+		}
+		const from = formatProseRelativeDay(rule.minDays);
+		const to = formatProseRelativeDay(rule.maxDays);
+		return `Matches ${propLower} from ${from} through ${to}. Moving or adding a card sets ${propLower} to the start of the range (${writeDay}).`;
+	}
+	return "";
+}
+
 /** Normalizes a vault-relative Markdown file path, or returns undefined if invalid. */
 export function normalizeColumnFile(value: string | undefined): string | undefined {
 	if (typeof value !== "string") return undefined;
@@ -151,6 +337,11 @@ export function getColumnWriteTags(column: ColumnDefinition): string[] {
 }
 
 export function columnRuleSignature(column: ColumnDefinition): string {
+	if (usesDateMatching(column)) {
+		const prop = getColumnDateProperty(column) ?? "";
+		const rule = getColumnDateRule(column);
+		return `date:${prop}:${rule?.minDays ?? ""}..${rule?.maxDays ?? ""}`;
+	}
 	return usesFileMatching(column)
 		? `file:${getColumnFile(column) ?? ""}`
 		: usesTextMatching(column)
@@ -172,6 +363,8 @@ export interface ColumnMatchContext {
 	priority?: string;
 	prioritySchema?: PriorityColumnSchema;
 	priorities?: Partial<Record<PriorityColumnSchema, string | undefined>>;
+	properties?: TaskPropertyMap;
+	today?: Date;
 }
 
 function normalizeColumnMatchContext(context: ReadonlySet<string> | ColumnMatchContext): ColumnMatchContext {
@@ -236,7 +429,25 @@ function getCachedColumnMatcher(column: ColumnDefinition): CachedColumnMatcher {
 }
 
 export function matchesColumnDefinition(column: ColumnDefinition, context: Set<string> | ColumnMatchContext): boolean {
-	const { tags: taskTags, content, filePath, status, priority, prioritySchema, priorities } = normalizeColumnMatchContext(context);
+	const {
+		tags: taskTags,
+		content,
+		filePath,
+		status,
+		priority,
+		prioritySchema,
+		priorities,
+		properties,
+		today,
+	} = normalizeColumnMatchContext(context);
+
+	if (usesDateMatching(column)) {
+		const dateProperty = getColumnDateProperty(column);
+		const dateRule = getColumnDateRule(column);
+		if (!dateProperty || !dateRule) return false;
+		const value = properties?.get(dateProperty)?.value;
+		return value instanceof Date && dateMatchesColumnRule(value, dateRule, today ?? getToday());
+	}
 
 	if (usesFileMatching(column)) {
 		const matchFile = getColumnFile(column);
@@ -329,6 +540,18 @@ export function getColumnHeaderTags(column: ColumnDefinition): string[] {
 }
 
 export function getColumnHeaderSubtitle(column: ColumnDefinition): ColumnHeaderSubtitle | undefined {
+	if (usesDateMatching(column)) {
+		const property = getColumnDateProperty(column);
+		const rule = getColumnDateRule(column);
+		return property && rule
+			? {
+				kind: "date",
+				property,
+				label: formatDateColumnSummary(property, rule),
+				value: formatDateColumnDescription(property, rule),
+			}
+			: undefined;
+	}
 	if (usesFileMatching(column)) {
 		const file = getColumnFile(column);
 		return file
@@ -379,6 +602,8 @@ export function migrateColumnDefinitions(
 					matchPriority: undefined,
 					matchPropertySchema: undefined,
 					matchFile: undefined,
+					matchDateProperty: undefined,
+					matchDateRule: undefined,
 				},
 			];
 		}
@@ -402,12 +627,19 @@ export function migrateColumnDefinitions(
 			column.matchMode === "status" ||
 			column.matchMode === "priority" ||
 			column.matchMode === "text" ||
-			column.matchMode === "file"
+			column.matchMode === "file" ||
+			column.matchMode === "date"
 				? column.matchMode
 				: "name";
 		const matchStatus = typeof column.matchStatus === "string" ? column.matchStatus : undefined;
 		const matchPriority = typeof column.matchPriority === "string" ? column.matchPriority : undefined;
 		const matchFile = matchMode === "file" ? normalizeColumnFile(column.matchFile) : undefined;
+		const matchDateProperty = matchMode === "date" && isDateColumnProperty(column.matchDateProperty)
+			? column.matchDateProperty
+			: undefined;
+		const matchDateRule = matchMode === "date"
+			? normalizeColumnDateRule(column.matchDateRule)
+			: undefined;
 		const matchPropertySchema: PriorityColumnSchema | undefined =
 			column.matchPropertySchema === PropertySchemaOption.Dataview ||
 			column.matchPropertySchema === PropertySchemaOption.TasksPlugin
@@ -427,6 +659,8 @@ export function migrateColumnDefinitions(
 				matchPriority,
 				matchPropertySchema,
 				matchFile,
+				matchDateProperty,
+				matchDateRule,
 			},
 		];
 	});

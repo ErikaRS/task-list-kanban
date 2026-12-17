@@ -30,6 +30,8 @@
 	export let columnTargetFileFixed: boolean = false;
 	export let columnFileUnavailableReason: "missing" | "outsideScope" | undefined = undefined;
 	export let columnFileMissingPath: string | undefined = undefined;
+	/** True when a date column cannot create tasks because Property schema is None (SPEC 0074). */
+	export let columnRequiresPropertySchema: boolean = false;
 	/** The target shown in the "→ file" indicator. */
 	export let targetTaskFile: NewTaskTarget | null = null;
 	export let targetFileIsDefault: boolean = false;
@@ -57,7 +59,8 @@
 	$: canEditNewTaskDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
 	$: isColTag = isColumnTag(column, columnTagTable);
 	$: columnFileUnavailable = columnTargetFileFixed && !fileGroupTargetFile;
-	$: addDisabled = !!pendingNewTask || columnFileUnavailable;
+	$: columnCreationUnavailable = columnFileUnavailable || columnRequiresPropertySchema;
+	$: addDisabled = !!pendingNewTask || columnCreationUnavailable;
 	$: targetFileName = targetTaskFile ? targetTaskFile.path.split("/").pop() : "";
 
 	async function handleNewTaskSave(event?: FocusEvent) {
@@ -170,7 +173,7 @@
 </script>
 
 {#if mobileLayout}
-	{#if !columnFileUnavailable}
+	{#if !columnCreationUnavailable}
 		<button type="button" class="mobile-create-task" aria-label={`Add task to ${[columnTitle, groupTitle].filter(Boolean).join(" / ")}`} use:mobileFloatingAction on:click={openMobileCreation}><Icon name="plus" size={24} /></button>
 	{/if}
 {:else if isColTag}
@@ -193,7 +196,7 @@
 			<span aria-hidden="true">+</span>
 			Task
 		</div>
-		{#if !columnTargetFileFixed}
+		{#if !columnTargetFileFixed && !columnRequiresPropertySchema}
 			<IconButton
 				class="add-new-picker-btn {pendingNewTask ? 'disabled' : ''}"
 				icon="lucide-chevron-down"
@@ -205,7 +208,11 @@
 			/>
 		{/if}
 	</div>
-	{#if targetTaskFile}
+	{#if columnRequiresPropertySchema}
+		<div class="file-indicator" class:vertical-flow={isVerticalFlow}>
+			<span class="file-indicator-label">Requires property schema</span>
+		</div>
+	{:else if targetTaskFile}
 		<div class="file-indicator" class:vertical-flow={isVerticalFlow}>
 			<span class="file-indicator-arrow">→</span>
 			<span class="file-indicator-name" title={targetTaskFile.path}>{targetFileName}</span>

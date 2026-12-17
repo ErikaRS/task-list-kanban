@@ -55,6 +55,8 @@ export interface TaskParseContext {
 	archiveStatusMarkers?: string;
 	excludedTaskTags?: ReadonlySet<string>;
 	propertySchema: PropertySchema;
+	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
+	today?: Date;
 }
 
 function getNextStatusMarker(
@@ -151,7 +153,7 @@ export class Task {
 		// where an open status or its parent's file is none (SPEC 0070, 0073);
 		// the policy made it a card because those signals put it in a different column.
 		const placement = precomputed?.placement ?? placeTaskLine(facts, reading, context.columnDefinitions, this.propertySchemaOption,
-			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus), filePlaces: !scope.parent });
+			{ statusPlaces: !scope.parent || subtaskStatusPlaces(this._displayStatus), filePlaces: !scope.parent, today: context.today });
 		const matchedColumn = placement.matched;
 		this.properties = reading.properties;
 		this._done = reading.done;
@@ -351,8 +353,9 @@ export class Task {
 	get refusedDropColumns(): ColumnTag[] {
 		const parentColumn = this.parentColumn;
 		if (parentColumn === undefined) return [];
+		const canWriteProperties = this.propertySchemaOption !== PropertySchemaOption.None;
 		return this.columnDefinitions
-			.filter((definition) => movedCardDrop(parentColumn, definition.id, this.columnDefinitions) === "refuse")
+			.filter((definition) => movedCardDrop(parentColumn, definition.id, this.columnDefinitions, canWriteProperties) === "refuse")
 			.map((definition) => definition.id);
 	}
 
@@ -364,7 +367,8 @@ export class Task {
 		if (this.scope.coverage.preview !== "pointers" || this.pointerColumn(rowIndex) !== undefined) return false;
 		const node = this.findSourceBlockNode(rowIndex);
 		if (!node || node.kind !== "task" || this.sourceTaskVisibility(node) !== "visible") return false;
-		return rowDropAccepted(this.boardColumn, column, this.columnDefinitions, this.isSourceTaskStatusDone(node.status));
+		const canWriteProperties = this.propertySchemaOption !== PropertySchemaOption.None;
+		return rowDropAccepted(this.boardColumn, column, this.columnDefinitions, this.isSourceTaskStatusDone(node.status), canWriteProperties);
 	}
 
 	/**

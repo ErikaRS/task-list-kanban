@@ -13,7 +13,8 @@ import {
 import type { Task } from "./task";
 import type { Metadata } from "./tasks";
 import type { ColumnDefinition, ColumnTag, DefaultColumns } from "../columns/columns";
-import { getColumnFile, usesFileMatching } from "../columns/definitions";
+import { getColumnDateProperty, getColumnFile, usesDateMatching, usesFileMatching } from "../columns/definitions";
+import { localCalendarDay } from "../filters/date_filter";
 import { shouldIncludeFilePath } from "./scope";
 import type { DailyNoteSource } from "./daily_note";
 import { createDuplicateLine } from "./duplicate";
@@ -373,6 +374,10 @@ export function createTaskActions({
 			: undefined;
 	}
 
+	function getTodayFromCurrentDate(): Date {
+		return localCalendarDay(getCurrentDate?.() ?? new Date());
+	}
+
 	function getColumnChangeOptions(
 		task: Task,
 		column: ColumnTag | DefaultColumns,
@@ -391,6 +396,7 @@ export function createTaskActions({
 				: undefined,
 			keepColumnTag: getKeepColumnTagOnCompletion(),
 			noteTags,
+			today: getTodayFromCurrentDate(),
 		};
 	}
 
@@ -400,7 +406,8 @@ export function createTaskActions({
 		column: ColumnTag | DefaultColumns,
 		noteTags: ReadonlySet<string> = task.noteTags,
 	): string {
-		const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions());
+		const canWriteProperties = getPropertySchemaOption() !== PropertySchemaOption.None;
+		const drop = task.parentColumn === undefined ? "move" : movedCardDrop(task.parentColumn, column, getColumnDefinitions(), canWriteProperties);
 		if (drop === "refuse") return row;
 		return changeColumnTransform(row, getColumnChangeOptions(task, drop === "reattach" ? "uncategorised" : column, noteTags));
 	}
@@ -479,20 +486,30 @@ export function createTaskActions({
 		ids: string[],
 		targetColumn: ColumnTag | DefaultColumns | undefined,
 		transformLine: (task: Task, row: string, noteTags: ReadonlySet<string>) => string,
+		{ applyTransformAfterColumn = false }: { applyTransformAfterColumn?: boolean } = {},
 	) {
 		if (!targetColumn) {
 			await editTasks(ids, (task, row) => transformLine(task, row, task.noteTags));
 			return;
 		}
+		if (targetColumn !== "done" && targetColumn !== "uncategorised") {
+			const targetDef = getColumnDefinitions().find((candidate) => candidate.id === targetColumn);
+			if (targetDef && usesDateMatching(targetDef) && getPropertyWriteAdapter(getPropertySchemaOption()) === null) {
+				new Notice(`Column "${targetDef.label}" requires a property schema (Tasks plugin or Dataview).`);
+				return;
+			}
+		}
+		const combine = (task: Task, row: string, noteTags: ReadonlySet<string>) =>
+			applyTransformAfterColumn
+				? transformLine(task, applyColumnChangeToRow(task, row, targetColumn, noteTags), noteTags)
+				: applyColumnChangeToRow(task, transformLine(task, row, noteTags), targetColumn, noteTags);
 		const fileDest = resolveFileColumnDestination(targetColumn);
 		if (fileDest.kind === "unavailable") {
 			new Notice(fileDest.reason);
 			return;
 		}
 		if (fileDest.kind === "not-file") {
-			await editTasks(ids, (task, row) =>
-				applyColumnChangeToRow(task, transformLine(task, row, task.noteTags), targetColumn),
-			);
+			await editTasks(ids, (task, row) => combine(task, row, task.noteTags));
 			return;
 		}
 
@@ -503,8 +520,9 @@ export function createTaskActions({
 		notifyMissingTasks(uniqueIds.length, entries.length);
 
 		const columns = getColumnDefinitions();
+		const canWriteProperties = getPropertySchemaOption() !== PropertySchemaOption.None;
 		const allowedEntries = entries.filter(({ task }) =>
-			task.parentColumn === undefined || movedCardDrop(task.parentColumn, targetColumn, columns) !== "refuse",
+			task.parentColumn === undefined || movedCardDrop(task.parentColumn, targetColumn, columns, canWriteProperties) !== "refuse",
 		);
 		const sameFileIds: string[] = [];
 		const otherFileEntries: Array<{ task: Task; metadata: Metadata }> = [];
@@ -517,13 +535,11 @@ export function createTaskActions({
 		}
 
 		if (sameFileIds.length > 0) {
-			await editTasks(sameFileIds, (task, row) =>
-				applyColumnChangeToRow(task, transformLine(task, row, task.noteTags), targetColumn),
-			);
+			await editTasks(sameFileIds, (task, row) => combine(task, row, task.noteTags));
 		}
 		if (otherFileEntries.length > 0) {
 			await moveEntriesToFile(otherFileEntries, fileDest.file, (task, row, destinationNoteTags) =>
-				applyColumnChangeToRow(task, transformLine(task, row, destinationNoteTags), targetColumn, destinationNoteTags),
+				combine(task, row, destinationNoteTags),
 			);
 		}
 	}
@@ -959,8 +975,23 @@ export function createTaskActions({
 			const transform = adapter ? createSwimlanePropertyTransform(adapter, key, value) : null;
 			if (!transform && !targetColumn) return;
 
-			await editOrMoveForTargetColumn(ids, targetColumn, (_task, row) =>
-				transform ? transform(row) : row,
+			// When writing the same date property a date column manages (either landing in a
+			// compatible date range column or moving from a date column to Uncategorized), apply
+			// the swimlane's exact date after the column change so the lane date wins.
+			const columns = getColumnDefinitions();
+			const targetDef = targetColumn && targetColumn !== "done" && targetColumn !== "uncategorised"
+				? columns.find((candidate) => candidate.id === targetColumn)
+				: undefined;
+			const targetIsSameDateProp = !!targetDef && usesDateMatching(targetDef) && getColumnDateProperty(targetDef) === key;
+			const leavingSameDatePropToUncategorized =
+				targetColumn === "uncategorised"
+				&& columns.some((candidate) => usesDateMatching(candidate) && getColumnDateProperty(candidate) === key);
+
+			await editOrMoveForTargetColumn(
+				ids,
+				targetColumn,
+				(_task, row) => (transform ? transform(row) : row),
+				{ applyTransformAfterColumn: targetIsSameDateProp || leavingSameDatePropToUncategorized },
 			);
 		},
 

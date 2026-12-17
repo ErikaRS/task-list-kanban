@@ -17,6 +17,7 @@
 		clearColumnSelections,
 	} from "../selection/task_selection_store";
 	import { getPropertyWriteAdapter } from "../../parsing/properties";
+	import { usesDateMatching } from "../columns/definitions";
 	import { computePinnedIds } from "../tasks/manual_order";
 
 	export let cell: BoardCell;
@@ -72,6 +73,12 @@
 		app.vault,
 		taskActions?.isPathInScope,
 	);
+	$: columnDef = column === "done" || column === "uncategorised"
+		? undefined
+		: columnDefinitions.find((candidate) => candidate.id === column);
+	$: columnRequiresPropertySchema = !!columnDef
+		&& usesDateMatching(columnDef)
+		&& getPropertyWriteAdapter(propertySchemaOption) === null;
 	$: effectiveTargetTaskFile = resolvedColumnFile
 		? resolvedColumnFile.file
 		: (fileGroupTargetFile ?? targetTaskFile);
@@ -237,6 +244,7 @@
 		columnTargetFileFixed={!!resolvedColumnFile}
 		columnFileUnavailableReason={resolvedColumnFile && !resolvedColumnFile.file ? resolvedColumnFile.reason : undefined}
 		columnFileMissingPath={resolvedColumnFile && !resolvedColumnFile.file ? resolvedColumnFile.matchFile : undefined}
+		columnRequiresPropertySchema={columnRequiresPropertySchema}
 		targetTaskFile={effectiveTargetTaskFile}
 		targetFileIsDefault={effectiveTargetFileIsDefault}
 		{isVerticalFlow}

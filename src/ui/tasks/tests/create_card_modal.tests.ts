@@ -13,6 +13,8 @@ import { ScopeOption, type SettingValues } from "../../settings/settings_store";
 // scope, template or settings helpers. The host modal does not render in Node.
 interface ModalDriver {
 	textAreaEl: HTMLTextAreaElement;
+	submitButtonEl: HTMLButtonElement | null;
+	updateSubmitState(): void;
 	submit(): Promise<void>;
 	close: ReturnType<typeof vi.fn>;
 }
@@ -250,4 +252,51 @@ it("targets a file column's configured file instead of the board's default task 
 	await secondModal.submit();
 	expect(contents.get(inboxPath)).toBe("## Tasks\n- [ ] File column task\n");
 	expect(secondModal.close).toHaveBeenCalledOnce();
+});
+
+it("writes the start-of-range relative date when adding a card to a date column and blocks submit when schema is None (SPEC 0074)", async () => {
+	const weekCol = {
+		id: "col-week" as never,
+		label: "Next 7 days",
+		matchMode: "date" as const,
+		matchTags: [],
+		matchDateProperty: "due" as const,
+		matchDateRule: { minDays: 1, maxDays: 7 },
+	};
+	const { vault, contents, addFile } = await setup({
+		settings: {
+			propertySchema: "tasks" as never,
+			columns: [weekCol],
+			defaultTaskFile: "boards/Tasks.md",
+			newTaskHeading: "Tasks",
+		},
+	});
+	// Override clock to late evening local time on Dec 17 (already Dec 18 in UTC west of Greenwich).
+	vi.setSystemTime(new Date(2026, 11, 17, 23, 30, 0));
+	addFile("boards/Tasks.md", "## Tasks\n");
+	await openCreateCardModal(
+		{
+			vault,
+			internalPlugins: { getPluginById: () => undefined },
+		} as unknown as App,
+		[{ path: BOARD_PATH, name: "Board", folder: "boards" }],
+		{ version: 1, boardDefaults: {} },
+	);
+	const activeModal = state.modal!;
+	activeModal.textAreaEl = { value: "Relative date task" } as HTMLTextAreaElement;
+	await activeModal.submit();
+	// Start of +1..+7 range from local Dec 17 is Dec 18.
+	expect(contents.get("boards/Tasks.md")).toBe("## Tasks\n- [ ] Relative date task 📅 2026-12-18\n");
+
+	// When propertySchema is None, date column disables submit.
+	const noneSetup = await setup({
+		settings: {
+			propertySchema: "none" as never,
+			columns: [weekCol],
+			defaultTaskFile: "boards/Tasks.md",
+		},
+	});
+	noneSetup.modal.submitButtonEl = { disabled: false } as HTMLButtonElement;
+	noneSetup.modal.updateSubmitState();
+	expect(noneSetup.modal.submitButtonEl.disabled).toBe(true);
 });

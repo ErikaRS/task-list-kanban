@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { get } from "svelte/store";
 import { createCollapsedColumnsStore, createColumnData, createColumnStores, isColumnTag, resolveDefaultColumnName, type ColumnTag } from "../columns";
 import { createSettingsStore, defaultSettings } from "../../settings/settings_store";
-import { migrateColumnDefinitions } from "../definitions";
+import {
+	dateMatchesColumnRule,
+	getDateColumnWriteOffset,
+	migrateColumnDefinitions,
+	normalizeColumnDateRule,
+	resolveDateColumnWriteDate,
+} from "../definitions";
 
 describe("resolveDefaultColumnName", () => {
 	it("returns default 'Uncategorized' when no custom name is set", () => {
@@ -134,6 +140,66 @@ describe("createColumnStores", () => {
 			value: "Projects/Inbox.md",
 			label: "Inbox.md",
 		});
+	});
+
+	it("stores relative-date columns without placement tags and resolves range write dates", () => {
+		const today = new Date(Date.UTC(2026, 11, 17));
+		const columns = migrateColumnDefinitions([
+			{
+				id: "col-overdue" as ColumnTag,
+				label: "Overdue",
+				matchMode: "date",
+				matchTags: [],
+				matchDateProperty: "due",
+				matchDateRule: { maxDays: -1 },
+			},
+			{
+				id: "col-week" as ColumnTag,
+				label: "Next 7 days",
+				matchMode: "date",
+				matchTags: [],
+				matchDateProperty: "scheduled",
+				matchDateRule: { minDays: 1, maxDays: 7 },
+			},
+			{
+				id: "col-later" as ColumnTag,
+				label: "Later",
+				matchMode: "date",
+				matchTags: [],
+				matchDateProperty: "start",
+				matchDateRule: { minDays: 8 },
+			},
+		]);
+		const data = createColumnData(columns);
+
+		expect(data.columnPlacementTagTable["col-week" as ColumnTag]).toEqual([]);
+		expect(data.columnSubtitleTable["col-overdue" as ColumnTag]).toMatchObject({
+			kind: "date",
+			property: "due",
+			label: "Due: Overdue",
+		});
+		expect(data.columnSubtitleTable["col-week" as ColumnTag]).toMatchObject({
+			kind: "date",
+			property: "scheduled",
+			label: "Scheduled: Tomorrow..+7d",
+		});
+		expect(data.columnSubtitleTable["col-later" as ColumnTag]).toMatchObject({
+			kind: "date",
+			property: "start",
+			label: "Start: ≥ +8d",
+		});
+
+		expect(getDateColumnWriteOffset({ minDays: 0, maxDays: 0 })).toBe(0);
+		expect(getDateColumnWriteOffset({ minDays: 1, maxDays: 7 })).toBe(1);
+		expect(getDateColumnWriteOffset({ minDays: 8 })).toBe(8);
+		expect(getDateColumnWriteOffset({ maxDays: -1 })).toBe(-1);
+		expect(resolveDateColumnWriteDate(columns[0], today)).toBe("2026-12-16");
+		expect(resolveDateColumnWriteDate(columns[1], today)).toBe("2026-12-18");
+		expect(resolveDateColumnWriteDate(columns[2], today)).toBe("2026-12-25");
+		expect(normalizeColumnDateRule({})).toBeUndefined();
+		expect(normalizeColumnDateRule({ minDays: 5, maxDays: 2 })).toBeUndefined();
+		expect(dateMatchesColumnRule(new Date(Date.UTC(2026, 11, 20)), { minDays: 1, maxDays: 7 }, today)).toBe(true);
+		expect(dateMatchesColumnRule(new Date(Date.UTC(2026, 11, 25)), { minDays: 1, maxDays: 7 }, today)).toBe(false);
 	});
 
 	it("ignores prototype-key column IDs and non-hex colors and guards isColumnTag lookups", () => {

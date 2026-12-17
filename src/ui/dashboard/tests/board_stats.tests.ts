@@ -623,6 +623,47 @@ describe("createBoardStatsService", () => {
 		expect(harness.counts("Board.md")).toMatchObject({ open: 1, done: 0 });
 	});
 
+	it("re-buckets relative-date column counts using local calendar days across midnight (SPEC 0074)", async () => {
+		const harness = createHarness([
+			{
+				path: "Board.md",
+				boardSettings: {
+					propertySchema: PropertySchemaOption.TasksPlugin,
+					columns: [
+						{ id: "col-overdue" as never, label: "Overdue", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { maxDays: -1 } },
+						{ id: "col-today" as never, label: "Today", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { minDays: 0, maxDays: 0 } },
+						{ id: "col-next" as never, label: "Next 7 days", matchMode: "date", matchTags: [], matchDateProperty: "due", matchDateRule: { minDays: 1, maxDays: 7 } },
+					],
+				},
+				content: [
+					"- [ ] First 📅 2026-02-01",
+					"- [ ] Second 📅 2026-02-02",
+				].join("\n"),
+			},
+		]);
+
+		// Late evening local time on Feb 1 still counts Feb 1 as Today (not UTC Feb 2).
+		harness.setNow(new Date(2026, 1, 1, 23, 45, 0));
+		await harness.request("Board.md");
+		expect(harness.counts("Board.md")?.columns).toEqual([
+			{ label: "Overdue", count: 0 },
+			{ label: "Today", count: 1 },
+			{ label: "Next 7 days", count: 1 },
+			{ label: "Done", count: 0 },
+		]);
+
+		// Next local day (Feb 2): Feb 1 moves to Overdue, Feb 2 moves to Today.
+		harness.setNow(new Date(2026, 1, 2, 0, 5, 0));
+		await harness.request("Board.md");
+		expect(harness.counts("Board.md")?.columns).toEqual([
+			{ label: "Overdue", count: 1 },
+			{ label: "Today", count: 1 },
+			{ label: "Next 7 days", count: 0 },
+			{ label: "Done", count: 0 },
+		]);
+		harness.service.destroy();
+	});
+
 	it("stops computing after destroy", async () => {
 		const harness = createHarness([
 			{ path: "Board.md", boardSettings: {}, content: "- [ ] task" },

@@ -139,4 +139,61 @@ describe("buildNewTaskLine", () => {
 			noteTags: new Set(["doing"]),
 		})).toBe("- [ ] Fix sensor #backlog -#doing");
 	});
+
+	it("sets start-of-range dates for relative-date columns and lets compatible swimlanes or form dates win", () => {
+		const today = new Date(Date.UTC(2026, 11, 17));
+		const columns = [
+			{
+				id: "week" as never,
+				label: "Next 7 days",
+				matchMode: "date" as const,
+				matchTags: [],
+				matchDateProperty: "due" as const,
+				matchDateRule: { minDays: 1, maxDays: 7 },
+			},
+		];
+
+		// Default: writes start of range (+1d = 2026-12-18).
+		expect(buildNewTaskLine({
+			content: "Ship feature",
+			column: "week" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: () => [],
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+			today,
+		})).toBe("- [ ] Ship feature 📅 2026-12-18");
+
+		// Compatible same-key swimlane date inside range wins over start of range.
+		expect(buildNewTaskLine({
+			content: "Ship feature",
+			column: "week" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: () => [],
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+			groupProperty: { key: "due", value: new Date(Date.UTC(2026, 11, 21)) },
+			today,
+		})).toBe("- [ ] Ship feature 📅 2026-12-21");
+
+		// Incompatible same-key swimlane date outside range does not hijack the column.
+		expect(buildNewTaskLine({
+			content: "Ship feature",
+			column: "week" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: () => [],
+			propertySchemaOption: PropertySchemaOption.TasksPlugin,
+			groupProperty: { key: "due", value: new Date(Date.UTC(2026, 11, 30)) },
+			today,
+		})).toBe("- [ ] Ship feature 📅 2026-12-18");
+
+		// Explicit date picked in the creation form always wins.
+		expect(buildNewTaskLine({
+			content: "Ship feature",
+			column: "week" as never,
+			columnDefinitions: columns,
+			getPlacementTagsForColumn: () => [],
+			propertySchemaOption: PropertySchemaOption.Dataview,
+			propertyValues: { due: "2026-12-23" },
+			today,
+		})).toBe("- [ ] Ship feature [due:: 2026-12-23]");
+	});
 });

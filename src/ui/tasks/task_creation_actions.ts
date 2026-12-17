@@ -14,6 +14,7 @@ import type { EditablePropertyValues, PropertySchemaOption } from "../../parsing
 import { showFilePickerMenu, type PinnedPickerEntry } from "../components/file_picker_menu";
 import type { PrepareFileContentsForWrite } from "./source_line_editor";
 import { buildNewTaskLine, type GroupProperty, type NewTaskColumn } from "./task_line_builder";
+import { localCalendarDay } from "../filters/date_filter";
 
 /**
  * Today's daily note as a new-task destination. `file` is null until the
@@ -251,6 +252,7 @@ export function createTaskCreationActions({
 		) {
 			const insert = (contents: string, filePath: string) => {
 				const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(contents) : undefined;
+				const today = localCalendarDay(getCurrentDate?.() ?? new Date());
 				const taskLine = buildNewTaskLine({
 					content,
 					column,
@@ -263,6 +265,7 @@ export function createTaskCreationActions({
 					additionalText,
 					noteTags,
 					filePath,
+					today,
 				});
 				return insertNewTask(contents, taskLine, getTaskInsertionSettings());
 			};

@@ -7,11 +7,14 @@ import {
 	removeOptOutMarkers,
 } from "../../parsing/tags/note_tags";
 import {
+	getColumnDateProperty,
 	getColumnText,
 	getColumnPriority,
 	getColumnPrioritySchema,
 	getColumnWriteTags,
 	isPlacementTag,
+	resolveDateColumnWriteDate,
+	usesDateMatching,
 	usesPriorityMatching,
 	usesStatusMatching,
 	usesTextMatching,
@@ -40,6 +43,8 @@ export type ColumnChangeOptions = {
 	noteTags?: ReadonlySet<string>;
 	/** True when leaving Done via a `#done` tag (or `done` note tag) on an unchecked task. */
 	fromDoneTag?: boolean;
+	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
+	today?: Date;
 };
 
 export type ArchiveOptions = {
@@ -77,6 +82,18 @@ export function changeColumnTransform(rawLine: string, options: ColumnChangeOpti
 	if (source && usesPriorityMatching(source) && options.toColumn !== "done") {
 		next = getPropertyWriteAdapter(getColumnPrioritySchema(source) ?? options.propertySchemaOption)
 			?.removePriority(next) ?? next;
+	}
+
+	// Dates describe the task's schedule, so completing a task never removes them.
+	if (source && usesDateMatching(source) && options.toColumn !== "done") {
+		const sourceDateProp = getColumnDateProperty(source);
+		const destDateProp = destination && usesDateMatching(destination)
+			? getColumnDateProperty(destination)
+			: undefined;
+		if (sourceDateProp && sourceDateProp !== destDateProp) {
+			next = getPropertyWriteAdapter(options.propertySchemaOption)
+				?.removeDate(next, sourceDateProp) ?? next;
+		}
 	}
 
 	if (source && usesStatusMatching(source)) {
@@ -120,6 +137,15 @@ export function changeColumnTransform(rawLine: string, options: ColumnChangeOpti
 		if (priority) {
 			next = getPropertyWriteAdapter(getColumnPrioritySchema(destination) ?? options.propertySchemaOption)
 				?.upsertPriority(next, priority) ?? next;
+		}
+	}
+
+	if (destination && usesDateMatching(destination)) {
+		const destDateProp = getColumnDateProperty(destination);
+		const writeDate = resolveDateColumnWriteDate(destination, options.today);
+		if (destDateProp && writeDate) {
+			next = getPropertyWriteAdapter(options.propertySchemaOption)
+				?.upsertDate(next, destDateProp, writeDate) ?? next;
 		}
 	}
 

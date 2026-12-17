@@ -73,6 +73,42 @@ describe("getChangedColumnMatchRules", () => {
 			),
 		).toEqual([]);
 	});
+
+	it("skips changes involving relative-date columns so settings saves never overwrite task dates", () => {
+		const dateCol = (maxDays: number): ColumnDefinition => ({
+			id: "col-date" as ColumnTag,
+			label: "Upcoming",
+			matchMode: "date",
+			matchTags: [],
+			matchDateProperty: "due",
+			matchDateRule: { minDays: 1, maxDays },
+		});
+		const nameCol: ColumnDefinition = {
+			id: "col-date" as ColumnTag,
+			label: "Upcoming",
+			matchMode: "name",
+			matchTags: [],
+		};
+
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [dateCol(7)] },
+				{ ...defaultSettings, columns: [dateCol(14)] },
+			),
+		).toEqual([]);
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [nameCol] },
+				{ ...defaultSettings, columns: [dateCol(7)] },
+			),
+		).toEqual([]);
+		expect(
+			getChangedColumnMatchRules(
+				{ ...defaultSettings, columns: [dateCol(7)] },
+				{ ...defaultSettings, columns: [nameCol] },
+			),
+		).toEqual([]);
+	});
 });
 
 describe("applyChangedColumnTagUpdates", () => {

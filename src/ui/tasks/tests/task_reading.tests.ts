@@ -82,6 +82,35 @@ describe("placeTaskLine (SPEC 0069)", () => {
 		const reading = readTaskLine(lineFacts.rawLine, lineFacts.status, settings);
 		expect(placeTaskLine(lineFacts, reading, [later, inboxFile], PropertySchemaOption.TasksPlugin, { filePlaces: false }).column).toBeUndefined();
 	});
+
+	it("places by relative date rules across Tasks and Dataview schemas, resolving overlaps in board order", () => {
+		const today = new Date(Date.UTC(2026, 11, 17));
+		const overdueCol = column({ id: "overdue", label: "Overdue", matchMode: "date", matchDateProperty: "due", matchDateRule: { maxDays: -1 } });
+		const todayCol = column({ id: "today", label: "Today", matchMode: "date", matchDateProperty: "due", matchDateRule: { minDays: 0, maxDays: 0 } });
+		const weekCol = column({ id: "week", label: "This Week", matchMode: "date", matchDateProperty: "due", matchDateRule: { minDays: 0, maxDays: 7 } });
+		const laterCol = column({ id: "later-date", label: "Later", matchMode: "date", matchDateProperty: "due", matchDateRule: { minDays: 8 } });
+		const cols = [overdueCol, todayCol, weekCol, laterCol];
+
+		const placeWith = (line: string, schemaOption: PropertySchemaOption) => {
+			const lineFacts = facts(line);
+			const reading = readTaskLine(line, lineFacts.status, {
+				doneStatusMarkers: "xX",
+				propertySchema: getSchemaImpl(schemaOption),
+			});
+			return placeTaskLine(lineFacts, reading, cols, schemaOption, { today });
+		};
+
+		expect(placeWith("- [ ] Past 📅 2026-12-16", PropertySchemaOption.TasksPlugin).column).toBe("overdue");
+		// Today overlaps with This Week (0..7); board order puts it in Today.
+		expect(placeWith("- [ ] Now 📅 2026-12-17", PropertySchemaOption.TasksPlugin).column).toBe("today");
+		expect(placeWith("- [ ] Soon 📅 2026-12-20", PropertySchemaOption.TasksPlugin).column).toBe("week");
+		expect(placeWith("- [ ] Far 📅 2026-12-30", PropertySchemaOption.TasksPlugin).column).toBe("later-date");
+		expect(placeWith("- [ ] Undated", PropertySchemaOption.TasksPlugin).column).toBeUndefined();
+		expect(placeWith("- [x] Done today 📅 2026-12-17", PropertySchemaOption.TasksPlugin).column).toBeUndefined();
+		// Same rule works seamlessly under Dataview, and matches nothing when schema is None.
+		expect(placeWith("- [ ] DV [due:: 2026-12-20]", PropertySchemaOption.Dataview).column).toBe("week");
+		expect(placeWith("- [ ] DV [due:: 2026-12-20]", PropertySchemaOption.None).column).toBeUndefined();
+	});
 });
 
 describe("taskVisibility (SPEC 0069)", () => {

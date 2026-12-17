@@ -672,9 +672,10 @@ export class SettingsModal extends Modal {
 					.setValue(this.settings.propertySchema ?? PropertySchemaOption.None)
 					.onChange((value) => {
 						this.settings.propertySchema = value as PropertySchemaOption;
+						this.columnsEditor.render();
 						this.taskColorsEditor?.refresh();
 						this.quickActionEditor?.refresh();
-						this.updateDirtyBanner();
+						this.touchSettings();
 					});
 			})
 			.then((setting) => this.createOverrideChip(setting.nameEl, ["propertySchema"]));

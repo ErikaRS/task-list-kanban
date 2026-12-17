@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type { BoardIndexEntry } from "../boards/board_index";
 import { createColumnData, type ColumnTag } from "../columns/columns";
-import { getColumnFile } from "../columns/definitions";
+import { getColumnFile, usesDateMatching } from "../columns/definitions";
 import {
 	parseKanbanPathScopeFromViewData,
 	parseKanbanSettingsOverridesFromViewData,
@@ -31,6 +31,7 @@ import {
 } from "./daily_note";
 import { insertNewTask } from "./task_insertion";
 import { buildNewTaskLine, type NewTaskColumn } from "./task_line_builder";
+import { localCalendarDay } from "../filters/date_filter";
 import { PropertySchemaOption } from "../../parsing/properties";
 
 interface BoardOption {
@@ -289,10 +290,12 @@ class CreateCardModal extends Modal {
 		if (!this.submitButtonEl) {
 			return;
 		}
+		const board = this.currentBoard();
 		this.submitButtonEl.disabled =
 			(this.textAreaEl?.value.trim() ?? "") === "" ||
 			!this.selectedFilePath ||
-			fileSelectOptionsFor(this.app, this.currentBoard()).length === 0;
+			fileSelectOptionsFor(this.app, board).length === 0 ||
+			isUnavailableDateColumn(board, this.selectedColumn);
 	}
 
 	private async submit() {
@@ -316,6 +319,7 @@ class CreateCardModal extends Modal {
 		}
 
 		const { columnPlacementTagTable } = createColumnData(board.settings.columns);
+		const today = localCalendarDay(now);
 		const taskLine = buildNewTaskLine({
 			content,
 			column: this.selectedColumn,
@@ -324,6 +328,7 @@ class CreateCardModal extends Modal {
 				columnPlacementTagTable[column] ?? [column],
 			propertySchemaOption: board.settings.propertySchema ?? PropertySchemaOption.None,
 			filePath: dailyNotePath ?? targetFile!.path,
+			today,
 		});
 		const nextLastUsedTaskFile = dailyNotePath ? DAILY_NOTE_TARGET : targetFile!.path;
 		const updateBoardOverrides = (contents: string) => {
@@ -395,6 +400,14 @@ function defaultColumnFor(settings: SettingValues): NewTaskColumn {
 function columnFilePathFor(board: BoardOption, column: NewTaskColumn): string | undefined {
 	if (column === "uncategorised" || column === "done") return undefined;
 	return getColumnFile(board.settings.columns.find((candidate) => candidate.id === column));
+}
+
+function isUnavailableDateColumn(board: BoardOption, column: NewTaskColumn): boolean {
+	if (column === "uncategorised" || column === "done") return false;
+	const definition = board.settings.columns.find((candidate) => candidate.id === column);
+	return !!definition
+		&& usesDateMatching(definition)
+		&& (board.settings.propertySchema ?? PropertySchemaOption.None) === PropertySchemaOption.None;
 }
 
 function resolveInitialFileFor(board: BoardOption, column: NewTaskColumn): string {

@@ -3,6 +3,7 @@ import { writable, type Readable } from "svelte/store";
 import type { SettingValues } from "../settings/settings_store";
 import { pathScopeHasDateTemplate } from "../tasks/path_scope";
 import { RESERVED_COLUMN_KEYS } from "../columns/columns";
+import { hasDateColumns } from "../columns/definitions";
 import { getMarkerSettings } from "../tasks/tasks";
 import {
 	boardParseKey,
@@ -109,15 +110,26 @@ export function createBoardStatsService(
 		const { settings, inScopeFiles: inScope } = scope;
 
 		const producesAttention = hasDateDueProperty(settings);
+		const hasRelativeDateCols = hasDateColumns(settings.columns);
 		const today = getLocalCalendarDay(now());
-		const key = buildCacheKey(settings, inScope, producesAttention ? getLocalDayKey(today) : undefined);
+		const isDayDependent = producesAttention || hasRelativeDateCols;
+		if (hasRelativeDateCols || pathScopeHasDateTemplate(host.getBoardPathScope?.(scope.boardFile))) {
+			const hadPath = dynamicScopePaths.has(path);
+			dynamicScopePaths.add(path);
+			if (!hadPath) {
+				scheduleMidnightRefresh();
+			}
+		} else {
+			dynamicScopePaths.delete(path);
+		}
+		const key = buildCacheKey(settings, inScope, isDayDependent ? getLocalDayKey(today) : undefined);
 		const cached = cacheByPath.get(path);
 		if (cached && cached.key === key) {
 			publish(path, cached.counts);
 			return;
 		}
 
-		const counts = await countTasks(settings, inScope, producesAttention ? today : undefined);
+		const counts = await countTasks(settings, inScope, today, producesAttention);
 		cacheByPath.set(path, { key, counts });
 		publish(path, counts);
 	}
@@ -125,10 +137,11 @@ export function createBoardStatsService(
 	async function countTasks(
 		settings: SettingValues,
 		inScope: TFile[],
-		today?: Date,
+		today: Date,
+		producesAttention: boolean,
 	): Promise<BoardTaskCounts> {
-		const tasks = await parseBoardTasks(host, settings, inScope);
-		const attention: BoardAttentionCounts | undefined = today
+		const tasks = await parseBoardTasks(host, settings, inScope, today);
+		const attention: BoardAttentionCounts | undefined = producesAttention
 			? { overdue: 0, dueToday: 0 }
 			: undefined;
 

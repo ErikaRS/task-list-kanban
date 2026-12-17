@@ -284,6 +284,60 @@ describe("getColumnValidationError", () => {
 			]),
 		).toBe('Columns "Inbox" and "Triage" match the same file.');
 	});
+
+	it("validates relative-date columns, allows overlapping ranges, and preserves untouched rules when schema is None", () => {
+		const dateCol = (
+			id: string,
+			label: string,
+			matchDateProperty?: "due" | "scheduled" | "start",
+			matchDateRule?: { minDays?: number; maxDays?: number },
+		) => ({
+			id: id as ColumnTag,
+			label,
+			matchMode: "date" as const,
+			matchTags: [],
+			matchDateProperty,
+			matchDateRule,
+		});
+
+		const todayCol = dateCol("today", "Today", "due", { minDays: 0, maxDays: 0 });
+		const weekCol = dateCol("week", "This Week", "due", { minDays: 0, maxDays: 7 });
+
+		expect(getColumnValidationError([todayCol], { propertySchema: PropertySchemaOption.None })).toBe(
+			'Column "Today" uses date matching, but task properties are disabled.',
+		);
+		expect(
+			getColumnValidationError([todayCol], {
+				propertySchema: PropertySchemaOption.None,
+				originalColumns: [todayCol],
+			}),
+		).toBeNull();
+		expect(
+			getColumnValidationError([dateCol("a", "Bad", undefined, { minDays: 0, maxDays: 0 })], {
+				propertySchema: PropertySchemaOption.TasksPlugin,
+			}),
+		).toBe('Column "Bad" must choose a date property (due, scheduled, or start).');
+		expect(
+			getColumnValidationError([dateCol("a", "Bad", "due", {})], {
+				propertySchema: PropertySchemaOption.TasksPlugin,
+			}),
+		).toBe('Column "Bad" must define a relative date offset or range.');
+		expect(
+			getColumnValidationError([dateCol("a", "Bad", "due", { minDays: 5, maxDays: 1 })], {
+				propertySchema: PropertySchemaOption.TasksPlugin,
+			}),
+		).toBe('Column "Bad" date range start cannot be after its end.');
+		expect(
+			getColumnValidationError([todayCol, weekCol], {
+				propertySchema: PropertySchemaOption.TasksPlugin,
+			}),
+		).toBeNull();
+		expect(
+			getColumnValidationError([todayCol, dateCol("today-2", "Due Now", "due", { minDays: 0, maxDays: 0 })], {
+				propertySchema: PropertySchemaOption.Dataview,
+			}),
+		).toBe('Columns "Today" and "Due Now" match the same date rule.');
+	});
 });
 
 describe("columnRuleSignature", () => {

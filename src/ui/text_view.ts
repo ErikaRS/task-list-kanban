@@ -19,6 +19,8 @@ import { ArchivePageReader } from "./tasks/archive_reader";
 import { getMarkerSettings } from "./tasks/tasks";
 import { shouldIncludeFilePath } from "./tasks/scope";
 import { createTasksStore } from "./tasks/store";
+import { hasDateColumns } from "./columns/definitions";
+import { createTodayStore } from "./filters/today_store";
 import type { FileTaskForestCache } from "./tasks/file_forest_cache";
 import { getDailyNoteSource } from "./tasks/daily_note";
 import type { Task } from "./tasks/task";
@@ -88,7 +90,7 @@ export class KanbanView extends TextFileView {
 	private boardFolderPath: string | null = null;
 	private scopeBoardFolderPath: string | null = null;
 	private pathScope: PathScopeV2 | undefined;
-	private scopeRefreshTimer: number | undefined;
+	private midnightRefreshUnsubscribe: (() => void) | null = null;
 	private readonly currentPathStore = writable<string | null>(null);
 	// Transient by design (SPEC 0033): the dashboard never reopens itself
 	// after a reload or board switch.
@@ -392,20 +394,21 @@ export class KanbanView extends TextFileView {
 	}
 
 	private scheduleScopeRefresh() {
-		if (this.scopeRefreshTimer !== undefined) {
-			window.clearTimeout(this.scopeRefreshTimer);
-			this.scopeRefreshTimer = undefined;
-		}
-		if (!pathScopeHasDateTemplate(this.pathScope)) return;
-		const now = new Date();
-		const nextMidnight = new Date(now);
-		nextMidnight.setHours(24, 0, 1, 0);
-		this.scopeRefreshTimer = window.setTimeout(() => {
-			this.scopeRefreshTimer = undefined;
+		this.midnightRefreshUnsubscribe?.();
+		this.midnightRefreshUnsubscribe = null;
+		const needsDayRefresh =
+			pathScopeHasDateTemplate(this.pathScope)
+			|| hasDateColumns(get(this.settingsStore).columns);
+		if (!needsDayRefresh) return;
+		let initialized = false;
+		this.midnightRefreshUnsubscribe = createTodayStore().subscribe(() => {
+			if (!initialized) {
+				initialized = true;
+				return;
+			}
 			this.updateScopeFilters(get(this.settingsStore));
 			this.initialiseTasksStore();
-			this.scheduleScopeRefresh();
-		}, Math.max(1_000, nextMidnight.getTime() - now.getTime()));
+		});
 	}
 
 	clear(): void {
@@ -449,9 +452,8 @@ export class KanbanView extends TextFileView {
 
 	async onClose() {
 		this.archiveReader.close();
-		if (this.scopeRefreshTimer !== undefined) {
-			window.clearTimeout(this.scopeRefreshTimer);
-		}
+		this.midnightRefreshUnsubscribe?.();
+		this.midnightRefreshUnsubscribe = null;
 		this.contentEl.removeClass("task-list-kanban-view");
 		if (this.component) {
 			void unmount(this.component);

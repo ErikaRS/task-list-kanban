@@ -13,6 +13,7 @@ import {
 	type SavedView,
 } from "../settings_store";
 import { ColumnOrderMode } from "../../../parsing/properties/comparators";
+import { PropertySchemaOption } from "../../../parsing/properties/property_schema";
 import { migrateColumnDefinitions } from "../../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID } from "../../tasks/task_grouping";
 import { emptyTaskColors, parseTaskColors } from "../../board/task_colors";
@@ -853,4 +854,25 @@ it("round trips expanded section exceptions without promoting absent state", () 
 	const expandedSections = [JSON.stringify(["cell", JSON.stringify(["home", "doing"])])];
 	expect(roundtripSettings({ expandedSections }).expandedSections).toEqual(expandedSections);
 	expect(parseSettingsOverrides("{}")).not.toHaveProperty("expandedSections");
+});
+
+it("round trips relative-date columns (exact, bounded, and open-ended) without dropping unrelated settings", () => {
+	const parsed = roundtripSettings({
+		propertySchema: PropertySchemaOption.TasksPlugin,
+		columns: migrateColumnDefinitions([
+			{ id: "col-overdue", label: "Overdue", matchMode: "date", matchDateProperty: "due", matchDateRule: { maxDays: -1 } } as never,
+			{ id: "col-week", label: "Next 7 days", matchMode: "date", matchDateProperty: "scheduled", matchDateRule: { minDays: 1, maxDays: 7 } } as never,
+			{ id: "col-later", label: "Later", matchMode: "date", matchDateProperty: "start", matchDateRule: { minDays: 8 } } as never,
+		]),
+	});
+	expect(parsed.columns.map((column) => ({
+		id: column.id,
+		matchMode: column.matchMode,
+		matchDateProperty: column.matchDateProperty,
+		matchDateRule: column.matchDateRule,
+	}))).toEqual([
+		{ id: "col-overdue", matchMode: "date", matchDateProperty: "due", matchDateRule: { maxDays: -1 } },
+		{ id: "col-week", matchMode: "date", matchDateProperty: "scheduled", matchDateRule: { minDays: 1, maxDays: 7 } },
+		{ id: "col-later", matchMode: "date", matchDateProperty: "start", matchDateRule: { minDays: 8 } },
+	]);
 });
