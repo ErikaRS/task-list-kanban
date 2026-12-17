@@ -46,12 +46,12 @@
                 "state": {
                   "type": "markdown",
                   "state": {
-                    "file": "periodic/2025-10-21.md",
+                    "file": "relative-dates/Embedded-Relative-Dates.md",
                     "mode": "source",
                     "source": false
                   },
                   "icon": "lucide-file",
-                  "title": "2025-10-21"
+                  "title": "Embedded-Relative-Dates"
                 }
               },
               {
@@ -96,10 +96,52 @@
                 "state": {
                   "type": "kanban-view",
                   "state": {
-                    "file": "periodic/Kanban-Tasks.md"
+                    "file": "Kanban-Dataview.md"
                   },
                   "icon": "kanban-square",
-                  "title": "Kanban-Tasks"
+                  "title": "Kanban-Dataview"
+                }
+              },
+              {
+                "id": "41c0966db439424e",
+                "type": "leaf",
+                "state": {
+                  "type": "markdown",
+                  "state": {
+                    "file": "relative-dates/Tasks.md",
+                    "mode": "source",
+                    "source": false
+                  },
+                  "icon": "lucide-file",
+                  "title": "Tasks"
+                }
+              },
+              {
+                "id": "ef93ea75dab61d08",
+                "type": "leaf",
+                "state": {
+                  "type": "markdown",
+                  "state": {
+                    "file": "periodic/2025-05-21.md",
+                    "mode": "source",
+                    "source": false
+                  },
+                  "icon": "lucide-file",
+                  "title": "2025-05-21"
+                }
+              },
+              {
+                "id": "89bbbe4f47c35c6d",
+                "type": "leaf",
+                "state": {
+                  "type": "markdown",
+                  "state": {
+                    "file": "periodic/2025-05-02.md",
+                    "mode": "source",
+                    "source": false
+                  },
+                  "icon": "lucide-file",
+                  "title": "2025-05-02"
                 }
               },
               {
@@ -307,43 +349,43 @@
       "task-status:Change Checkbox Status": false
     }
   },
-  "active": "18adff58e7f76abb",
+  "active": "edb014cec5cbad69",
   "lastOpenFiles": [
-    "periodic/Kanban-Tasks.md",
+    "relative-dates/Kanban-Relative-Dates.md",
+    "relative-dates/Tasks.md",
+    "periodic/2025-05-21.md",
+    "relative-dates/Embedded-Relative-Dates.md",
     "periodic/2025-10-21.md",
+    "text-matching/Tasks.md",
+    "text-matching/Kanban-Text.md",
+    "periodic/Kanban-Tasks.md",
+    "relative-dates",
+    "periodic/Kanban-None.md",
+    "periodic/2025-05-02.md",
+    "eisenhower/Kanban-Eisenhower.md",
+    "periodic/subfolder/Kanban-1797525743512.md",
     "periodic/subfolder/2025-05-02.md",
     "nested-subtasks/tags/Kanban-Nested-Tags.md",
     "tmp_specs/issue-221/Kanban-Empty-Sections.md",
     "nested-subtasks/status/Kanban-Nested-Status.md",
     "Embedded Boards.md",
-    "eisenhower/Kanban-Eisenhower.md",
     "periodic/Kanban-Legacy-Selected-Folders.md",
     "empty-sections/Kanban-Empty-Sections.md",
     "Kanban-Dataview.md",
-    "periodic/Kanban-None.md",
     "note-tags/Kanban-Note-Tags.md",
     "eisenhower/Embedded-Eisenhower.md",
     "eisenhower/Tasks.md",
     "eisenhower",
-    "text-matching/Tasks.md",
-    "text-matching/Kanban-Text.md",
     "note-tags/Hass.md",
     "note-tags/Embedded-Note-Tags.md",
     "note-tags/Doing.md",
     "note-tags",
-    "Kanban-Whee.md",
-    "periodic/A test file with a very very very long name.md",
-    "periodic/2026-11-01.md",
-    "nested-subtasks/status/Release.md",
-    "nested-subtasks/tags/Launch.md",
     "nested-subtasks/tags",
     "nested-subtasks/status",
     "nested-subtasks",
-    "periodic/Kanban-Movable-Subtasks.md",
     "empty-sections",
     "tmp_specs/issue-221",
     "tmp_specs",
-    "text-matching",
-    "styles.css"
+    "text-matching"
   ]
 }
