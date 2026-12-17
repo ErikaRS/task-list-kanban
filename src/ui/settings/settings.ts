@@ -843,18 +843,6 @@ export class SettingsModal extends Modal {
 	}
 
 	private renderDisplaySection(displaySection: HTMLDivElement) {
-		new Setting(displaySection)
-			.setName("Collapse empty sections")
-			.setDesc("Fold empty columns and groups. When using the list layout, also fold empty sections within each group or column. Expand a header to add tasks.")
-			.addToggle((toggle) => {
-				toggle.setValue(this.settings.collapseEmptySections ?? false);
-				toggle.onChange((value) => {
-					this.settings.collapseEmptySections = value;
-					this.touchSettings();
-				});
-			})
-			.then((setting) => this.createOverrideChip(setting.nameEl, ["collapseEmptySections"]));
-
 		const excludedTagsContainer = displaySection.createDiv({ cls: "settings-subsection" });
 
 		new Setting(excludedTagsContainer)

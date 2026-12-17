@@ -24,6 +24,7 @@ const SAVED_VIEW_PROPERTIES = [
 	{ key: "columnWidth", label: "Width" },
 	{ key: "columnSizing", label: "Columns" },
 	{ key: "showArchivedColumn", label: "Archive" },
+	{ key: "collapseEmptySections", label: "Collapse empty" },
 ] as const satisfies ReadonlyArray<{ key: keyof SavedViewProperties; label: string }>;
 
 function hasOwn<T extends object, K extends PropertyKey>(
@@ -83,6 +84,9 @@ export function captureSavedViewProperties(
 	if (hasOwn(overrides, "showArchivedColumn")) {
 		properties.showArchivedColumn = settings.showArchivedColumn ?? false;
 	}
+	if (hasOwn(overrides, "collapseEmptySections")) {
+		properties.collapseEmptySections = settings.collapseEmptySections ?? false;
+	}
 	return properties;
 }
 
@@ -138,6 +142,9 @@ export function applySavedViewProperties(
 	}
 	if (view.showArchivedColumn !== undefined) {
 		next.showArchivedColumn = view.showArchivedColumn;
+	}
+	if (view.collapseEmptySections !== undefined) {
+		next.collapseEmptySections = view.collapseEmptySections;
 	}
 	return next;
 }

@@ -117,7 +117,7 @@ Plugin settings include:
   property behavior, new task placement and daily note path, and nested subtask behavior for boards that do not
   override those fields.
 - **Default view**: set plugin-wide defaults for flow direction, layout, card
-  width, and columns (Fixed or Fill).
+  width, columns (Fixed or Fill), and empty-section collapse.
 - **Global saved views**: create reusable views available from every board.
 
 ### Scope
@@ -278,7 +278,7 @@ repeated row on the board.
 View settings and source-file options open as full-height panels on mobile.
 
 
-In board settings under **Display**, turn on **Collapse empty sections** to
+In **View**, turn on **Collapse empty sections** to
 fold empty columns and groups automatically. In List, empty sections within
 each column or group also fold independently, even when the column has tasks
 elsewhere. Emptiness follows the current filter. Headers stay visible; expand
@@ -287,7 +287,8 @@ the automatic default: an expanded empty section stays open until a task appears
 a folded populated section stays folded until it empties. Once a choice matches
 the default, the exception is forgotten and automatic behavior resumes. This also
 applies when filtering changes which sections are empty. The setting
-is off by default and can inherit from global board defaults. Uncategorized and
+is off by default, can inherit from **Default view** in plugin settings, and can
+be captured in saved views. Uncategorized and
 Done still follow their visibility settings. Embedded boards show the same folds
 without interactive collapse controls.
 
@@ -578,7 +579,7 @@ Filtering applies when you press Enter. Invalid boolean syntax shows an error on
 
 **Saved views** live in the expanded view controls. A saved view can capture the
 current filter, sort, grouping, flow direction, layout, card width, columns
-(Fixed or Fill), and archive column visibility. A view only changes what it
+(Fixed or Fill), empty-section collapse, and archive column visibility. A view only changes what it
 captured: a view saved with Width but not Columns leaves Columns as it is. Save one with
 an optional name, click it to apply its stored view properties, or delete a
 board-local saved view with the × control. Query-only saved views also appear
@@ -698,7 +699,7 @@ Parameters, one `key: value` per line:
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `board` | yes | The board file, as a vault path or as link text resolved from this note like a `[[link]]`. `[[Work Board]]` and quoted values also work. |
-| `view` | no | A saved view's name (the board's own or a global one, ignoring case). Applies the view's filter, sort, grouping, flow, layout, width, and columns to this embed only. |
+| `view` | no | A saved view's name (the board's own or a global one, ignoring case). Applies the view's filter, sort, grouping, flow, layout, width, columns, and empty-section collapse to this embed only. |
 | `filter` | no | A [filter query](#filters) that replaces the board's filter (or the view's) for this embed only, such as `filter: tag:urgent due:<$TODAY`. |
 | `height` | no | Maximum height in pixels, such as `height: 600`. Default 420, limited to 160–1200. Taller boards scroll inside the embed. |
 | `layout` | no | `table`, `list`, or `auto` (the default). `auto` uses the board's layout, and switches to List on mobile or when the embed is narrower than 560px. |

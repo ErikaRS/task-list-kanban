@@ -18,6 +18,7 @@ export function buildSavedViewProperties(input: {
 	layout?: string;
 	columnWidth?: number;
 	columnSizing?: ColumnSizing;
+	collapseEmptySections?: boolean;
 }): SavedViewProperties {
 	const properties: SavedViewProperties = {};
 	const query = input.query.trim();
@@ -49,6 +50,9 @@ export function buildSavedViewProperties(input: {
 	}
 	if (input.columnSizing !== undefined) {
 		properties.columnSizing = input.columnSizing;
+	}
+	if (input.collapseEmptySections !== undefined) {
+		properties.collapseEmptySections = input.collapseEmptySections;
 	}
 	return properties;
 }

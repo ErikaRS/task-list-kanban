@@ -667,6 +667,7 @@
 				: next;
 		});
 		const keysToPin: (keyof SettingValues)[] = [];
+		if (view.collapseEmptySections !== undefined) keysToPin.push("collapseEmptySections");
 		if (view.showArchivedColumn !== undefined) keysToPin.push("showArchivedColumn");
 		if (view.layout !== undefined) keysToPin.push("layout");
 		if (view.columnSizing !== undefined) keysToPin.push("columnSizing");
@@ -1036,6 +1037,12 @@
 		requestSave();
 	}
 
+	function setCollapseEmptySections(collapse: boolean) {
+		$settingsStore.collapseEmptySections = collapse;
+		settingsStore.pinOverrides(["collapseEmptySections"]);
+		requestSave();
+	}
+
 	function setShowArchivedColumn(show: boolean) {
 		$settingsStore.showArchivedColumn = show;
 		settingsStore.pinOverrides(["showArchivedColumn"]);
@@ -1153,6 +1160,8 @@
 								onSetLayout={setLayout}
 								columnSizing={$settingsStore.columnSizing ?? "fixed"}
 								onSetColumnSizing={setColumnSizing}
+								collapseEmptySections={$settingsStore.collapseEmptySections ?? false}
+								onSetCollapseEmptySections={setCollapseEmptySections}
 								showArchivedColumn={$settingsStore.showArchivedColumn ?? false}
 								intent={$settingsStore.intent ?? ""}
 								onSetIntent={setIntent}

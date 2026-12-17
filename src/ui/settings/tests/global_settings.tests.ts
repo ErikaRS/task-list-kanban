@@ -33,6 +33,37 @@ import { buildSavedViewProperties } from "../global_view_draft";
 import { createSubtaskDeleteConfirmation } from "../subtask_delete_confirmation";
 
 describe("global settings parsing", () => {
+	it("migrates legacy collapse defaults to Default view and preserves them through save/reload", () => {
+		const parsed = parseGlobalSettings({ boardDefaults: { collapseEmptySections: true, showFilepath: false } });
+		expect(parsed.boardDefaults).toEqual({ showFilepath: false });
+		expect(parsed.defaultView).toEqual({ collapseEmptySections: true });
+		expect(parseGlobalSettings(serializeGlobalSettings(parsed))).toEqual(parsed);
+		expect(BOARD_DEFAULT_SETTING_KEYS).not.toContain("collapseEmptySections");
+	});
+
+	it("prefers the new collapse default over legacy values, including explicit off", () => {
+		const parsed = parseGlobalSettings({
+			boardDefaults: { collapseEmptySections: true },
+			defaultView: { collapseEmptySections: false, columnSizing: "fill" },
+		});
+		expect(parsed.boardDefaults).toEqual({});
+		expect(parsed.defaultView).toEqual({ columnSizing: "fill" });
+		expect(inheritedSettingsFromGlobalSettings(parsed)).not.toHaveProperty("collapseEmptySections");
+		expect(parseGlobalSettings({ boardDefaults: { collapseEmptySections: "yes" } }).defaultView).toBeUndefined();
+	});
+
+	it("includes collapse in global saved views only when selected", () => {
+		const form = { query: "", sortMode: "", sortDirection: "asc" as const,
+			groupKind: "", groupDirection: "asc" as const, tagPrefix: "", flowDirection: "" };
+		expect(buildSavedViewProperties(form)).toEqual({});
+		for (const collapseEmptySections of [true, false]) {
+			const properties = buildSavedViewProperties({ ...form, collapseEmptySections });
+			const view = { id: "collapse", name: "Collapse", ...properties };
+			expect(properties).toEqual({ collapseEmptySections });
+			expect(parseGlobalSettings({ globalViews: [view] }).globalViews).toEqual([view]);
+		}
+	});
+
 	it("remembers subtask delete dismissal only for the chosen board after reload", async () => {
 		const store = createGlobalSettingsStore();
 		const save = vi.fn().mockResolvedValue(undefined);
@@ -495,8 +526,8 @@ describe("global settings inheritance", () => {
 	});
 });
 
-it("inherits empty-section collapse with a board-local off override and reset", () => {
-	const globals = writable(parseGlobalSettings({ boardDefaults: { collapseEmptySections: true } }));
+it("inherits empty-section collapse from Default view with a board-local off override and reset", () => {
+	const globals = writable(parseGlobalSettings({ defaultView: { collapseEmptySections: true } }));
 	const board = createSettingsStore(createInheritedSettingsStore(globals));
 	expect(get(board).collapseEmptySections).toBe(true);
 	board.update(s => ({ ...s, collapseEmptySections: false }));

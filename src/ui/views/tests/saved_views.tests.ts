@@ -17,6 +17,21 @@ import {
 } from "../saved_views";
 
 describe("saved view helpers", () => {
+	it("captures and applies empty-section collapse without changing omitted choices", () => {
+		for (const collapseEmptySections of [true, false]) {
+			const settings = { ...defaultSettings, collapseEmptySections };
+			const view = captureSavedViewProperties(settings, { collapseEmptySections });
+			expect(view).toEqual({ collapseEmptySections });
+			expect(parseSavedViewProperties(view)).toEqual(view);
+			expect(savedViewHasProperties(view)).toBe(true);
+			expect(savedViewIsQueryOnly({ query: "work", ...view })).toBe(false);
+			expect(savedViewPropertyLabels(view)).toEqual(["Collapse empty"]);
+			expect(applySavedViewProperties({ ...settings, collapseEmptySections: !collapseEmptySections }, view)
+				.collapseEmptySections).toBe(collapseEmptySections);
+			expect(applySavedViewProperties(settings, { query: "work" }).collapseEmptySections).toBe(collapseEmptySections);
+		}
+	});
+
 	it("captures and applies archive visibility including explicit false, leaving omissions unchanged", () => {
 		for (const showArchivedColumn of [true, false]) {
 			const settings = { ...defaultSettings, showArchivedColumn };

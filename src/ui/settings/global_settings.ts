@@ -61,7 +61,7 @@ export interface BoardListSettings {
 
 export type GlobalDefaultViewProperties = Pick<
 	SavedViewProperties,
-	"flowDirection" | "layout" | "columnWidth" | "columnSizing"
+	"flowDirection" | "layout" | "columnWidth" | "columnSizing" | "collapseEmptySections"
 >;
 
 export interface GlobalSettingsStore extends Writable<GlobalSettings> {
@@ -130,6 +130,15 @@ export function parseGlobalSettings(data: unknown): GlobalSettings {
 	const parsedDefaultView = pickGlobalDefaultViewProperties(
 		parseSavedViewProperties(rawDefaultView),
 	);
+	// Before #249 this lived in board defaults. Keep the inherited choice,
+	// with an explicit new view default taking precedence (including false).
+	if (parsedDefaultView.collapseEmptySections === undefined &&
+		typeof rawBoardDefaults.collapseEmptySections === "boolean") {
+		parsedDefaultView.collapseEmptySections = rawBoardDefaults.collapseEmptySections;
+	}
+	if (parsedDefaultView.collapseEmptySections === false) {
+		delete parsedDefaultView.collapseEmptySections;
+	}
 	if (parsedDefaultView.flowDirection === FlowDirection.LeftToRight) {
 		delete parsedDefaultView.flowDirection;
 	}
@@ -315,6 +324,9 @@ export function pickGlobalDefaultViewProperties(
 	}
 	if (view.columnSizing !== undefined) {
 		picked.columnSizing = view.columnSizing;
+	}
+	if (view.collapseEmptySections !== undefined) {
+		picked.collapseEmptySections = view.collapseEmptySections;
 	}
 	return picked;
 }

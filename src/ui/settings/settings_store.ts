@@ -153,6 +153,7 @@ const savedViewSchema = z.object({
 	columnWidth: z.number().min(200).max(600).catch(300).optional(),
 	columnSizing: z.enum(COLUMN_SIZINGS).catch("fixed").optional(),
 	showArchivedColumn: z.boolean().optional(),
+	collapseEmptySections: z.boolean().optional(),
 });
 
 const savedViewPropertiesSchema = savedViewSchema.omit({ id: true, name: true });

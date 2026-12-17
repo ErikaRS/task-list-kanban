@@ -52,6 +52,8 @@
 
 	export let flowDirection: FlowDirection = FlowDirection.LeftToRight;
 	export let columnWidth = 300;
+	export let collapseEmptySections = false;
+	export let onSetCollapseEmptySections: (collapse: boolean) => void = () => {};
 	export let showArchivedColumn = false;
 	export let onSetShowArchivedColumn: (show: boolean) => void = () => {};
 	export let onSetFlowDirection: (flowDirection: FlowDirection) => void;
@@ -385,6 +387,12 @@
 			/>
 		</div>
 	</div>
+
+	<label class="view-editor-toggle-row" title="Fold empty columns and groups, including empty sections in List. Expand a header to add tasks.">
+		<input type="checkbox" checked={collapseEmptySections}
+			on:change={(e) => onSetCollapseEmptySections(e.currentTarget.checked)} />
+		<span>Collapse empty sections</span>
+	</label>
 
 	<label class="view-editor-toggle-row">
 		<input type="checkbox" checked={showArchivedColumn}

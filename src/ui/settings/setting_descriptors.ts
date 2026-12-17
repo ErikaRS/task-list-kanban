@@ -63,7 +63,6 @@ export const SETTING_DESCRIPTORS = {
 	excludePaths: { globalDefault: true, affectsParse: true, affectsArchiveRead: true, section: "scope" },
 
 	// Display section
-	collapseEmptySections: { globalDefault: true, affectsParse: false, affectsArchiveRead: false, section: "display" },
 	excludedTags: { globalDefault: true, affectsParse: false, affectsArchiveRead: false, section: "display" },
 	excludedTaskTags: { globalDefault: true, affectsParse: true, affectsArchiveRead: true, section: "display" },
 	showFilepath: { globalDefault: true, affectsParse: false, affectsArchiveRead: false, section: "display" },
@@ -92,6 +91,7 @@ export const SETTING_DESCRIPTORS = {
 	columnWidth: BOARD_LOCAL,
 	columnSizing: BOARD_LOCAL,
 	showArchivedColumn: BOARD_LOCAL,
+	collapseEmptySections: BOARD_LOCAL,
 	flowDirection: BOARD_LOCAL,
 	layout: BOARD_LOCAL,
 	collapsedColumns: BOARD_LOCAL,

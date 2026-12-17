@@ -164,7 +164,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 	private renderDefaultView(containerEl: HTMLElement) {
 		new Setting(containerEl).setName("Default view").setHeading();
 		containerEl.createEl("p", {
-			text: "Layout defaults apply only where a board has not saved its own layout setting.",
+			text: "View defaults apply only where a board has not saved its own choice.",
 			cls: "setting-item-description",
 		});
 		const defaultView = this.globalSettingsStore.get().defaultView ?? {};
@@ -268,6 +268,18 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					});
 			});
 		columnSizingSetting.settingEl.toggle(defaultView.layout !== "list");
+
+		new Setting(containerEl)
+			.setName("Collapse empty sections")
+			.setDesc("Fold empty columns and groups, including empty sections in list layout.")
+			.addToggle((toggle) => {
+				toggle.setValue(defaultView.collapseEmptySections ?? false).onChange((value) => {
+					void this.updateDefaultView((view) => {
+						if (value) view.collapseEmptySections = true;
+						else delete view.collapseEmptySections;
+					});
+				});
+			});
 	}
 
 	private async updateDefaultView(updater: (view: GlobalDefaultViewProperties) => void) {
@@ -297,6 +309,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 		let draftTagPrefix = "";
 		let draftFlowDirection = "";
 		let draftLayout = "";
+		let draftCollapseEmptySections: boolean | undefined;
 		let draftColumnWidthEnabled = false;
 		let draftColumnWidth = defaultSettings.columnWidth ?? 300;
 		let draftColumnSizingEnabled = false;
@@ -441,6 +454,18 @@ export class GlobalSettingsTab extends PluginSettingTab {
 			});
 
 		new Setting(containerEl)
+			.setName("Collapse empty sections")
+			.addDropdown((dropdown) => {
+				dropdown
+					.addOption("", "Leave unchanged")
+					.addOption("true", "On")
+					.addOption("false", "Off")
+					.onChange((value) => {
+						draftCollapseEmptySections = value === "" ? undefined : value === "true";
+					});
+			});
+
+		new Setting(containerEl)
 			.setName("Save global view")
 			.addButton((button) => {
 				button
@@ -456,6 +481,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 							tagPrefix: draftTagPrefix,
 							flowDirection: draftFlowDirection,
 							layout: draftLayout,
+							collapseEmptySections: draftCollapseEmptySections,
 							columnWidth: draftColumnWidthEnabled ? draftColumnWidth : undefined,
 							columnSizing: draftColumnSizingEnabled ? draftColumnSizing : undefined,
 						});

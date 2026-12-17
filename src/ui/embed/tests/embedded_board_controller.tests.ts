@@ -86,6 +86,24 @@ const board = {
 };
 
 describe("createEmbeddedBoardController", () => {
+	it("applies a saved view's empty-section collapse only to the embed", async () => {
+		const h = harness([{ path: "boards/Work.md", board: {
+			columns: ["Todo", "Doing"] as never,
+			collapseEmptySections: false,
+			savedViews: [{ id: "compact", name: "Compact", collapseEmptySections: true }],
+		} }]);
+		h.mount("board: Work\nview: Compact");
+		await flush();
+		const compact = h.last();
+		if (compact.kind !== "ready") throw new Error("expected ready");
+		expect(compact.presentation.matrix.primaryAxis.find(b => b.id === "column-todo")?.collapsed).toBe(true);
+		h.mount("board: Work");
+		await flush();
+		const original = h.last();
+		if (original.kind !== "ready") throw new Error("expected ready");
+		expect(original.presentation.matrix.primaryAxis.find(b => b.id === "column-todo")?.collapsed).toBe(false);
+	});
+
 	it("renders the board's persisted filter, or the block's filter instead", async () => {
 		const h = harness([
 			board,

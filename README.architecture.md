@@ -40,8 +40,10 @@ This plugin follows a modular architecture with clear separation between parsing
 - CSS classes in the list keep their historical `mobile-*` names.
 
 **Empty Section Collapse** (`board/board_presentation.ts`, SPEC 0065)
-- Optional `collapseEmptySections` is a board setting inherited through global
-  board defaults, with a Display toggle in the shared settings editor.
+- Optional `collapseEmptySections` is a view setting controlled in **View**,
+  inherited through the global default view, and captured/applied by saved views.
+  Legacy global board defaults migrate to the default view; board values keep
+  their existing key. Embeds apply saved views through the same helpers.
 - After filtering/grouping, presentation resolves each axis/cell's effective
   `collapsed` and automatic `defaultCollapsed` state. The synthetic ungrouped
   lane stays open. Renderers and embeds consume the same result.
