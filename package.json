@@ -37,7 +37,7 @@
 		"svelte-preprocess": "^6.0.6",
 		"tslib": "2.6.2",
 		"typescript": "5.9.3",
-		"vite": "^8.3.5",
+		"vite": "^8.4.4",
 		"vitest": "^4.1.12"
 	},
 	"overrides": {
