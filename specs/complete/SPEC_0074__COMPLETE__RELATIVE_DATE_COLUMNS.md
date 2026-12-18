@@ -1,4 +1,7 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12
+
+Owner confirmed manual acceptance on 2026-12-17, as recorded in the specification index. Implemented in [#268](https://github.com/ErikaRS/task-list-kanban/pull/268). Refs [#267](https://github.com/ErikaRS/task-list-kanban/issues/267).
 
 # SPEC 0074 — Relative-Date Columns
 
