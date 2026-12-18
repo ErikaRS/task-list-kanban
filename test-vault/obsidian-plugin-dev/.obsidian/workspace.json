@@ -96,10 +96,10 @@
                 "state": {
                   "type": "kanban-view",
                   "state": {
-                    "file": "Kanban-Dataview.md"
+                    "file": "text-matching/Kanban-Text.md"
                   },
                   "icon": "kanban-square",
-                  "title": "Kanban-Dataview"
+                  "title": "Kanban-Text"
                 }
               },
               {
@@ -351,6 +351,11 @@
   },
   "active": "edb014cec5cbad69",
   "lastOpenFiles": [
+    "fold-all/Tasks.md",
+    "fold-all/Manual Checks.md",
+    "fold-all/Kanban-Fold-All.md",
+    "fold-all",
+    "Kanban-Dataview.md",
     "relative-dates/Kanban-Relative-Dates.md",
     "relative-dates/Tasks.md",
     "periodic/2025-05-21.md",
@@ -371,21 +376,16 @@
     "Embedded Boards.md",
     "periodic/Kanban-Legacy-Selected-Folders.md",
     "empty-sections/Kanban-Empty-Sections.md",
-    "Kanban-Dataview.md",
     "note-tags/Kanban-Note-Tags.md",
     "eisenhower/Embedded-Eisenhower.md",
     "eisenhower/Tasks.md",
     "eisenhower",
-    "note-tags/Hass.md",
-    "note-tags/Embedded-Note-Tags.md",
-    "note-tags/Doing.md",
     "note-tags",
     "nested-subtasks/tags",
     "nested-subtasks/status",
     "nested-subtasks",
     "empty-sections",
     "tmp_specs/issue-221",
-    "tmp_specs",
-    "text-matching"
+    "tmp_specs"
   ]
 }

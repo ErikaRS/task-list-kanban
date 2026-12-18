@@ -50,4 +50,4 @@ This is an interaction channel, not a display setting or parser input. It does n
 
 **Deliverable:** Two independent actions that fold/unfold current cards without retaining a board choice.
 
-**Implemented by:** Feature commit for Refs #248; commit link added when landing.
+**Implemented by:** [29aa54e](https://github.com/ErikaRS/task-list-kanban/commit/29aa54ed54fae7c1381397a1ec5b36113c65b626), Refs #248.
