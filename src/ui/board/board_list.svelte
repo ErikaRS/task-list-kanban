@@ -30,6 +30,7 @@
 	export let collapsedCells: string[] = [];
 	export let onToggleCellCollapse: (primaryId: PrimaryBucketId, secondaryId: string) => void = () => {};
 	export let summaryAction: Snippet | undefined = undefined;
+	export let summaryTools: Snippet | undefined = undefined;
 
 	const boardContext = getBoardContext();
 
@@ -89,6 +90,7 @@
 		<div class="mobile-task-summary">
 			{@render summaryAction?.()}
 			<span class="mobile-task-count" aria-live="polite">{taskCountLabel}</span>
+			{#if $boardContext.taskActions}{@render summaryTools?.()}{/if}
 		</div>
 	{/if}
 	{#if !groupDominant}
@@ -187,6 +189,7 @@
 
 	.mobile-task-summary {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		padding: 0 var(--size-4-2);

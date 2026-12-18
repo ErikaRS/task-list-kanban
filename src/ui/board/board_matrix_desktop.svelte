@@ -39,6 +39,9 @@
 	showColumnHeaders={projection.showColumnHeaders} showRowHeaders={projection.showRowHeaders}
 	{cardWidth} columnSizing={$boardContext.columnSizing} {viewportWidth} {taskCountLabel} {fillViewport} bind:summaryHeight bind:fits>
 	<svelte:fragment slot="summary-action"><slot name="summary-action" /></svelte:fragment>
+	<svelte:fragment slot="summary-tools">
+		{#if $boardContext.taskActions}<slot name="summary-tools" />{/if}
+	</svelte:fragment>
 	<svelte:fragment slot="column-decoration" let:bucket>
 		{#if bucket.kind === "column"}
 			<div class="category-accent" style:--category-color={bucket.meta?.color}></div>

@@ -2,6 +2,8 @@
 	import { setContext } from "svelte";
 	import BoardToolbarLayout from "./components/BoardToolbarLayout.svelte";
 	import CardActionModeSelector from "./components/CardActionModeSelector.svelte";
+	import TaskFoldControls from "./components/TaskFoldControls.svelte";
+	import { TASK_FOLD_ACTIONS, createTaskFoldActions } from "./board/task_folding";
 	import MobileCreationHost from "./board/MobileCreationHost.svelte";
 	import BoardIntentBanner from "./board/BoardIntentBanner.svelte";
 	import { normalizeBoardIntent } from "./board/board_intent";
@@ -138,6 +140,8 @@
 	export let requestSave: () => void;
 
 	const mobileCreation = writable<MobileCreationSession | null>(null);
+	const taskFoldActions = createTaskFoldActions();
+	setContext(TASK_FOLD_ACTIONS, taskFoldActions);
 	const boardContextStore = writable<BoardContext>(createBoardContext({ app, taskActions }));
 	setContext(SUBTASK_DELETE_CONFIRMATION, () => subtaskDeleteConfirmation?.(get(currentPathStore)));
 	setContext(MOBILE_CREATION, mobileCreation);
@@ -1267,6 +1271,10 @@
 								<CardActionModeSelector mode={cardActionMode} disabled={$dashboardOpenStore}
 									onChange={setCardActionMode} onOpen={openCardActionModeMenu} />
 							{/snippet}
+							{#snippet summaryTools()}
+								<TaskFoldControls disabled={$dashboardOpenStore}
+									onFoldAll={() => taskFoldActions.setFolded(true)} onUnfoldAll={() => taskFoldActions.setFolded(false)} />
+							{/snippet}
 						</BoardList>
 					{:else}
 						<BoardMatrixDesktop
@@ -1282,6 +1290,10 @@
 							<svelte:fragment slot="summary-action">
 								<CardActionModeSelector mode={cardActionMode} disabled={$dashboardOpenStore}
 									onChange={setCardActionMode} onOpen={openCardActionModeMenu} />
+							</svelte:fragment>
+							<svelte:fragment slot="summary-tools">
+								<TaskFoldControls disabled={$dashboardOpenStore}
+									onFoldAll={() => taskFoldActions.setFolded(true)} onUnfoldAll={() => taskFoldActions.setFolded(false)} />
 							</svelte:fragment>
 						</BoardMatrixDesktop>
 					{/if}

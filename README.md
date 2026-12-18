@@ -421,6 +421,14 @@ work. Cancelled subtasks count as completed in the progress bar; archived
 subtasks stay out of the count. Folding and hiding affect only the display
 and reset when the card remounts.
 
+Use the **Fold all** (right chevron) and **Unfold all** (down chevron) buttons
+beside the total task count above the board to fold or unfold every currently
+displayed card at once, in Table or List, including on mobile. Both commands are always available as one-time
+actions. You can still change individual cards afterward; cards displayed
+later start unfolded. Unfold all keeps each card's Hide completed and Hide
+moved choices. These commands affect only the display and never change task
+Markdown, saved views, columns, or swimlanes.
+
 Notes stay attached in either mode. Moving, duplicating, or deleting a card
 operates on its complete Markdown list item, including nested content and
 paragraphs separated by blank lines, even when nested tasks are their own

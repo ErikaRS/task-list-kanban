@@ -158,6 +158,13 @@ reads settings, through a read-only store.
 - Check display changes in `test-vault/obsidian-plugin-dev/Embedded Boards.md`
   as well as on a board.
 
+**Board-wide task folding** (`board/task_folding.ts`, SPEC 0075): `main.svelte`
+provides a board-local, non-replaying command channel through Svelte context.
+The task-count bar's independent Fold all / Unfold all commands update each
+mounted card's existing local `folded` value. Cards unsubscribe on destruction;
+new cards start unfolded. No board setting, parser input, or display prop is
+added. Embeds have no toolbar or command provider and remain read-only.
+
 **Task Management** (`src/ui/tasks/`)
 - `task.ts`: `Task`, the card type components use, with display and serialization
 - `task_tree.ts`, `task_reading.ts`, `task_cards.ts`: the task tree and what each board derives from it (below)

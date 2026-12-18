@@ -4,6 +4,7 @@ import moment from "moment";
 import { tick } from "svelte";
 import { get, writable } from "svelte/store";
 import TaskComponent from "../task.svelte";
+import TaskFoldControls from "../TaskFoldControls.svelte";
 import { updateMapsFromFile, type Metadata } from "../../tasks/tasks";
 import type { Task } from "../../tasks/task";
 import type { TaskActions } from "../../tasks/actions";
@@ -11,6 +12,7 @@ import { EMPTY_COLUMN_DATA, type ColumnDefinition, type ColumnTag, type ColumnTa
 import { BOARD_CONTEXT, createBoardContext, type BoardContext } from "../../board/board_context";
 import { TasksPluginSchema } from "../../../parsing/properties";
 import { isDraggingStore, subtaskDraggingStore } from "../../dnd/store";
+import { TASK_FOLD_ACTIONS, createTaskFoldActions, type TaskFoldActions } from "../../board/task_folding";
 
 vi.mock("obsidian", () => ({
 	moment, Platform: { isMobile: false }, Keymap: { isModEvent: () => false }, setIcon: vi.fn(),
@@ -25,7 +27,8 @@ beforeAll(() => {
 });
 
 let component: TaskComponent | undefined;
-afterEach(() => { component?.$destroy(); component = undefined; document.body.innerHTML = ""; });
+let controls: TaskFoldControls | undefined;
+afterEach(() => { component?.$destroy(); component = undefined; controls?.$destroy(); controls = undefined; document.body.innerHTML = ""; });
 
 async function parseRoot(contents: string, nested: boolean, columns: ColumnDefinition[] = []): Promise<Task> {
 	const tasks = new Map<string, Task>();
@@ -38,12 +41,12 @@ async function parseRoot(contents: string, nested: boolean, columns: ColumnDefin
 }
 
 async function mount(contents: string,
-	{ nested = true, readonly = false, columns = [] as ColumnDefinition[], props = {} as Record<string, unknown>, context = {} as Partial<BoardContext> } = {}) {
+	{ nested = true, readonly = false, columns = [] as ColumnDefinition[], props = {} as Record<string, unknown>, context = {} as Partial<BoardContext>, folding = undefined as TaskFoldActions | undefined } = {}) {
 	const host = document.createElement("div");
 	document.body.append(host);
 	component = new TaskComponent({
 		target: host,
-		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({
+		context: new Map<symbol, unknown>([[TASK_FOLD_ACTIONS, folding], [BOARD_CONTEXT, writable(createBoardContext({
 			taskActions: readonly ? undefined : { addSourceBlockRow: vi.fn(async () => {}) } as unknown as TaskActions,
 			treatNestedTasksAsSubtasks: nested,
 			...context,
@@ -61,6 +64,63 @@ async function mount(contents: string,
 
 const chevron = (host: HTMLElement) => host.querySelector<HTMLButtonElement>(".fold-chevron");
 const nestedRows = (host: HTMLElement) => host.querySelectorAll(".source-row").length;
+
+// #248: board commands reach every mounted card, including dense List cards,
+// can repeat after local overrides, and are never replayed onto a new card.
+it("folds all mounted cards once while keeping local overrides and new cards independent", async () => {
+	const folding = createTaskFoldActions();
+	const otherBoard = createTaskFoldActions();
+	const first = await mount("- [ ] Plan launch\n  - [ ] Book venue\n    - note", { folding });
+	const firstComponent = component!;
+	try {
+		const second = await mount("- [ ] Call dentist\n  - insurance card", { folding, props: { dense: true } });
+		const controlsHost = document.createElement("div");
+		document.body.append(controlsHost);
+		controls = new TaskFoldControls({ target: controlsHost, props: {
+			onFoldAll: () => folding.setFolded(true), onUnfoldAll: () => folding.setFolded(false),
+		} });
+		const fold = controlsHost.querySelector<HTMLButtonElement>('[aria-label="Fold all nested items"]')!;
+		const unfold = controlsHost.querySelector<HTMLButtonElement>('[aria-label="Unfold all nested items"]')!;
+		fold.click();
+		await tick();
+		expect(nestedRows(first)).toBe(0);
+		expect(nestedRows(second)).toBe(0);
+
+		chevron(first)!.click();
+		await tick();
+		expect(nestedRows(first)).toBe(2);
+		expect(nestedRows(second)).toBe(0);
+		// Changes elsewhere on the board must not reapply the previous command.
+		firstComponent.$set({ isSelected: true });
+		otherBoard.setFolded(true);
+		await tick();
+		expect(nestedRows(first)).toBe(2);
+		fold.click();
+		await tick();
+		expect(nestedRows(first)).toBe(0);
+		unfold.click();
+		await tick();
+		expect(nestedRows(first)).toBe(2);
+		expect(nestedRows(second)).toBe(1);
+		chevron(first)!.click();
+		await tick();
+		unfold.click();
+		await tick();
+		expect(nestedRows(first)).toBe(2);
+		fold.click();
+		await tick();
+
+		component!.$destroy();
+		const newlyMounted = await mount("- [ ] New card\n  - new note", { folding });
+		expect(nestedRows(newlyMounted)).toBe(1);
+		unfold.click();
+		await tick();
+		expect(nestedRows(first)).toBe(2);
+		expect(nestedRows(newlyMounted)).toBe(1);
+	} finally {
+		firstComponent.$destroy();
+	}
+});
 
 // SPEC 0059 #215: sub-bullet-only cards had no chevron because it lived in the subtask progress row.
 it.each([true, false])("folds a card with only sub-bullets (nested mode %s)", async (nested) => {
@@ -85,7 +145,8 @@ it.each([true, false])("folds a card with only sub-bullets (nested mode %s)", as
 });
 
 it("folds sub-bullets and subtasks together from the progress row", async () => {
-	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - venue shortlist\n  - [ ] Book venue");
+	const folding = createTaskFoldActions();
+	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - venue shortlist\n  - [ ] Book venue", { folding });
 	expect(host.querySelector(".task-progress-wrapper .fold-chevron")).not.toBeNull();
 
 	chevron(host)!.click();
@@ -96,6 +157,8 @@ it("folds sub-bullets and subtasks together from the progress row", async () => 
 
 	// #225: Add subtask lives in the card's action row, so it stays on a folded
 	// card and unfolds it to show the new row.
+	folding.setFolded(true);
+	await tick();
 	host.querySelector<HTMLButtonElement>('[aria-label="Add subtask"]')!.click();
 	await tick();
 	expect(nestedRows(host)).toBe(3);
@@ -172,7 +235,8 @@ const rowStates = (host: HTMLElement) =>
 
 // SPEC 0059 #216: Hide completed drops closed subtasks only; the chevron still folds everything.
 it("hides completed subtasks but keeps notes, and folding still hides everything", async () => {
-	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - [-] Dropped idea\n  - venue shortlist\n  - [ ] Book venue");
+	const folding = createTaskFoldActions();
+	const host = await mount("- [ ] Plan launch\n  - [x] Draft post\n  - [-] Dropped idea\n  - venue shortlist\n  - [ ] Book venue", { folding });
 	expect(host.querySelector(".task-progress-text")?.textContent).toBe("2/3 (67%)");
 	expect(nestedRows(host)).toBe(4);
 
@@ -181,10 +245,10 @@ it("hides completed subtasks but keeps notes, and folding still hides everything
 	expect(hideToggle(host)?.getAttribute("aria-label")).toBe("Show completed subtasks");
 	expect(nestedRows(host)).toBe(2);
 
-	chevron(host)!.click();
+	folding.setFolded(true);
 	await tick();
 	expect(nestedRows(host)).toBe(0);
-	chevron(host)!.click();
+	folding.setFolded(false);
 	await tick();
 	expect(nestedRows(host)).toBe(2);
 });

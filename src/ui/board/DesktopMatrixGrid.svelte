@@ -66,6 +66,7 @@
 			<div class="matrix-summary-content">
 				<slot name="summary-action" />
 				<span aria-live="polite">{taskCountLabel}</span>
+				<slot name="summary-tools" />
 			</div>
 		</div>
 	{/if}
@@ -138,10 +139,11 @@
 		position: sticky;
 		left: 12px;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
 		width: fit-content;
-		max-width: var(--viewport-width);
+		max-width: calc(var(--viewport-width) - 24px);
 	}
 	.axis-column-band, .axis-row { display: grid; grid-template-columns: subgrid; }
 	.axis-column-band {

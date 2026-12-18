@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ColumnTag, DefaultColumns } from "../columns/columns";
 	import { getBoardContext } from "../board/board_context";
+	import { TASK_FOLD_ACTIONS, type TaskFoldActions } from "../board/task_folding";
 	import { isDraggingStore } from "../dnd/store";
 	import type { Task } from "../tasks/task";
 	import type { BoardColumn } from "../tasks/task_reading";
@@ -111,6 +112,9 @@
 	// SPEC 0059: the chevron folds everything nested under the card, on any
 	// card with nested content.
 	let folded = false;
+	const taskFoldActions = getContext<TaskFoldActions | undefined>(TASK_FOLD_ACTIONS);
+	const unsubscribeFold = taskFoldActions?.subscribe((value) => { folded = value; });
+	onDestroy(() => unsubscribeFold?.());
 	function toggleFold() {
 		folded = !folded;
 	}
