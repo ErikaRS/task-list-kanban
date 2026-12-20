@@ -34,7 +34,7 @@ const fixture = [
 	"- [ ] Loose task",
 ].join("\n");
 
-async function parseBoard(contents: string, options: { nested: boolean; ignoredStatusMarkers?: string }) {
+async function parseBoard(contents: string, options: { nested: boolean; ignoredStatusMarkers?: string; columns?: ColumnDefinition[] }) {
 	const tasksByTaskId = new Map<string, Task>();
 	await updateMapsFromFile({
 		fileHandle: { path: "plan.md" } as never,
@@ -42,7 +42,7 @@ async function parseBoard(contents: string, options: { nested: boolean; ignoredS
 		metadataByTaskId: new Map(),
 		taskIdsByFileHandle: new Map(),
 		vault: { read: vi.fn(async () => contents) } as never,
-		columnDefinitionsStore: writable(columns),
+		columnDefinitionsStore: writable(options.columns ?? columns),
 		consolidateTags: false,
 		doneStatusMarkers: DEFAULT_DONE_STATUS_MARKERS,
 		cancelledStatusMarkers: DEFAULT_CANCELLED_STATUS_MARKERS,
@@ -294,4 +294,13 @@ describe("board behavior pinned for SPEC 0069", () => {
 			]
 		`);
 	});
+});
+
+
+it("passes exact section context through live/shared board placement without splitting nested cards", async () => {
+	const section: ColumnDefinition = { id: "section" as ColumnTag, label: "Section", matchMode: "file", matchFile: "plan.md", matchHeading: { level: 2, text: "Foo" }, matchTags: [] };
+	const whole: ColumnDefinition = { ...section, id: "whole" as ColumnTag, label: "Whole", matchHeading: undefined };
+	const cards = await parseBoard("## Foo\n- [ ] Parent\n  - [ ] Child\n### Subheader\n- [ ] Other", { nested: true, columns: [section, whole] });
+	expect(cards.map(card => [card.node?.content, card.boardColumn])).toEqual([["Parent", "section"], ["Other", "whole"]]);
+	expect(cards[0]?.heading).toEqual(section.matchHeading);
 });

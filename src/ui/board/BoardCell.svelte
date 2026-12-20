@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { sameHeading, headingDestinationKey } from "../../parsing/headings";
 	import { Notice, TFile } from "obsidian";
 	import type { AxisBucket, BoardCell, SecondaryBucketId } from "./board_matrix";
 	import { getBoardContext } from "./board_context";
@@ -63,7 +64,7 @@
 	$: columnTitle = primaryAxisLabel;
 	$: creationMetadata = deriveCellCreationMetadata(secondaryAxisBucket);
 	$: fileGroupTargetFile = (() => {
-		if (!creationMetadata.targetFilePath) return null;
+		if (!creationMetadata.targetFilePath || (taskActions?.isPathInScope && !taskActions.isPathInScope(creationMetadata.targetFilePath))) return null;
 		const file = app.vault.getAbstractFileByPath(creationMetadata.targetFilePath);
 		return file instanceof TFile ? file : null;
 	})();
@@ -79,6 +80,12 @@
 	$: columnRequiresPropertySchema = !!columnDef
 		&& usesDateMatching(columnDef)
 		&& getPropertyWriteAdapter(propertySchemaOption) === null;
+	$: groupDestination = creationMetadata.headingDestination;
+	$: destinationConflict = !!groupDestination && !!resolvedColumnFile && (groupDestination.filePath !== resolvedColumnFile.matchFile
+		|| (columnDef?.matchHeading !== undefined && !sameHeading(columnDef.matchHeading, groupDestination.heading)))
+		|| (!!creationMetadata.targetFilePath && !fileGroupTargetFile)
+		|| (!!creationMetadata.targetFilePath && !!taskActions?.isPathInScope && !taskActions.isPathInScope(creationMetadata.targetFilePath))
+		|| (!!resolvedColumnFile && !!creationMetadata.targetFilePath && resolvedColumnFile.matchFile !== creationMetadata.targetFilePath);
 	$: effectiveTargetTaskFile = resolvedColumnFile
 		? resolvedColumnFile.file
 		: (fileGroupTargetFile ?? targetTaskFile);
@@ -91,6 +98,8 @@
 	$: selectedIds = columnTaskIds.filter((id) =>
 		isTaskSelected(id, $taskSelectionStore),
 	);
+	$: taskHeadingDestinations = Object.fromEntries(primaryTasks.map(t => [t.id, headingDestinationKey(t.path, t.heading ?? null)]));
+	$: nestedTaskIds = primaryTasks.filter(t => t.parentColumn !== undefined).map(t => t.id);
 	$: taskSecondaryIds = Object.fromEntries(
 		primaryTasks.map((task) => [task.id, task.path]),
 	);
@@ -174,7 +183,8 @@
 	$: canDrop = dropPlan !== null;
 	// SPEC 0070: a subtask row dragged onto a column takes its signal.
 	$: subtaskDragging = readonly ? null : $subtaskDraggingStore;
-	$: canDropSubtask = !!subtaskDragging?.canDropOnColumn?.(column);
+	$: canDropSubtask = !!subtaskDragging?.canDropOnColumn?.(column)
+		&& (!groupDestination || subtaskDragging?.headingDestinationKey === headingDestinationKey(groupDestination.filePath, groupDestination.heading));
 
 	const cellZone: DropZoneAdapter = {
 		accepts: () => canDrop || canDropSubtask,
@@ -239,6 +249,8 @@
 		{columnTitle}
 		additionalTags={creationMetadata.additionalTags}
 		groupProperty={creationMetadata.groupProperty}
+		headingDestination={groupDestination}
+		{destinationConflict}
 		additionalText={creationMetadata.additionalText ?? []}
 		fileGroupTargetFile={resolvedColumnFile ? resolvedColumnFile.file : fileGroupTargetFile}
 		columnTargetFileFixed={!!resolvedColumnFile}
@@ -270,6 +282,8 @@
 					onToggleSelection={() => toggleTaskSelection(task.id)}
 					selectedTaskIds={selectedIds}
 					{taskSecondaryIds}
+					{taskHeadingDestinations}
+					{nestedTaskIds}
 					accentColor={resolveTaskAccent(task, taskColors, propertySchemaOption, accentColor)}
 					isPinned={pinnedIds.has(task.id)}
 					onUnpin={() => taskActions?.unpinTask(cell.secondaryId, column, task.id)}

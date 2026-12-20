@@ -2,6 +2,7 @@
 // setting applied. Every task line is a `TaskNode`; every other line in a
 // list block is a `NoteNode`. Cards, columns, visibility, counts, and
 // filters are derived from this tree per board, never stored on it.
+import type { HeadingTarget } from "../../parsing/headings";
 import { getTagsFromContent } from "../../parsing/tags/tags";
 import { parseMarkdownSource, type MarkdownSource } from "./markdown_source";
 import { createTaskNodeId, tryParseTaskLineFacts } from "./task";
@@ -25,6 +26,7 @@ export type TaskNode = TreeItemBase & {
 	/** Today's task id formula: text, file path, and row. */
 	readonly id: string;
 	readonly path: string;
+	readonly heading?: HeadingTarget;
 	/** The checkbox marker, `" "` when empty. */
 	readonly status: string;
 	/** The text after the checkbox, without a trailing block link. */
@@ -114,6 +116,7 @@ export function buildTaskForestFromSources(sources: readonly MarkdownSource[], p
 				kind: "task",
 				id: createTaskNodeId(facts.content, path, source.rowIndex),
 				path,
+				heading: source.sectionHeading,
 				status: facts.status || " ",
 				content: facts.content,
 				blockLink: facts.blockLink,

@@ -1,3 +1,6 @@
+import type { HeadingDestination } from "../../parsing/headings";
+import { insertIntoHeading } from "./heading_sections";
+import { creationSection, insertedTaskHeading, resolvesToColumn } from "./heading_placement";
 import { TFile, type Vault } from "obsidian";
 import { getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import { insertNewTask, type TaskInsertionSettings } from "./task_insertion";
@@ -249,8 +252,15 @@ export function createTaskCreationActions({
 			propertyValues: Partial<EditablePropertyValues> = {},
 			groupProperty: GroupProperty | null = null,
 			additionalText: string[] = [],
+			headingDestination?: HeadingDestination,
 		) {
+			const definition = getColumnDefinitions().find(c => c.id === column);
+			if ((definition?.matchMode === "file" || headingDestination) && (isDailyNoteDestination(target)
+				|| vault.getAbstractFileByPath(target.path) !== target || !isInScope(target.path))) {
+				throw new Error("Destination file is missing or outside board scope.");
+			}
 			const insert = (contents: string, filePath: string) => {
+				const section = creationSection(definition, filePath, headingDestination);
 				const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(contents) : undefined;
 				const today = localCalendarDay(getCurrentDate?.() ?? new Date());
 				const taskLine = buildNewTaskLine({
@@ -265,9 +275,22 @@ export function createTaskCreationActions({
 					additionalText,
 					noteTags,
 					filePath,
+					heading: section ?? undefined,
 					today,
 				});
-				return insertNewTask(contents, taskLine, getTaskInsertionSettings());
+				if (section !== undefined) {
+					if (!resolvesToColumn(taskLine.split(/\r\n|\n|\r/)[0]!, filePath, section, column, getColumnDefinitions(), getPropertySchemaOption(), noteTags, "xX", today)) {
+						throw new Error("An earlier column matches this destination. Adjust the column order or rules.");
+					}
+					return insertIntoHeading(contents, taskLine, section, getTaskInsertionSettings().newTaskPosition === "top");
+				}
+				const result = insertNewTask(contents, taskLine, getTaskInsertionSettings());
+				if (definition?.matchMode === "file" && getColumnDefinitions().some(c => c.matchMode === "file" && c.matchHeading !== undefined && c.matchFile === filePath)
+					&& !resolvesToColumn(taskLine.split(/\r\n|\n|\r/)[0]!, filePath, insertedTaskHeading(contents, result, filePath), column,
+						getColumnDefinitions(), getPropertySchemaOption(), noteTags, "xX", today)) {
+					throw new Error("An earlier section column matches the insertion location. Adjust the column order or insertion heading.");
+				}
+				return result;
 			};
 
 			// A new daily note is written once, with the task already in it.

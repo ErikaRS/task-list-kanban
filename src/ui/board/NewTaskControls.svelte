@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { HeadingDestination } from "../../parsing/headings";
 	import { type TFile } from "obsidian";
 	import { getContext, tick } from "svelte";
 	import { isColumnTag } from "../columns/columns";
@@ -24,6 +25,8 @@
 	export let additionalText: string[] = [];
 	/** The property a property lane writes so new tasks stay in that lane. */
 	export let groupProperty: GroupProperty | null = null;
+	export let headingDestination: HeadingDestination | undefined = undefined;
+	export let destinationConflict = false;
 	/** The file a file-group lane or file column creates tasks in; skips the picker menu. */
 	export let fileGroupTargetFile: TFile | null = null;
 	/** True when the column itself fixes the destination file (SPEC 0073). */
@@ -45,7 +48,7 @@
 	$: columnTagTable = $boardContext.columnData.columnTagTable;
 	$: propertySchemaOption = $boardContext.propertySchemaOption;
 	function openMobileCreation() {
-		mobileCreation.set(captureMobileCreation({ column, context: [columnTitle, groupTitle].filter(Boolean).join(" / "), file: fileGroupTargetFile ?? targetTaskFile ?? taskActions.getTargetDestination()?.target ?? null, fixedFile: !!fileGroupTargetFile, additionalTags, additionalText, groupProperty, propertySchemaOption, taskActions }));
+		mobileCreation.set(captureMobileCreation({ column, context: [columnTitle, groupTitle].filter(Boolean).join(" / "), file: fileGroupTargetFile ?? targetTaskFile ?? taskActions.getTargetDestination()?.target ?? null, fixedFile: !!fileGroupTargetFile, additionalTags, additionalText, groupProperty, headingDestination, propertySchemaOption, taskActions }));
 	}
 
 	let pendingNewTask: NewTaskTarget | null = null;
@@ -59,7 +62,7 @@
 	$: canEditNewTaskDates = getPropertyWriteAdapter(propertySchemaOption) !== null;
 	$: isColTag = isColumnTag(column, columnTagTable);
 	$: columnFileUnavailable = columnTargetFileFixed && !fileGroupTargetFile;
-	$: columnCreationUnavailable = columnFileUnavailable || columnRequiresPropertySchema;
+	$: columnCreationUnavailable = columnFileUnavailable || columnRequiresPropertySchema || destinationConflict;
 	$: addDisabled = !!pendingNewTask || columnCreationUnavailable;
 	$: targetFileName = targetTaskFile ? targetTaskFile.path.split("/").pop() : "";
 
@@ -90,7 +93,8 @@
 		savingNewTask = true;
 		newTaskError = "";
 		try {
-			await taskActions.createTask(file, content, targetColumn, additionalTags, newTaskDateValues, groupProperty, additionalText);
+			if (headingDestination) await taskActions.createTask(file, content, targetColumn, additionalTags, newTaskDateValues, groupProperty, additionalText, headingDestination);
+			else await taskActions.createTask(file, content, targetColumn, additionalTags, newTaskDateValues, groupProperty, additionalText);
 			pendingNewTask = null;
 			newTaskDateValues = { ...emptyDateValues };
 		} catch (error) {
@@ -196,7 +200,7 @@
 			<span aria-hidden="true">+</span>
 			Task
 		</div>
-		{#if !columnTargetFileFixed && !columnRequiresPropertySchema}
+		{#if !columnTargetFileFixed && !headingDestination && !destinationConflict && !columnRequiresPropertySchema}
 			<IconButton
 				class="add-new-picker-btn {pendingNewTask ? 'disabled' : ''}"
 				icon="lucide-chevron-down"
@@ -208,7 +212,9 @@
 			/>
 		{/if}
 	</div>
-	{#if columnRequiresPropertySchema}
+	{#if destinationConflict}
+		<div class="file-indicator" class:vertical-flow={isVerticalFlow}><span class="file-indicator-label">Column and group destinations conflict or are unavailable</span></div>
+	{:else if columnRequiresPropertySchema}
 		<div class="file-indicator" class:vertical-flow={isVerticalFlow}>
 			<span class="file-indicator-label">Requires property schema</span>
 		</div>

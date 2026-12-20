@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { parseHeadingDestination } from "../../parsing/headings";
 	import { formatListTaskCount } from "./list_layout";
 	import type { AxisBucket, PrimaryBucketId } from "./board_matrix";
 	import { getBoardContext } from "./board_context";
@@ -26,8 +27,12 @@
 	$: ({ app, taskActions, columnDefinitions, excludedTags, propertySchemaOption } = $boardContext);
 
 	$: fileGroupTargetFile = (() => {
-		if (!app || bucket.meta?.source?.kind !== "file" || typeof bucket.meta.value !== "string") return null;
-		const file = app.vault.getAbstractFileByPath(bucket.meta.value);
+		if (!app) return null;
+		const value = bucket.meta?.value;
+		const path = bucket.meta?.source?.kind === "heading" ? parseHeadingDestination(value)?.filePath
+			: bucket.meta?.source?.kind === "file" && typeof value === "string" ? value : undefined;
+		if (!path || (taskActions?.isPathInScope && !taskActions.isPathInScope(path))) return null;
+		const file = app.vault.getAbstractFileByPath(path);
 		return file instanceof TFile ? file : null;
 	})();
 	$: readonly = taskActions === undefined;

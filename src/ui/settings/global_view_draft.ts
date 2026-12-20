@@ -61,6 +61,7 @@ function groupSourceFromDraft(kind: string, tagPrefix: string): GroupSource | un
 	if (kind === "none") {
 		return { kind: "none" };
 	}
+	if (kind === "heading") return { kind: "heading" };
 	if (kind === "file") {
 		return { kind: "file" };
 	}

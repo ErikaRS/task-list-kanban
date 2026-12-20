@@ -1,3 +1,5 @@
+import { formatHeading, parseHeadingSelector } from "../../parsing/headings";
+import { HeadingSuggest } from "./suggest";
 import { Setting, setIcon, TFile, type App } from "obsidian";
 import { mount, unmount } from "svelte";
 import { z } from "zod";
@@ -396,7 +398,7 @@ export class ColumnsSettingsEditor {
 		}
 		if (usesFileMatching(column)) {
 			const file = getColumnFile(column);
-			return file ? (file.split("/").pop() ?? file) : "Needs file";
+			return file ? `${file.split("/").pop() ?? file}${column.matchHeading ? ` → ${formatHeading(column.matchHeading)}` : ""}` : "Needs file";
 		}
 		if (column.matchMode === "text") return "Matches title text";
 		if (usesStatusMatching(column)) {
@@ -501,7 +503,7 @@ export class ColumnsSettingsEditor {
 		matchSummary.type = "button";
 		matchSummary.setText(this.getColumnMatchSummary(column));
 		if (usesFileMatching(column) && column.matchFile) {
-			matchSummary.title = column.matchFile;
+			matchSummary.title = column.matchHeading ? `${column.matchFile} → ${formatHeading(column.matchHeading)}` : column.matchFile;
 		} else if (usesDateMatching(column)) {
 			const prop = getColumnDateProperty(column);
 			const rule = getColumnDateRule(column);
@@ -726,6 +728,19 @@ export class ColumnsSettingsEditor {
 			fileInput.setAttribute("aria-label", `${column.label || "Column"} file path`);
 			new MarkdownFileSuggest(this.host.app, fileInput);
 
+			const headerField = matchPopover.createDiv({ cls: "column-editor-popover-field column-editor-field-file" });
+			headerField.createDiv({ cls: "column-editor-inline-label", text: "Header (optional)" });
+			const headerInput = headerField.createEl("input", { type: "text", value: column.matchHeading ? formatHeading(column.matchHeading) : "", placeholder: "Whole file, or e.g. ## Doing" });
+			headerInput.addClass("setting-input");
+			headerInput.setAttribute("aria-label", `${column.label || "Column"} header destination`);
+			new HeadingSuggest(this.host.app, headerInput, () => column.matchFile ?? "");
+			headerInput.addEventListener("input", () => {
+				column.matchHeading = headerInput.value.trim() ? parseHeadingSelector(headerInput.value) : undefined;
+				headerInput.setCustomValidity(column.matchHeading === null ? "Enter an exact heading such as ## Doing." : "");
+				summaryButton.setText(this.getColumnMatchSummary(column));
+				summaryButton.title = column.matchHeading ? `${column.matchFile ?? ""} → ${formatHeading(column.matchHeading)}` : column.matchFile ?? "";
+				updateRenameOption(); this.host.onChanged();
+			});
 			const fileNoticeEl = matchPopover.createDiv({ cls: "column-editor-file-notice" });
 			const updateFileNotice = () => {
 				const normalized = normalizeColumnFile(column.matchFile);
@@ -776,7 +791,7 @@ export class ColumnsSettingsEditor {
 
 			matchPopover.createDiv({
 				cls: "setting-item-description",
-				text: "Matches every open task in this file. Dragging a card here moves it into this file. Renames are not followed.",
+				text: "Leave Header blank to match the whole file, or specify an exact heading and level to match only its section. Moving or adding creates a missing heading in this file. Put section columns before whole-file columns. Renames are not followed.",
 			});
 		}
 

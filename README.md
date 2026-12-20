@@ -154,7 +154,11 @@ Column matching options:
 - **Text matching**: choose Text and enter the literal once as the column title, such as `@office` or `[[Project A]]`. Matching is case-sensitive and uses the trimmed title directly, without tag conversion or a separate matching-text field. A Text column titled `office` matches `office`, not `#office`. It must be a standalone token: `@home` does not match an email address, `@homework`, or `@home-office`. Moving a card adds, removes, or replaces the literal in its source line. The matching text stays visible in the task description, including in its own column, so intentionally inline context and links remain readable.
 - **Status marker matching**: configure a column to match an active checkbox marker such as unchecked `[ ]`, in-progress `[/]`, or blocked `[!]`. Moving a task into that column updates the checkbox marker.
 - **Priority matching**: configure a column to match Tasks Plugin or Dataview priority metadata when a property schema is enabled. Moving a task into that column writes the matching priority value.
-- **File matching**: configure a column to match a single vault-relative Markdown file (such as `Projects/Inbox.md`). Every open task in that file appears in the column; moving a card into the column (by drag, task menu, bulk menu, or Advance) moves the task block and its nested items into that file, and **Add task** / **Add card** targets that file directly. File columns keep their configured path and do not follow renames or deletions; if the file is missing or outside scope, the column stays empty and moves/additions to it are disabled.
+- **File matching**: configure a column to match a single vault-relative Markdown file (such as `Projects/Inbox.md`). Leave the optional **Header** blank to match the whole file, or enter an exact heading such as `## In Progress` to match only that section. Heading level, spaces, case, punctuation, and inline Markdown source all matter; there is no tag conversion. A section ends at the next document heading of any level, so its subheaders' tasks are excluded. Columns must be configured explicitly; headings do not create columns automatically.
+  - Moving a card into a File column (by drag, task menu, bulk menu, or Advance) moves its complete task block, including nested content, into the configured file and optional section. **Add task** / **Add card** targets the same destination. If the file exists but the header is missing, the explicit move/add creates that header at its specified level. A missing or out-of-scope file leaves the column empty and disables moves/additions; it is never created or replaced by a default file.
+  - Repeated exact headings in one file all match the section column. A card already in a matching occurrence stays there; incoming and new cards use the first occurrence. Empty source headings remain. File and heading selectors do not follow renames or deletions. Changing settings never moves tasks or renames headings.
+  - Multiple section columns can share one file, alongside a whole-file column. Normal board order decides placement: put the narrower section columns first. An action that would land in an earlier matching column is refused. Moving from a section to a broader whole-file column can place the card before the first heading so it leaves the narrower section.
+  - For new tasks, an explicit Header destination overrides **New tasks → Heading**, while **Insert at top** still chooses top or bottom inside that flat section. Whole-file columns retain existing insertion preferences.
 - **Relative date matching**: when a **Property schema** (Tasks Plugin or Dataview) is enabled, configure a column to match a task's `due`, `scheduled`, or `start` date relative to today's local calendar day. Supports both **exact day offsets** (such as Today `0`, Tomorrow `+1`, Yesterday `-1`, or In N days `+N`) and **day ranges** (bounded ranges like `+1..+7` for Next 7 days, open-future ranges like `≥ +8` for Later, and open-past ranges like `≤ -1` for Overdue or `≤ 0` for Today & earlier), with quick presets in column settings. Columns evaluate in board order, so overlapping ranges (such as Today before This Week `0..+7`) place tasks in the first matching column, and open boards, embedded boards, and dashboard counts re-evaluate automatically at local midnight.
   - **Drop and new-task date write-back**: moving a card into a date column (by drag, task menu, bulk menu, or Advance) or adding a new card in it writes the date in the active schema's format. For **exact day** columns, it writes that day. For **bounded** (`from..to`) and **open-future** (`≥ from`) ranges where multiple dates match, it writes the **beginning of the range** (`today + from`, e.g. tomorrow for `+1..+7`, or `+8d` for `≥ +8`). For **open-past** ranges with no start date (`≤ max`), it writes the range's upper bound (`today + max`, e.g. today for `≤ 0`, or yesterday for Overdue `≤ -1`, allowing tasks to be backdated). When a board is also grouped by the same date property, dropping a card onto a date lane that falls inside the column's range writes that lane's exact date instead of the range start; out-of-range lanes are refused. Moving out of a date column to a non-date column removes that date property, while completing or archiving a task always preserves its dates.
 - **Updating changed match rules**: settings can optionally update existing tasks when a name-matched column is renamed, an explicit tag mapping changes, a status marker mapping changes, a priority mapping changes, or a Text column is renamed. The **Update existing tasks** checkbox appears beneath the edited column. Leave it unchecked to change the matching rule without rewriting task text; affected cards may leave that column. Updates skip done tasks and are not offered for File or Date columns.
@@ -636,6 +640,25 @@ Collapse state is saved per board and shared between desktop and mobile.
 #### Group By File
 
 Tasks are grouped by source Markdown file.
+
+#### Group By Header
+
+Tasks are grouped by **source file plus exact heading**, using the same flat
+section rules as File columns with a Header destination. Labels include the
+file and selector, for example `Work.md → ## Doing`; matching headings in
+different files remain separate groups. Repeated identical headings within one
+file share a group. Each file's tasks before its first heading have their own
+`No header` group, distinct from a real heading named No header.
+
+Moving or creating a task in a Header group targets that group's file and
+section, including across files, and creates a missing heading in an existing
+file when needed. A No header group targets the file preamble after frontmatter.
+Groups derive from task cards, so empty headings do not add empty groups or
+column definitions. Group direction, saved views, and group-dominant layouts
+work normally. Column-only moves follow the target column; explicit cross-group
+drops must satisfy both the column and group destination. Conflicting file or
+header targets are refused. Nested-mode subtasks cannot detach from their
+parents through a section/group move.
 
 #### Group By Folder
 

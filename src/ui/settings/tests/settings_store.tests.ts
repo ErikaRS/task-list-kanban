@@ -876,3 +876,14 @@ it("round trips relative-date columns (exact, bounded, and open-ended) without d
 		{ id: "col-later", matchMode: "date", matchDateProperty: "start", matchDateRule: { minDays: 8 } },
 	]);
 });
+
+
+it("preserves exact File-column header restrictions and Header grouping without broadening malformed headers", () => {
+	const column = { id: "section", label: "Work", matchMode: "file", matchFile: "Work.md", matchTags: [], matchHeading: { level: 2, text: "In Progress" } };
+	const parsed = parseSettingsOverrides(JSON.stringify({ columns: [column], groupSource: { kind: "heading" }, columnWidth: 320 }));
+	expect(parsed.columns?.[0]?.matchHeading).toEqual(column.matchHeading);
+	expect(parsed.groupSource).toEqual({ kind: "heading" });
+	const broken = parseSettingsOverrides(JSON.stringify({ columns: [{ ...column, matchHeading: { level: 8, text: "Bad" } }], columnWidth: 320 }));
+	expect(broken.columns?.[0]?.matchHeading).toBeNull();
+	expect(broken.columnWidth).toBe(320);
+});

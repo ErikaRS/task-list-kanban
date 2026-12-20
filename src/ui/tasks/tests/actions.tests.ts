@@ -1,3 +1,4 @@
+import { getNoteTagsFromContents } from "../../../parsing/tags/note_tags";
 import { describe, expect, it, vi } from "vitest";
 import moment from "moment";
 import { writable } from "svelte/store";
@@ -17,6 +18,8 @@ import {
 	DEFAULT_IGNORED_STATUS_MARKERS,
 	type Task,
 } from "../task";
+import { parseTaskForest } from "../task_tree";
+import { Task as SourceTask } from "../task";
 import { createTaskLine } from "../task_creation";
 import { DEFAULT_GROUP_BUCKET_ID } from "../task_grouping";
 import { createNameModeColumns, createPriorityModeColumns, parseTask } from "./task_test_helpers";
@@ -2202,7 +2205,7 @@ describe("file column moves (SPEC 0073)", () => {
 	function setupMultiFileBoard(
 		initialFiles: Record<string, string>,
 		columns: ColumnDefinition[],
-		options: { filenameFilter?: string[] | null; schemaOption?: PropertySchemaOption } = {},
+		options: { filenameFilter?: string[] | null; schemaOption?: PropertySchemaOption; inheritNoteTags?: boolean } = {},
 	) {
 		const contentsByPath = new Map(Object.entries(initialFiles));
 		const filesByPath = new Map<string, TFile>();
@@ -2243,6 +2246,18 @@ describe("file column moves (SPEC 0073)", () => {
 			});
 		}
 
+		if (columns.some(c => c.matchHeading !== undefined)) {
+			tasksByTaskId.clear(); metadataByTaskId.clear();
+			for (const [path, file] of filesByPath) {
+				for (const node of parseTaskForest(contentsByPath.get(path)!, path).tasks) {
+					const task = new SourceTask(node.rawLine, file, node.rowIndex, { columnDefinitions: columns, consolidateTags: false,
+						doneStatusMarkers: "xX", cancelledStatusMarkers: "-", ignoredStatusMarkers: "", propertySchema, inheritNoteTags: options.inheritNoteTags,
+						noteTags: options.inheritNoteTags ? getNoteTagsFromContents(contentsByPath.get(path)!) : undefined }, node.items, node.source, undefined, node);
+					tasksByTaskId.set(task.id, task); metadataByTaskId.set(task.id, { fileHandle: file, rowIndex: node.rowIndex });
+				}
+			}
+		}
+
 		const actions = createTaskActions({
 			tasksByTaskId,
 			metadataByTaskId,
@@ -2257,6 +2272,7 @@ describe("file column moves (SPEC 0073)", () => {
 			getLastUsedTaskFile: () => null,
 			setLastUsedTaskFile: () => undefined,
 			getPropertySchemaOption: () => schemaOption,
+			getInheritNoteTags: () => options.inheritNoteTags ?? false,
 			getStatusMarkerOrder: () => "",
 			getCurrentDate: () => new Date(2026, 6, 1, 12),
 			getManualOrder: () => ({}),
@@ -2266,12 +2282,108 @@ describe("file column moves (SPEC 0073)", () => {
 		const taskAt = (path: string, rowIndex: number) =>
 			[...tasksByTaskId.values()].find((task) => task.path === path && task.rowIndex === rowIndex)!;
 
-		return { actions, taskAt, contents: (path: string) => contentsByPath.get(path) ?? "" };
+		return { actions, taskAt, vault, filesByPath, contentsByPath, contents: (path: string) => contentsByPath.get(path) ?? "" };
 	}
 
 	const inboxCol: ColumnDefinition = { id: "col-inbox" as ColumnTag, label: "Inbox", matchMode: "file", matchTags: [], matchFile: "Inbox.md" };
 	const nextCol: ColumnDefinition = { id: "col-next" as ColumnTag, label: "Next", matchMode: "file", matchTags: [], matchFile: "Next.md" };
 	const doingCol: ColumnDefinition = { id: "col-doing" as ColumnTag, label: "Doing", matchMode: "name", matchTags: [] };
+
+	const sectionCol: ColumnDefinition = { ...nextCol, matchHeading: { level: 2, text: "Doing" } };
+
+	it("moves complete blocks atomically within a file and inserts before subheaders", async () => {
+		const md = "## Todo\n- [ ] Move\n  - [ ] Child\n\n## Doing\n- [ ] Existing\n### Deeper\n- [ ] Stay\n";
+		const board = setupMultiFileBoard({ "Next.md": md }, [sectionCol]);
+		const process = vi.spyOn(board.vault, "process");
+		await board.actions.moveTasksToColumn([board.taskAt("Next.md", 1).id], sectionCol.id);
+		expect(process).toHaveBeenCalledTimes(1);
+		const result = board.contents("Next.md");
+		expect(result).toContain("## Todo");
+		expect(result.indexOf("Existing")).toBeLessThan(result.indexOf("Move"));
+		expect(result.indexOf("Child")).toBeLessThan(result.indexOf("### Deeper"));
+		expect(parseTaskForest(result, "Next.md").tasks.find(t => t.content === "Move")?.heading).toEqual(sectionCol.matchHeading);
+	});
+
+	it("retains a matching duplicate occurrence without writing", async () => {
+		const md = "## Doing\n- [ ] First\n## Doing\n- [ ] Second\n";
+		const board = setupMultiFileBoard({ "Next.md": md }, [sectionCol]);
+		const process = vi.spyOn(board.vault, "process");
+		await board.actions.moveTasksToColumn([board.taskAt("Next.md", 3).id], sectionCol.id);
+		expect(board.contents("Next.md")).toBe(md);
+		expect(process).not.toHaveBeenCalled();
+	});
+
+	it("creates a missing exact heading in the fixed destination and leaves other source content intact", async () => {
+		const board = setupMultiFileBoard({ "Inbox.md": "- [ ] Move\n  Note\n\n- [ ] Stay\n", "Next.md": "# Doing\nDifferent level\n" }, [sectionCol]);
+		await board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], sectionCol.id);
+		expect(board.contents("Inbox.md")).toContain("Stay");
+		expect(board.contents("Inbox.md")).not.toContain("Move");
+		expect(board.contents("Next.md")).toContain("## Doing");
+		expect(parseTaskForest(board.contents("Next.md"), "Next.md").tasks[0]?.heading).toEqual(sectionCol.matchHeading);
+	});
+
+	it("leaves the source untouched on destination failure and refuses hidden column destinations before writing", async () => {
+		const initial = { "Inbox.md": "- [ ] Move\n", "Next.md": "# Note\n" };
+		const board = setupMultiFileBoard(initial, [sectionCol]);
+		vi.spyOn(board.vault, "process").mockRejectedValue(new Error("Disk full"));
+		await expect(board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], sectionCol.id)).rejects.toThrow("Disk full");
+		expect(board.contents("Inbox.md")).toBe(initial["Inbox.md"]);
+		expect(board.contents("Next.md")).toBe(initial["Next.md"]);
+		const overlap = setupMultiFileBoard(initial, [{ ...nextCol, id: "whole" as ColumnTag }, sectionCol]);
+		await expect(overlap.actions.moveTasksToColumn([overlap.taskAt("Inbox.md", 0).id], sectionCol.id)).rejects.toThrow(/earlier column/);
+		expect(overlap.contents("Next.md")).toBe(initial["Next.md"]);
+	});
+
+	it("moves from a section to a whole-file column through the preamble", async () => {
+		const whole = { ...nextCol, id: "whole" as ColumnTag };
+		const board = setupMultiFileBoard({ "Next.md": "## Doing\n- [ ] Move\n" }, [sectionCol, whole]);
+		await board.actions.moveTasksToColumn([board.taskAt("Next.md", 1).id], whole.id);
+		expect(board.contents("Next.md").indexOf("Move")).toBeLessThan(board.contents("Next.md").indexOf("## Doing"));
+		expect(parseTaskForest(board.contents("Next.md"), "Next.md").tasks[0]?.heading).toBeUndefined();
+	});
+
+	it("creates directly in a fixed header and resolves a Header group to its file", async () => {
+		const board = setupMultiFileBoard({ "Next.md": "# Intro\n", "Inbox.md": "- [ ] Move\n" }, [sectionCol]);
+		await board.actions.createTask(board.filesByPath.get("Next.md")!, "New card", sectionCol.id);
+		expect(parseTaskForest(board.contents("Next.md"), "Next.md").tasks[0]?.heading).toEqual(sectionCol.matchHeading);
+		await executeDropPlan({ plan: { kind: "move-to-heading", destination: { filePath: "Next.md", heading: sectionCol.matchHeading! }, changeColumn: false },
+			taskActions: board.actions, taskIds: [board.taskAt("Inbox.md", 0).id], taskSecondaryIds: {}, targetFile: board.filesByPath.get("Next.md")!, column: sectionCol.id, excludedTags: [] });
+		expect(board.contents("Inbox.md")).not.toContain("Move");
+		expect(board.contents("Next.md")).toContain("Move");
+	});
+
+	it("preserves mixed line endings outside relocated spans", async () => {
+		const md = "## Todo\r\n- [ ] Move\r\n\r\n## Doing\nKeep this LF\n### Other\r\nUnrelated\n";
+		const board = setupMultiFileBoard({ "Next.md": md }, [sectionCol]);
+		await board.actions.moveTasksToColumn([board.taskAt("Next.md", 1).id], sectionCol.id);
+		expect(board.contents("Next.md")).toContain("## Doing\nKeep this LF\n");
+		expect(board.contents("Next.md")).toContain("### Other\r\nUnrelated\n");
+	});
+
+	it("rejects a stale heading before writing and retains the source after a cross-file source race", async () => {
+		const stale = setupMultiFileBoard({ "Next.md": "## Todo\n- [ ] Move\n" }, [sectionCol]);
+		stale.contentsByPath.set("Next.md", "## Renamed\n- [ ] Move\n");
+		await expect(stale.actions.moveTasksToColumn([stale.taskAt("Next.md", 1).id], sectionCol.id)).rejects.toThrow(/header changed/);
+		expect(stale.contents("Next.md")).not.toContain("## Doing");
+		const board = setupMultiFileBoard({ "Inbox.md": "- [ ] Move\n", "Next.md": "" }, [sectionCol]);
+		const original = board.vault.process;
+		vi.spyOn(board.vault, "process").mockImplementation(async (file, fn) => {
+			const result = await original(file, fn);
+			if (file.path === "Next.md") board.contentsByPath.set("Inbox.md", "- [ ] Move\nConcurrent body\n");
+			return result;
+		});
+		await expect(board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], sectionCol.id)).rejects.toThrow(/destination copy was kept/);
+		expect(board.contents("Inbox.md")).toContain("Concurrent body");
+		expect(board.contents("Next.md")).toContain("Move");
+	});
+
+	it("uses destination note-tag opt-outs when moving from a tag column into a section", async () => {
+		const board = setupMultiFileBoard({ "Inbox.md": "- [ ] Move #doing\n", "Next.md": "---\ntags: [doing]\n---\n" }, [doingCol, sectionCol], { inheritNoteTags: true });
+		await board.actions.moveTasksToColumn([board.taskAt("Inbox.md", 0).id], sectionCol.id);
+		expect(board.contents("Next.md")).toContain("- [ ] Move -#doing");
+		expect(board.contents("Next.md")).toContain("tags: [doing]");
+		expect(board.contents("Inbox.md")).not.toContain("Move");
+	});
 
 	it("moves a task block and its nested subtasks when moving into a file column", async () => {
 		const board = setupMultiFileBoard(

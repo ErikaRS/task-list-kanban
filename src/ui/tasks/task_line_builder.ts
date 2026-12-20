@@ -1,3 +1,4 @@
+import type { HeadingTarget } from "../../parsing/headings";
 import { indentMarkdownBody, sourceLines, validateMarkdownBody } from "./markdown_source";
 import { addTextLiteral } from "../../parsing/text_literals/text_literals";
 import {
@@ -58,6 +59,7 @@ export interface NewTaskLineOptions {
 	noteTags?: ReadonlySet<string>;
 	/** Vault-relative path of the destination note (SPEC 0073). */
 	filePath?: string;
+	heading?: HeadingTarget;
 	/** Local calendar day as UTC midnight, used for relative-date columns (SPEC 0074). */
 	today?: Date;
 }
@@ -74,6 +76,7 @@ export function buildNewTaskLine({
 	additionalText = [],
 	noteTags = EMPTY_NOTE_TAGS,
 	filePath,
+	heading,
 	today = getToday(),
 }: NewTaskLineOptions): string {
 	validateMarkdownBody(content);
@@ -159,7 +162,7 @@ export function buildNewTaskLine({
 		taskLine = addTextLiteral(taskLine, columnText);
 	}
 	if (noteTags.size > 0 && column !== "done") {
-		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags, filePath, today);
+		taskLine = cancelHijackingNoteTags(taskLine, column, columnDefinitions, propertySchemaOption, noteTags, filePath, today, heading);
 	}
 	return indentMarkdownBody([taskLine + trailing, ...continuation].join("\n"), "  ");
 }
@@ -172,6 +175,7 @@ function cancelHijackingNoteTags(
 	noteTags: ReadonlySet<string>,
 	filePath?: string,
 	today?: Date,
+	heading?: HeadingTarget,
 ): string {
 	const schema = getSchemaImpl(propertySchemaOption);
 	const expectedColumn = targetColumn === "uncategorised" ? undefined : targetColumn;
@@ -182,7 +186,7 @@ function cancelHijackingNoteTags(
 		const { effectiveTags } = computeEffectiveTags(parsed.content, getTagsFromContent(parsed.content), noteTags);
 		const reading = readTaskLine(next, parsed.status || " ", { doneStatusMarkers: "xX", propertySchema: schema });
 		const placement = placeTaskLine(
-			{ rawLine: next, status: parsed.status || " ", content: parsed.content, tags: effectiveTags, path: filePath },
+			{ rawLine: next, status: parsed.status || " ", content: parsed.content, tags: effectiveTags, path: filePath, heading },
 			reading,
 			columnDefinitions,
 			propertySchemaOption,

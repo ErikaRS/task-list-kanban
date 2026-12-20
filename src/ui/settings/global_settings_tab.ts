@@ -364,6 +364,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					.addOption("", "Leave unchanged")
 					.addOption("none", "None")
 					.addOption("file", "File")
+					.addOption("heading", "Header")
 					.addOption("folder", "Folder")
 					.addOption("tag-prefix", "Tag prefix")
 					.onChange((value) => {

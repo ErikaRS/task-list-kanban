@@ -1,8 +1,10 @@
+import { parseHeadingDestination, type HeadingDestination } from "../../parsing/headings";
 import type { AxisBucket, SecondaryBucketId } from "./board_matrix";
 import type { GroupProperty } from "../tasks/task_line_builder";
 
 export interface CellCreationMetadata {
 	targetFilePath: string | null;
+	headingDestination?: HeadingDestination;
 	additionalTags: string[];
 	additionalText?: string[];
 	/** The property a property lane's new tasks need to stay in that lane. */
@@ -16,6 +18,10 @@ export function deriveCellCreationMetadata(
 	const source = secondaryAxisBucket.meta?.source;
 
 	switch (source?.kind) {
+		case "heading": {
+			const destination = parseHeadingDestination(value);
+			return { targetFilePath: destination?.filePath ?? null, headingDestination: destination ?? undefined, additionalTags: [], groupProperty: null };
+		}
 		case "file":
 			return {
 				targetFilePath: typeof value === "string" ? value : null,

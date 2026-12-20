@@ -1,3 +1,4 @@
+import type { HeadingDestination } from "../../parsing/headings";
 import type { Writable } from "svelte/store";
 import type { NewTaskTarget, TaskActions } from "../tasks/actions";
 import type { GroupProperty, NewTaskColumn } from "../tasks/task_line_builder";
@@ -12,6 +13,7 @@ export interface MobileCreationSession {
 	additionalTags: string[];
 	groupProperty: GroupProperty | null;
 	additionalText?: string[];
+	headingDestination?: HeadingDestination;
 	propertySchemaOption: PropertySchemaOption;
 	taskActions: TaskActions;
 }
@@ -24,6 +26,7 @@ export function captureMobileCreation(session: Omit<MobileCreationSession, "id">
 		id: Symbol("creation-session"),
 		additionalTags: [...session.additionalTags],
 		additionalText: [...(session.additionalText ?? [])],
+		headingDestination: session.headingDestination ? structuredClone(session.headingDestination) : undefined,
 		groupProperty: session.groupProperty ? { ...session.groupProperty } : null,
 	};
 }
@@ -35,5 +38,6 @@ export async function saveMobileCreation(
 ): Promise<void> {
 	if (!session.file) throw new Error("Choose a destination file before creating the task.");
 	if (!content.trim()) throw new Error("Enter some task text before creating the task.");
-	await session.taskActions.createTask(session.file, content, session.column, session.additionalTags, values, session.groupProperty, session.additionalText);
+	if (session.headingDestination) await session.taskActions.createTask(session.file, content, session.column, session.additionalTags, values, session.groupProperty, session.additionalText, session.headingDestination);
+	else await session.taskActions.createTask(session.file, content, session.column, session.additionalTags, values, session.groupProperty, session.additionalText);
 }

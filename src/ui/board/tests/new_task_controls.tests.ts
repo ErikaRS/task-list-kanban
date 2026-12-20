@@ -114,3 +114,28 @@ it("hides the file picker for file columns and disables adding when the column's
 	expect(host.querySelector("textarea")).toBeNull();
 	expect(host.querySelector(".file-indicator")?.textContent).toContain("not found");
 });
+
+
+it("locks Header-group creation to the captured section and disables conflicting destinations", async () => {
+	vi.useFakeTimers();
+	const createTask = vi.fn().mockResolvedValue(undefined);
+	const file = { path: "Work.md" } as TFile;
+	const destination = { filePath: "Work.md", heading: { level: 2 as const, text: "Doing" } };
+	const host = document.createElement("div"); document.body.append(host);
+	component = new NewTaskControls({ target: host,
+		context: new Map([[BOARD_CONTEXT, writable(createBoardContext({ columnData: { ...EMPTY_COLUMN_DATA, columnTagTable: { doing: "Doing" } as ColumnTagTable } }))]]),
+		props: { taskActions: { createTask } as unknown as TaskActions, column: "doing" as ColumnTag, columnTitle: "Doing",
+			fileGroupTargetFile: file, headingDestination: destination, destinationConflict: true } });
+	const add = host.querySelector<HTMLElement>('[aria-label="Add new task to Doing"]')!;
+	expect(add.getAttribute("aria-disabled")).toBe("true");
+	add.click(); await tick(); expect(host.querySelector("textarea")).toBeNull();
+	component.$set({ destinationConflict: false }); await tick();
+	expect(host.querySelector('[aria-label="Choose file for new task in Doing"]')).toBeNull();
+	add.click(); await tick();
+	host.querySelector("textarea")!.value = "Section task";
+	host.querySelector(".new-task-input")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+	await vi.runAllTimersAsync();
+	expect(createTask).toHaveBeenCalledTimes(1);
+	expect(createTask.mock.calls[0]?.[0]).toBe(file);
+	expect(createTask.mock.calls[0]?.[7]).toEqual(destination);
+});

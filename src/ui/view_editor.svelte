@@ -186,6 +186,7 @@
 				>
 					<option value="none">None</option>
 					<option value="file">File</option>
+					<option value="heading">Header</option>
 					<option value="folder">Folder</option>
 					<option value="tag-prefix">Tag</option>
 					<option value="text">Text</option>

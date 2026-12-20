@@ -1,3 +1,4 @@
+import { isHeadingTarget } from "../../parsing/headings";
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type { BoardIndexEntry } from "../boards/board_index";
 import { createColumnData, type ColumnTag } from "../columns/columns";
@@ -29,6 +30,8 @@ import {
 	resolveDailyNotePath,
 	type DailyNoteSource,
 } from "./daily_note";
+import { insertIntoHeading } from "./heading_sections";
+import { creationSection, insertedTaskHeading, resolvesToColumn } from "./heading_placement";
 import { insertNewTask } from "./task_insertion";
 import { buildNewTaskLine, type NewTaskColumn } from "./task_line_builder";
 import { localCalendarDay } from "../filters/date_filter";
@@ -295,7 +298,7 @@ class CreateCardModal extends Modal {
 			(this.textAreaEl?.value.trim() ?? "") === "" ||
 			!this.selectedFilePath ||
 			fileSelectOptionsFor(this.app, board).length === 0 ||
-			isUnavailableDateColumn(board, this.selectedColumn);
+			isUnavailableDateColumn(board, this.selectedColumn) || isInvalidHeaderColumn(board, this.selectedColumn);
 	}
 
 	private async submit() {
@@ -318,8 +321,18 @@ class CreateCardModal extends Modal {
 			return;
 		}
 
+		if (isInvalidHeaderColumn(board, this.selectedColumn)) {
+			new Notice("Repair this column's invalid header destination in board settings.");
+			return;
+		}
+		if (lockedFile !== undefined && (this.app.vault.getAbstractFileByPath(lockedFile) !== targetFile || !board.isInScope(lockedFile, now))) {
+			new Notice("The destination file is missing or outside board scope.");
+			return;
+		}
 		const { columnPlacementTagTable } = createColumnData(board.settings.columns);
 		const today = localCalendarDay(now);
+		const definition = board.settings.columns.find(c => c.id === this.selectedColumn);
+		const section = creationSection(definition, dailyNotePath ?? targetFile!.path);
 		const taskLine = buildNewTaskLine({
 			content,
 			column: this.selectedColumn,
@@ -328,8 +341,25 @@ class CreateCardModal extends Modal {
 				columnPlacementTagTable[column] ?? [column],
 			propertySchemaOption: board.settings.propertySchema ?? PropertySchemaOption.None,
 			filePath: dailyNotePath ?? targetFile!.path,
+			heading: section ?? undefined,
 			today,
 		});
+		const insert = (contents: string) => {
+			if (section === undefined) {
+				const result = insertNewTask(contents, taskLine, board.settings);
+				if (definition?.matchMode === "file" && board.settings.columns.some(c => c.matchMode === "file" && c.matchFile === targetFile!.path && c.matchHeading !== undefined)
+					&& !resolvesToColumn(taskLine.split(/\r\n|\n|\r/)[0]!, targetFile!.path, insertedTaskHeading(contents, result, targetFile!.path),
+						this.selectedColumn, board.settings.columns, board.settings.propertySchema ?? PropertySchemaOption.None, undefined, board.settings.doneStatusMarkers ?? "xX", today)) {
+					throw new Error("An earlier section column matches the insertion location.");
+				}
+				return result;
+			}
+			if (!resolvesToColumn(taskLine.split(/\r\n|\n|\r/)[0]!, targetFile!.path, section, this.selectedColumn, board.settings.columns,
+				board.settings.propertySchema ?? PropertySchemaOption.None, undefined, board.settings.doneStatusMarkers ?? "xX", today)) {
+				throw new Error("An earlier column matches this destination. Adjust the column order or rules.");
+			}
+			return insertIntoHeading(contents, taskLine, section, board.settings.newTaskPosition === "top");
+		};
 		const nextLastUsedTaskFile = dailyNotePath ? DAILY_NOTE_TARGET : targetFile!.path;
 		const updateBoardOverrides = (contents: string) => {
 			const currentOverrides = parseKanbanSettingsOverridesFromViewData(contents);
@@ -359,12 +389,12 @@ class CreateCardModal extends Modal {
 					dailyNotePath,
 					board.dailyNoteSource,
 					now,
-					(initialContents) => insertNewTask(initialContents, taskLine, board.settings),
+					(initialContents) => insert(initialContents),
 				)
 				: { file: targetFile!, created: false };
 			if (!created) {
 				await processFile(file, (contents) => {
-					const nextContents = insertNewTask(contents, taskLine, board.settings);
+					const nextContents = insert(contents);
 					return file.path === board.file.path
 						? updateBoardOverrides(nextContents)
 						: nextContents;
@@ -455,4 +485,9 @@ function defaultFileFor(board: BoardOption): string {
 		}
 	}
 	return board.fileOptions[0]?.path ?? "";
+}
+
+function isInvalidHeaderColumn(board: BoardOption, column: NewTaskColumn): boolean {
+	const definition = board.settings.columns.find(c => c.id === column);
+	return definition?.matchMode === "file" && definition.matchHeading !== undefined && !isHeadingTarget(definition.matchHeading);
 }

@@ -1,3 +1,4 @@
+import { isHeadingTarget } from "../../parsing/headings";
 import { getNewTaskHeadingError } from "../tasks/task_insertion";
 import { writable, type Readable, type Writable } from "svelte/store";
 import { z } from "zod";
@@ -111,6 +112,7 @@ const groupSourceSchema = z
 	.union([
 		z.object({ kind: z.literal("none") }),
 		z.object({ kind: z.literal("file") }),
+		z.object({ kind: z.literal("heading") }),
 		z.object({ kind: z.literal("folder") }),
 		z.object({
 			kind: z.literal("tag-prefix"),
@@ -177,6 +179,7 @@ const columnDefinitionSchema = z.object({
 	matchPriority: z.string().optional(),
 	matchPropertySchema: z.enum([PropertySchemaOption.TasksPlugin, PropertySchemaOption.Dataview]).optional(),
 	matchFile: z.string().optional(),
+	matchHeading: z.unknown().transform(value => isHeadingTarget(value) ? value : null).optional(),
 	matchDateProperty: z.enum(["due", "scheduled", "start"]).optional(),
 	matchDateRule: columnDateRuleSchema.optional(),
 });
