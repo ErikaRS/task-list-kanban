@@ -44,11 +44,9 @@
 	}
 
 	function emit(next: SortOrderCriterion[]) {
-		if (allowEmpty && next.length === 0) {
-			onChange([]);
-			return;
-		}
-		onChange(normalizeSortOrders(next));
+		const resolved = allowEmpty && next.length === 0 ? [] : normalizeSortOrders(next);
+		orders = resolved;
+		onChange(resolved);
 	}
 
 	function handleUnchangedSelect(value: string) {

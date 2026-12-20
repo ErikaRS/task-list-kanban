@@ -553,15 +553,19 @@ Archive changes refresh the first page; newly archived tasks may sort onto later
 
 ### Sorting
 
-Use the **Sort** dropdown in the board header to order tasks within each column:
+Use **Sort** in the **View** menu to order tasks within each column:
 - **File order**: use natural order from Markdown files.
 - **Task name**: sort by task text, ordering embedded numbers naturally (for example, Task 2 before Task 10).
-- **Property sorting**: sort by parsed task properties such as dates or priorities when a property schema is enabled.
-- **Manual**: drag one task within a column (by its grip with a mouse, or press and hold on touch) to pin a custom order.
+- **Property sorting**: sort by parsed task properties such as status, priority, or dates when a property schema is enabled.
+- **Manual**: drag a task within a column (by its grip with a mouse, or press and hold on touch) to pin a custom order.
 
-Manual sorting keeps pinned tasks together at the top of the column. Pinned cards show a pin marker; click it to unpin the task and return it to the file-order tail. When a task is first pinned, the plugin will add an Obsidian block link like `^abc123` to the source line unless one already exists, so the order survives text edits and reloads.
+Click **+ Add sort** to chain multiple sort levels: tasks with identical values under the *N*th level are sorted by the *(N+1)*th level, with **File order** as the implicit final tiebreaker. Each directional level (**Task name** or a property) has its own ascending/descending toggle, and levels can be reordered or removed individually. Because **File order** never ties, selecting it resets the sort to a single level.
 
-Manual drag reordering is available when the board is not grouped. When grouping is active, saved manual order still displays, but the Manual sort option is readonly until grouping is turned off because relative order would not be stable across different groupings.
+**Manual** can appear at most once, at any position in the sort chain:
+- **After other levels** (for example, `Status ↑ → Priority ↓ → Manual`): tasks are grouped into tiers by the earlier levels, and manual dragging reorders only within the dragged card's tier. While dragging, cards outside that tier dim and refuse reorder drops while cards in the valid tier stay highlighted; cross-column and cross-swimlane drags still work normally.
+- **Before other levels** (for example, `Manual → Due ↑` or `Status ↑ → Manual → Priority ↓`): pinned cards stay at the top of the column (or tier) in their pinned order, while unpinned cards follow the remaining sort levels instead of falling back straight to file order.
+
+Pinned cards show a pin marker; click it to unpin the task and return it to the unpinned tail. When a task is first pinned, the plugin adds an Obsidian block link like `^abc123` to the source line unless one already exists, so the order survives text edits and reloads. Saved views and embedded boards preserve the full multi-sort chain.
 
 ### Filters
 

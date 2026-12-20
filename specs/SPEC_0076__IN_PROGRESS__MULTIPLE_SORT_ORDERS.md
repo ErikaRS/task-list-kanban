@@ -354,16 +354,16 @@ Integration:
 
 **Deliverable:** Unified multi-sort UI working in both the board View popover (desktop & mobile) and Global Saved Views in Plugin Settings.
 
-**Implemented by:** _pending_
+**Implemented by:** [d5483de](https://github.com/ErikaRS/task-list-kanban/commit/d5483de)
 
 ---
 
-### Phase 4: Documentation, Manual Test Fixture & Quality Gates
+### Phase 4: Documentation, Manual Test Fixture & Quality Gates 🚧 IN PROGRESS
 **Goal:** Update user/architecture docs, provide a manual verification fixture in `test-vault`, and pass all quality gates.
 
-1. [ ] Update `README.md` (Sorting section and Saved Views notes) and `README.architecture.md` (multi-sort and bounded manual ordering notes).
-2. [ ] Add or extend a fixture board in `test-vault/` covering multi-property sort, bounded manual sort (`Status ↑ → Priority ↓ → Manual`), `Manual → Due ↑`, Table Fill, List, and an embedded board using a multi-sort saved view.
-3. [ ] Run full quality gates: `npm run build`, `npm test`, `npm run lint`, and `npm run communitylint`.
+1. ✅ Update `README.md` (Sorting section and Saved Views notes) and `README.architecture.md` (multi-sort and bounded manual ordering notes).
+2. ✅ Add or extend a fixture board in `test-vault/` covering multi-property sort, bounded manual sort (`Status ↑ → Priority ↓ → Manual`), `Manual → Due ↑`, Table Fill, List, and an embedded board using a multi-sort saved view.
+3. ✅ Run full quality gates: `npm run build` (0 errors, 0 warnings), `npm test` (103 files, 1,523 tests), `npm run lint` (0 warnings), and `npm run communitylint` (0 warnings).
 4. [ ] Complete manual verification checklist with owner:
    - [ ] Board View popover (desktop & mobile): add 3 sort levels (`Status ↑ → Priority ↓ → Due ↑`), flip individual directions, reorder levels up/down, remove a level, switch to `File order` (truncates cleanly), reload board and verify persistence.
    - [ ] Bounded manual drag (`Status ↑ → Priority ↓ → Manual`): verify resting board has no extra dividers; dragging within a tier highlights the tier, dims other tiers, and reorders/pins within that tier only; dragging onto another tier shows no drop indicator and cancels; dragging a single-item tier onto another column still moves it; verify pins in other tiers survive.

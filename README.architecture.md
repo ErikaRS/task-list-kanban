@@ -165,6 +165,12 @@ mounted card's existing local `folded` value. Cards unsubscribe on destruction;
 new cards start unfolded. No board setting, parser input, or display prop is
 added. Embeds have no toolbar or command provider and remain read-only.
 
+**Multiple Sort Orders** (`parsing/properties/comparators.ts`, `board/board_matrix.ts`, `components/SortOrderEditor.svelte`, SPEC 0076):
+- `sortOrders: SortOrderCriterion[]` is a board-local setting (`SETTING_DESCRIPTORS.sortOrders`) included in `PRESENTATION_SETTING_KEYS` and `SavedView.sort` (`{ orders }`). Legacy `columnOrderMode`/`sortProperty`/`sortDirection` overrides and single-sort saved views migrate at parse time; `resolveSortOrders` preserves backward compatibility for callers passing legacy fields.
+- `deriveBoardMatrix` splits `sortOrders` around `Manual` (`splitSortOrdersAtManual`): criteria before `Manual` partition each cell into contiguous reorder bounds (`BoardCell.manualBounds`, `isBoundedManualSort`), while criteria after `Manual` plus implicit file order sort the unpinned tail within each bound. `ManualOrderStore` keeps its existing per-cell shape.
+- `BoardCell.svelte` reads `cell.manualBounds` so mouse and touch `dropZone` checks refuse out-of-bound reorder drops, scope `reorderTask` to the dragged card's bound, and toggle `.in-reorder-bound` / `.out-of-reorder-bound` during drag only.
+- One shared `SortOrderEditor.svelte` component powers both `view_editor.svelte` (`allowEmpty: false`, with active schema/Dataview keys) and `GlobalSettingsTab.renderGlobalSavedViews` (`allowEmpty: true`, `availableSortKeys: []`). Embedded boards render the sorted matrix read-only through `board_presentation.ts` with no drag or pin controls.
+
 **Task Management** (`src/ui/tasks/`)
 - `task.ts`: `Task`, the card type components use, with display and serialization
 - `task_tree.ts`, `task_reading.ts`, `task_cards.ts`: the task tree and what each board derives from it (below)

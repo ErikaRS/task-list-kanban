@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import {
 	App,
 	type DropdownComponent,
@@ -345,7 +346,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 			.setName("Sort")
 			.setDesc("Optional sort order to apply with this view.");
 		const sortEditorHost = sortSetting.controlEl.createDiv({ cls: "global-saved-view-sort-editor" });
-		const sortEditor = new SortOrderEditor({
+		const sortEditor = mount(SortOrderEditor, {
 			target: sortEditorHost,
 			props: {
 				orders: draftSortOrders,
@@ -353,11 +354,12 @@ export class GlobalSettingsTab extends PluginSettingTab {
 				allowEmpty: true,
 				onChange: (next: SortOrderCriterion[]) => {
 					draftSortOrders = next;
-					sortEditor.$set({ orders: draftSortOrders });
 				},
 			},
 		});
-		this.destroyGlobalViewSortEditor = () => sortEditor.$destroy();
+		this.destroyGlobalViewSortEditor = () => {
+			void unmount(sortEditor);
+		};
 
 		new Setting(containerEl)
 			.setName("Group")
