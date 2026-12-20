@@ -1,4 +1,7 @@
-import { ColumnOrderMode } from "../../parsing/properties/comparators";
+import {
+	normalizeSortOrders,
+	resolveSortOrders,
+} from "../../parsing/properties/comparators";
 import {
 	FlowDirection,
 	type SavedView,
@@ -47,14 +50,13 @@ export function captureSavedViewProperties(
 	}
 
 	if (
+		hasOwn(overrides, "sortOrders") ||
 		hasOwn(overrides, "columnOrderMode") ||
 		hasOwn(overrides, "sortProperty") ||
 		hasOwn(overrides, "sortDirection")
 	) {
 		properties.sort = {
-			mode: settings.columnOrderMode ?? ColumnOrderMode.FileOrder,
-			property: settings.sortProperty ?? null,
-			direction: settings.sortDirection ?? "asc",
+			orders: structuredClone(resolveSortOrders(settings)),
 		};
 	}
 
@@ -120,9 +122,10 @@ export function applySavedViewProperties(
 ): SettingValues {
 	const next: SettingValues = { ...settings };
 	if (view.sort) {
-		next.columnOrderMode = view.sort.mode;
-		next.sortProperty = view.sort.property ?? null;
-		next.sortDirection = view.sort.direction;
+		next.sortOrders = structuredClone(normalizeSortOrders(view.sort.orders));
+		delete next.columnOrderMode;
+		delete next.sortProperty;
+		delete next.sortDirection;
 	}
 	if (view.group) {
 		next.groupSource = structuredClone(view.group.source);

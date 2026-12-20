@@ -125,9 +125,13 @@ describe("saved view helpers", () => {
 
 		expect(captured).toEqual({
 			sort: {
-				mode: ColumnOrderMode.Property,
-				property: "due",
-				direction: "desc",
+				orders: [
+					{
+						mode: ColumnOrderMode.Property,
+						property: "due",
+						direction: "desc",
+					},
+				],
 			},
 			group: {
 				source: {
@@ -176,6 +180,26 @@ describe("saved view helpers", () => {
 		expect(applied.layout).toBe("list");
 		expect(applied.columnWidth).toBe(300);
 		expect(applied.excludedTags).toEqual(["hidden"]);
+	});
+
+	it("captures and applies multi-level sortOrders and clears legacy sort keys", () => {
+		const sortOrders = [
+			{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" as const },
+			{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" as const },
+			{ mode: ColumnOrderMode.Manual, direction: "asc" as const },
+		];
+		const settings: SettingValues = { ...defaultSettings, sortOrders };
+		const captured = captureSavedViewProperties(settings, { sortOrders });
+		expect(captured).toEqual({ sort: { orders: sortOrders } });
+
+		const applied = applySavedViewProperties(
+			{ ...defaultSettings, columnOrderMode: ColumnOrderMode.TaskName, sortDirection: "desc" },
+			captured,
+		);
+		expect(applied.sortOrders).toEqual(sortOrders);
+		expect(applied.columnOrderMode).toBeUndefined();
+		expect(applied.sortProperty).toBeUndefined();
+		expect(applied.sortDirection).toBeUndefined();
 	});
 
 	it("merges board-local saved views before global saved views", () => {

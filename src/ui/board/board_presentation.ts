@@ -123,6 +123,7 @@ export type BoardDisplayProps = ReturnType<typeof boardDisplayProps>;
  */
 export const PRESENTATION_SETTING_KEYS = [
 	"columns",
+	"sortOrders",
 	"columnOrderMode",
 	"sortProperty",
 	"sortDirection",

@@ -12,7 +12,12 @@ import {
 } from "../columns/definitions";
 import { DEFAULT_GROUP_BUCKET_ID, type GroupSource } from "../tasks/task_grouping";
 import { PropertySchemaOption } from "../../parsing/properties/property_schema";
-import { ColumnOrderMode } from "../../parsing/properties/comparators";
+import {
+	ColumnOrderMode,
+	normalizeSortOrders,
+	resolveSortOrders,
+	type SortOrderCriterion,
+} from "../../parsing/properties/comparators";
 import type { ManualOrderStore } from "../tasks/manual_order";
 // Runtime-safe despite the module pair: filter_state imports only types
 // from this module.
@@ -135,15 +140,34 @@ const savedGroupingSchema = z.object({
 	source: groupSourceSchema,
 });
 
+const sortOrderCriterionSchema = z.object({
+	mode: z.enum(ColumnOrderMode),
+	property: z.string().nullable().optional(),
+	direction: z.enum(["asc", "desc"]).catch("asc"),
+});
+
+const savedViewSortSchema = z
+	.union([
+		z.object({
+			orders: z.array(sortOrderCriterionSchema).min(1),
+		}),
+		z.object({
+			mode: z.enum(ColumnOrderMode).catch(ColumnOrderMode.FileOrder),
+			property: z.string().nullable().optional(),
+			direction: z.enum(["asc", "desc"]).catch("asc"),
+		}),
+	])
+	.transform((value): { orders: SortOrderCriterion[] } => ({
+		orders: "orders" in value
+			? normalizeSortOrders(value.orders)
+			: normalizeSortOrders([value]),
+	}));
+
 const savedViewSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	query: z.string().optional(),
-	sort: z.object({
-		mode: z.enum(ColumnOrderMode).catch(ColumnOrderMode.FileOrder),
-		property: z.string().nullable().optional(),
-		direction: z.enum(["asc", "desc"]).catch("asc"),
-	}).optional(),
+	sort: savedViewSortSchema.optional(),
 	group: z.object({
 		source: groupSourceSchema,
 		direction: z.enum(["asc", "desc"]).catch("asc"),
@@ -273,6 +297,7 @@ const settingsObject = z.object({
 	propertySchema: z.enum(PropertySchemaOption).catch(PropertySchemaOption.None).optional(),
 	propertyDisplay: z.enum(PropertyDisplayMode).catch(PropertyDisplayMode.None).optional(),
 	treatNestedTasksAsSubtasks: z.boolean().optional(),
+	sortOrders: z.array(sortOrderCriterionSchema).optional(),
 	columnOrderMode: z.enum(ColumnOrderMode).catch(ColumnOrderMode.FileOrder).optional(),
 	sortProperty: z.string().nullable().optional(),
 	sortDirection: z.enum(["asc", "desc"]).catch("asc").optional(),
@@ -296,7 +321,7 @@ const settingsObject = z.object({
 
 export type SettingValues = Omit<
 	z.infer<typeof settingsObject>,
-	"columns" | "groupSource" | "manualOrder" | "openSourceFileOpenMode" | "taskColors" | "quickAction"
+	"columns" | "groupSource" | "manualOrder" | "openSourceFileOpenMode" | "taskColors" | "quickAction" | "sortOrders"
 > & {
 	columns: ColumnDefinition[];
 	groupSource?: GroupSource;
@@ -304,6 +329,7 @@ export type SettingValues = Omit<
 	openSourceFileOpenMode?: SourceFileOpenMode;
 	taskColors?: TaskColorSettings;
 	quickAction?: QuickActionSettings;
+	sortOrders?: SortOrderCriterion[];
 };
 
 export const defaultSettings: SettingValues = {
@@ -557,6 +583,14 @@ function parsePartialSettingsRecord(raw: Record<string, unknown>): Partial<z.inf
 				const entryResult = savedViewSchema.safeParse(entry);
 				return entryResult.success ? [entryResult.data] : [];
 			});
+		} else if (key === "sortOrders" && Array.isArray(value)) {
+			const salvaged = value.flatMap((entry) => {
+				const entryResult = sortOrderCriterionSchema.safeParse(entry);
+				return entryResult.success ? [entryResult.data] : [];
+			});
+			if (salvaged.length > 0) {
+				partial[key] = salvaged;
+			}
 		}
 	}
 	return partial;
@@ -582,9 +616,26 @@ export function parseSettingsOverrides(str: string): Partial<SettingValues> {
 			savedFilters: rawSavedFilters,
 			savedGroupings: rawSavedGroupings,
 			savedViews: rawSavedViews,
+			sortOrders: rawSortOrders,
+			columnOrderMode: rawColumnOrderMode,
+			sortProperty: rawSortProperty,
+			sortDirection: rawSortDirection,
 			...rest
 		} = partial;
 		const overrides = { ...rest } as Partial<SettingValues>;
+		if (rawSortOrders !== undefined) {
+			overrides.sortOrders = normalizeSortOrders(rawSortOrders);
+		} else if (
+			rawColumnOrderMode !== undefined ||
+			rawSortProperty !== undefined ||
+			rawSortDirection !== undefined
+		) {
+			overrides.sortOrders = resolveSortOrders({
+				columnOrderMode: rawColumnOrderMode,
+				sortProperty: rawSortProperty,
+				sortDirection: rawSortDirection,
+			});
+		}
 		const migratedViews = migrateLegacySavedViews(rawSavedFilters, rawSavedGroupings);
 		if (rawSavedViews !== undefined || migratedViews.length > 0) {
 			const existingIds = new Set((rawSavedViews ?? []).map((view) => view.id));

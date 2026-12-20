@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vitest";
-import { compareByProperty } from "../comparators";
+import {
+	ColumnOrderMode,
+	compareByProperty,
+	compareTasksByCriteria,
+	hasManualSort,
+	normalizeSortOrders,
+	resolveSortOrders,
+	splitSortOrdersAtManual,
+} from "../comparators";
 import type { Task } from "../../../ui/tasks/task";
 import { PropertySchemaOption, UNIVERSAL_STATUS_PROPERTY_KEY } from "../property_schema";
 
@@ -168,5 +176,94 @@ describe("compareByProperty", () => {
 
 		expect(compareByProperty(medium, missing, "priority", "desc", options)).toBeLessThan(0);
 		expect(compareByProperty(missing, low, "priority", "desc", options)).toBeLessThan(0);
+	});
+});
+
+describe("multi-sort normalization and comparison (SPEC 0076)", () => {
+	it("normalizes, deduplicates, drops invalid entries, and treats FileOrder as terminal", () => {
+		expect(normalizeSortOrders(undefined)).toEqual([{ mode: ColumnOrderMode.FileOrder, direction: "asc" }]);
+		expect(normalizeSortOrders([])).toEqual([{ mode: ColumnOrderMode.FileOrder, direction: "asc" }]);
+		expect(
+			normalizeSortOrders([
+				{ mode: ColumnOrderMode.Property, property: "  ", direction: "desc" },
+				{ mode: ColumnOrderMode.Property, property: " priority ", direction: "desc" },
+				{ mode: ColumnOrderMode.Property, property: "priority", direction: "asc" },
+				{ mode: ColumnOrderMode.Manual, property: "ignored", direction: "desc" },
+				{ mode: ColumnOrderMode.Manual, direction: "asc" },
+				{ mode: ColumnOrderMode.FileOrder, direction: "desc" },
+				{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+			]),
+		).toEqual([
+			{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" },
+			{ mode: ColumnOrderMode.Manual, direction: "asc" },
+		]);
+		expect(
+			normalizeSortOrders([
+				{ mode: ColumnOrderMode.FileOrder, direction: "desc" },
+				{ mode: ColumnOrderMode.TaskName, direction: "asc" },
+			]),
+		).toEqual([{ mode: ColumnOrderMode.FileOrder, direction: "asc" }]);
+	});
+
+	it("resolves sortOrders first and falls back to legacy single-sort fields", () => {
+		expect(
+			resolveSortOrders({
+				columnOrderMode: ColumnOrderMode.Property,
+				sortProperty: "due",
+				sortDirection: "desc",
+			}),
+		).toEqual([{ mode: ColumnOrderMode.Property, property: "due", direction: "desc" }]);
+
+		expect(
+			resolveSortOrders({
+				sortOrders: [{ mode: ColumnOrderMode.TaskName, direction: "desc" }],
+				columnOrderMode: ColumnOrderMode.Property,
+				sortProperty: "due",
+				sortDirection: "asc",
+			}),
+		).toEqual([{ mode: ColumnOrderMode.TaskName, direction: "desc" }]);
+	});
+
+	it("splits sort chains around Manual and detects Manual presence", () => {
+		const orders = [
+			{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" as const },
+			{ mode: ColumnOrderMode.Manual, direction: "asc" as const },
+			{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" as const },
+		];
+		expect(hasManualSort(orders)).toBe(true);
+		expect(splitSortOrdersAtManual(orders)).toEqual({
+			hasManual: true,
+			preceding: [{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" }],
+			following: [{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" }],
+		});
+		expect(hasManualSort([{ mode: ColumnOrderMode.TaskName, direction: "asc" }])).toBe(false);
+	});
+
+	it("compares tasks lexicographically across mixed-direction criteria", () => {
+		const makeTask = (
+			content: string,
+			props: Record<string, string | number | Date>,
+			rowIndex = 0,
+		): Task => {
+			const map = new Map();
+			for (const [key, value] of Object.entries(props)) {
+				map.set(key, { key, rawValue: String(value), value });
+			}
+			return { content, path: "a.md", rowIndex, properties: map } as unknown as Task;
+		};
+
+		const a = makeTask("Task 10", { status: "/", priority: 4 });
+		const b = makeTask("Task 2", { status: "/", priority: 4 });
+		const c = makeTask("Task 1", { status: "/", priority: 5 });
+		const d = makeTask("Task 1", { status: " ", priority: 1 });
+		const criteria = [
+			{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" as const },
+			{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" as const },
+			{ mode: ColumnOrderMode.TaskName, direction: "asc" as const },
+		];
+		const options = { statusMarkerOrder: "/ ", propertySchema: PropertySchemaOption.TasksPlugin };
+
+		const sorted = [d, a, b, c].sort((x, y) => compareTasksByCriteria(x, y, criteria, options));
+		expect(sorted).toEqual([c, b, a, d]);
 	});
 });
