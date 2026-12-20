@@ -102,6 +102,18 @@
 		: new Set<string>();
 	$: displayIds = tasks.map((t) => t.id);
 
+	$: boundIndexByTaskId = (() => {
+		const map = new Map<string, number>();
+		if (cell.manualBounds) {
+			for (let i = 0; i < cell.manualBounds.length; i++) {
+				for (const id of cell.manualBounds[i]!) {
+					map.set(id, i);
+				}
+			}
+		}
+		return map;
+	})();
+
 	// Intra-cell manual reorder. A single-task, same-cell drag
 	// is treated as a reorder; everything else (cross-column, multi-select) keeps
 	// the existing column-change behavior handled at the wrapper level.
@@ -115,12 +127,26 @@
 		draggingData.fromSecondaryId === cell.secondaryId &&
 		draggingData.draggedTaskIds.length === 1;
 
+	$: draggedManualTaskId = isManualReorderDrag ? draggingData?.draggedTaskIds[0] : undefined;
+	$: draggedBoundIndex = draggedManualTaskId !== undefined ? boundIndexByTaskId.get(draggedManualTaskId) : undefined;
+	$: draggedBoundIds = draggedBoundIndex !== undefined ? cell.manualBounds?.[draggedBoundIndex] : undefined;
+	$: isBoundedManualDrag =
+		isManualReorderDrag &&
+		!!cell.isBoundedManualSort &&
+		draggedBoundIndex !== undefined;
+
+	function isTaskInDraggedBound(taskId: string): boolean {
+		if (!isBoundedManualDrag) return true;
+		return boundIndexByTaskId.get(taskId) === draggedBoundIndex;
+	}
+
 	function computeTargetIndex(
+		ids: readonly string[],
 		draggedId: string,
 		overId: string,
 		placeBefore: boolean,
 	): number {
-		const without = displayIds.filter((id) => id !== draggedId);
+		const without = ids.filter((id) => id !== draggedId);
 		const overPos = without.indexOf(overId);
 		if (overPos === -1) return without.length;
 		return placeBefore ? overPos : overPos + 1;
@@ -128,9 +154,11 @@
 
 	// A card's slot is a drop zone for manual reordering. It sits inside the
 	// cell's zone and wins over it, as native events bubble (SPEC 0062).
+	// When criteria precede Manual (SPEC 0076), only slots inside the dragged
+	// card's sort bound accept reorder drops.
 	function reorderZone(overTaskId: string): DropZoneAdapter {
 		return {
-			accepts: () => isManualReorderDrag,
+			accepts: () => isManualReorderDrag && isTaskInDraggedBound(overTaskId),
 			over: (point, zone) => {
 				const rect = zone.getBoundingClientRect();
 				// Side by side cards: before or after by x, read left to right.
@@ -152,10 +180,11 @@
 		const draggedId = draggingData.draggedTaskIds[0];
 		const placeBefore = reorderPlaceBefore;
 		reorderOverId = null;
-		// Dropping a task onto itself is a no-op.
-		if (!draggedId || draggedId === overTaskId) return;
-		const targetIndex = computeTargetIndex(draggedId, overTaskId, placeBefore);
-		await actions.reorderTask(cell.secondaryId, column, displayIds, draggedId, targetIndex);
+		// Dropping a task onto itself or outside its bound is a no-op.
+		if (!draggedId || draggedId === overTaskId || !isTaskInDraggedBound(overTaskId)) return;
+		const scopeIds = draggedBoundIds ? [...draggedBoundIds] : displayIds;
+		const targetIndex = computeTargetIndex(scopeIds, draggedId, overTaskId, placeBefore);
+		await actions.reorderTask(cell.secondaryId, column, scopeIds, draggedId, targetIndex);
 	}
 
 	$: readonly = taskActions === undefined;
@@ -254,11 +283,14 @@
 	{/if}
 	<div class="tasks">
 		{#each tasks as task (task.id)}
+			{@const inDraggedBound = !isBoundedManualDrag || boundIndexByTaskId.get(task.id) === draggedBoundIndex}
 			<div
 				class="task-slot"
 				class:horizontal-drop={horizontalReorder}
-				class:drop-before={isManualReorderDrag && reorderOverId === task.id && reorderPlaceBefore}
-				class:drop-after={isManualReorderDrag && reorderOverId === task.id && !reorderPlaceBefore}
+				class:in-reorder-bound={isBoundedManualDrag && inDraggedBound}
+				class:out-of-reorder-bound={isBoundedManualDrag && !inDraggedBound}
+				class:drop-before={isManualReorderDrag && inDraggedBound && reorderOverId === task.id && reorderPlaceBefore}
+				class:drop-after={isManualReorderDrag && inDraggedBound && reorderOverId === task.id && !reorderPlaceBefore}
 				role="presentation"
 				use:dropZone={readonly ? undefined : reorderZone(task.id)}
 			>
@@ -362,6 +394,17 @@
 
 		.task-slot {
 			position: relative;
+			transition: opacity 120ms ease;
+
+			&.out-of-reorder-bound {
+				opacity: 0.35;
+			}
+
+			&.in-reorder-bound {
+				border-radius: var(--radius-s);
+				box-shadow: 0 0 0 1px color-mix(in srgb, var(--column-color, var(--interactive-accent)) 35%, transparent);
+				background-color: color-mix(in srgb, var(--column-color, var(--interactive-accent)) 6%, transparent);
+			}
 
 			&.drop-before::before,
 			&.drop-after::before {

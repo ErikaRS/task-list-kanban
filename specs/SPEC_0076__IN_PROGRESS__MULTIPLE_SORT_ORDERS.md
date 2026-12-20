@@ -325,18 +325,17 @@ Integration:
 
 **Deliverable:** End-to-end multi-sort engine, persistence, saved views, and embedded board presentation passing `npm run build` and `npm test`.
 
-**Implemented by:** _pending_
-
+**Implemented by:** [b0e7805](https://github.com/ErikaRS/task-list-kanban/commit/b0e7805)
 ---
 
-### Phase 2: Bounded Manual Drag-and-Drop & Drag-Time Visual Affordances
+### Phase 2: Bounded Manual Drag-and-Drop & Drag-Time Visual Affordances ✅ COMPLETE
 **Goal:** Dragging a card in a manual-sorted cell respects preceding-sort bounds (mouse and touch), dims out-of-bound cards, highlights the active bound, and updates only that bound's pinned prefix.
 
-1. [ ] Update `main.svelte` to derive `isManualOrder = hasManualSort(sortOrders)`, keep `reorderEnabled = isManualOrder`, and trigger debounced `schedulePrune()` whenever `hasManualSort(sortOrders)` is true.
-2. [ ] Update `BoardCell.svelte` to read `cell.manualBounds` and `cell.isBoundedManualSort`, restrict `reorderZone(task.id).accepts()` to the dragged card's bound, compute bound-local `targetIndex` and pass the bound's task IDs to `taskActions.reorderTask(...)`, and toggle `.in-reorder-bound` / `.out-of-reorder-bound` classes during bounded drags.
-3. [ ] Add scoped styles in `BoardCell.svelte` (and `styles.css` if host/theme overrides require it) for `.out-of-reorder-bound` dimming and `.in-reorder-bound` subtle bound highlight across Table Fixed, Table Fill, and List layouts.
-4. [ ] Update the pin button `aria-label` in `task.svelte` (`"Unpin task"`).
-5. [ ] Add focused tests in `board_matrix.tests.ts`, `actions.tests.ts` / `manual_order.tests.ts`, and component interaction tests for `BoardCell.svelte` verifying: in-bound drops reorder & pin within that bound only while preserving other bounds' pins; out-of-bound slots refuse drops and receive `.out-of-reorder-bound`; single-card bounds still allow cross-column drops; read-only embedded cells show no drag/pin affordances.
+1. ✅ Update `main.svelte` to derive `isManualOrder = hasManualSort(sortOrders)`, keep `reorderEnabled = isManualOrder`, and trigger debounced `schedulePrune()` whenever `hasManualSort(sortOrders)` is true.
+2. ✅ Update `BoardCell.svelte` to read `cell.manualBounds` and `cell.isBoundedManualSort`, restrict `reorderZone(task.id).accepts()` to the dragged card's bound, compute bound-local `targetIndex` and pass the bound's task IDs to `taskActions.reorderTask(...)`, and toggle `.in-reorder-bound` / `.out-of-reorder-bound` classes during bounded drags.
+3. ✅ Add scoped styles in `BoardCell.svelte` (and `styles.css` if host/theme overrides require it) for `.out-of-reorder-bound` dimming and `.in-reorder-bound` subtle bound highlight across Table Fixed, Table Fill, and List layouts.
+4. ✅ Update the pin button `aria-label` in `task.svelte` (`"Unpin task"`).
+5. ✅ Add focused tests in `board_matrix.tests.ts`, `actions.tests.ts` / `manual_order.tests.ts`, and component interaction tests for `BoardCell.svelte` verifying: in-bound drops reorder & pin within that bound only while preserving other bounds' pins; out-of-bound slots refuse drops and receive `.out-of-reorder-bound`; single-card bounds still allow cross-column drops; read-only embedded cells show no drag/pin affordances.
 
 **Deliverable:** Bounded manual drag-and-drop works accurately with clear drag-time visual feedback on desktop (Fixed, Fill, List) and mobile touch drag.
 

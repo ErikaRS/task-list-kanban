@@ -129,6 +129,29 @@ describe("task actions", () => {
 				"tasks.md::dragged", "tasks.md::first", "tasks.md::hidden", "tasks.md::second",
 			]);
 		});
+
+		it("reorders within one sort bound while preserving pins in another bound of the same cell", async () => {
+			const path = "tasks.md";
+			const contents = "- [ ] High 1 ^h1\n- [ ] Med 1 ^m1\n- [ ] Med 2 ^m2\n- [ ] Med 3 ^m3";
+			const tasks = contents.split("\n").map((line, rowIndex) => parseTask(line, { path, rowIndex }));
+			const [, m1, m2, m3] = tasks;
+			const groupId = DEFAULT_GROUP_BUCKET_ID;
+			const column = "uncategorised";
+			const { actions, getManualOrder } = setupActions(
+				contents,
+				PropertySchemaOption.None,
+				new Map(tasks.map((task) => [task.id, task])),
+				undefined, undefined, undefined,
+				{ initialManualOrder: { [groupId]: { [column]: ["tasks.md::h1"] } } },
+			);
+
+			// Drag Med 3 after Med 1 inside Medium bound [m1, m2, m3] -> [m1, m3, m2].
+			await actions.reorderTask(groupId, column, [m1!.id, m2!.id, m3!.id], m3!.id, 1);
+
+			expect(getManualOrder()[groupId]?.[column]).toEqual([
+				"tasks.md::h1", "tasks.md::m1", "tasks.md::m3",
+			]);
+		});
 	});
 
 	describe("createTaskLine", () => {

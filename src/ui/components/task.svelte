@@ -794,7 +794,7 @@
 			{#if isManualOrder && isPinned}
 				<button
 					class="icon-button pin-marker"
-					aria-label="Unpin task (return to file order)"
+					aria-label="Unpin task"
 					title="Pinned — click to unpin"
 					on:click|stopPropagation={onUnpin}
 					on:keydown={(e) => {

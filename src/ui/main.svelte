@@ -47,7 +47,11 @@
 	import { type BoardSettingsStore, type SavedView, type SettingValues, type BoardLayout, type ColumnSizing, FlowDirection } from "./settings/settings_store";
 	import { getSchemaImpl } from "../parsing/properties/index";
 	import { PropertySchemaOption } from "../parsing/properties/property_schema";
-	import { ColumnOrderMode } from "../parsing/properties/comparators";
+	import {
+		ColumnOrderMode,
+		hasManualSort,
+		resolveSortOrders,
+	} from "../parsing/properties/comparators";
 	import { onMount, onDestroy, tick } from "svelte";
 	import { Platform, TFile, type App } from "obsidian";
 	import { collectPresentManualOrderKeys } from "./tasks/manual_order";
@@ -883,12 +887,14 @@
 	})();
 	$: availableGroupKeys = availableSortKeys;
 
-	$: orderMode = $settingsStore.columnOrderMode ?? ColumnOrderMode.FileOrder;
+	$: resolvedSortOrders = resolveSortOrders($settingsStore);
+	$: primarySortOrder = resolvedSortOrders[0]!;
+	$: orderMode = primarySortOrder.mode;
 	$: isTaskNameSort = orderMode === ColumnOrderMode.TaskName;
 	$: isPropertySort = orderMode === ColumnOrderMode.Property;
 	$: isDirectionalSort = isTaskNameSort || isPropertySort;
-	$: isManualOrder = orderMode === ColumnOrderMode.Manual;
-	$: sortSelectValue = sortSelectValueFor(orderMode, $settingsStore.sortProperty);
+	$: isManualOrder = hasManualSort(resolvedSortOrders);
+	$: sortSelectValue = sortSelectValueFor(orderMode, primarySortOrder.property);
 	$: groupSelectValue = $settingsStore.groupSource?.kind === "property"
 		? propertyOptionValue($settingsStore.groupSource.key)
 		: $settingsStore.groupSource?.kind ?? "none";
