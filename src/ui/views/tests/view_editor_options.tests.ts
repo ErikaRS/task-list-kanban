@@ -4,8 +4,12 @@ import {
 	SORT_FILE_VALUE,
 	SORT_MANUAL_VALUE,
 	SORT_TASK_NAME_VALUE,
+	SORT_UNCHANGED_VALUE,
+	nextAvailableSortCriterion,
 	propertyKeyFromOptionValue,
 	propertyOptionValue,
+	sortCriterionFromOptionValue,
+	sortOptionValueForCriterion,
 	sortSelectValueFor,
 	sortSelectionFromValue,
 } from "../view_editor_options";
@@ -49,5 +53,49 @@ describe("view editor option values", () => {
 
 	it("leaves the property slot absent for non-property selections", () => {
 		expect(sortSelectionFromValue(SORT_TASK_NAME_VALUE)).not.toHaveProperty("property");
+	});
+
+	it("round-trips sort criteria and finds the next unused non-File criterion", () => {
+		expect(sortCriterionFromOptionValue(SORT_UNCHANGED_VALUE)).toBeNull();
+		expect(sortCriterionFromOptionValue(SORT_MANUAL_VALUE, "desc")).toEqual({
+			mode: ColumnOrderMode.Manual,
+			direction: "asc",
+		});
+		const propCriterion = sortCriterionFromOptionValue(propertyOptionValue("due"), "desc")!;
+		expect(propCriterion).toEqual({
+			mode: ColumnOrderMode.Property,
+			property: "due",
+			direction: "desc",
+		});
+		expect(sortOptionValueForCriterion(propCriterion)).toBe("prop:due");
+
+		// File order and empty lists never offer a next criterion.
+		expect(nextAvailableSortCriterion([], [{ key: "due", label: "Due" }])).toBeNull();
+		expect(
+			nextAvailableSortCriterion(
+				[{ mode: ColumnOrderMode.FileOrder, direction: "asc" }],
+				[{ key: "due", label: "Due" }],
+			),
+		).toBeNull();
+
+		// Prefers unused properties, then TaskName, then Manual, then null.
+		expect(
+			nextAvailableSortCriterion(
+				[{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" }],
+				[{ key: "status", label: "Status" }, { key: "priority", label: "Priority" }],
+			),
+		).toEqual({ mode: ColumnOrderMode.Property, property: "priority", direction: "asc" });
+		expect(
+			nextAvailableSortCriterion([{ mode: ColumnOrderMode.Manual, direction: "asc" }], []),
+		).toEqual({ mode: ColumnOrderMode.TaskName, direction: "asc" });
+		expect(
+			nextAvailableSortCriterion(
+				[
+					{ mode: ColumnOrderMode.Manual, direction: "asc" },
+					{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+				],
+				[],
+			),
+		).toBeNull();
 	});
 });

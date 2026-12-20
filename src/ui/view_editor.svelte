@@ -1,6 +1,7 @@
 <script lang="ts">
 	import CompactTagSelect from "./components/select/compact_tag_select.svelte";
 	import Icon from "./components/icon.svelte";
+	import SortOrderEditor from "./components/SortOrderEditor.svelte";
 	import { FlowDirection, isFlowDirection, type BoardLayout, type ColumnSizing } from "./settings/settings_store";
 	import { shouldUseListRenderer } from "./board/list_layout";
 	import {
@@ -9,23 +10,23 @@
 		type SavedViewProperties,
 	} from "./views/saved_views";
 	import {
-		SORT_FILE_VALUE,
-		SORT_MANUAL_VALUE,
-		SORT_TASK_NAME_VALUE,
 		propertyOptionValue,
 	} from "./views/view_editor_options";
-	import type { SortDirection } from "../parsing/properties/comparators";
+	import {
+		ColumnOrderMode,
+		type SortDirection,
+		type SortOrderCriterion,
+	} from "../parsing/properties/comparators";
 	import TextLiteralList from "./components/TextLiteralList.svelte";
 
 	type SortKey = { key: string; label: string };
 	type TagGroupInputMode = "prefix" | "include";
 
-	export let sortSelectValue: string;
+	export let sortOrders: SortOrderCriterion[] = [
+		{ mode: ColumnOrderMode.FileOrder, direction: "asc" },
+	];
 	export let availableSortKeys: SortKey[] = [];
-	export let isDirectionalSort = false;
-	export let sortDirection: SortDirection = "asc";
-	export let onSortChange: (value: string) => void;
-	export let onToggleSortDirection: () => void;
+	export let onUpdateSortOrders: (orders: SortOrderCriterion[]) => void = () => {};
 
 	export let groupSelectValue: string;
 	export let availableGroupKeys: SortKey[] = [];
@@ -135,40 +136,12 @@
 		<div class="view-editor-label">
 			<span>Sort</span>
 		</div>
-		<div class="view-editor-controls">
-			<select
-				class="dropdown view-editor-select"
-				value={sortSelectValue}
-				aria-label="Sort tasks"
-				on:change={(e) => onSortChange(e.currentTarget.value)}
-			>
-				<option value={SORT_FILE_VALUE}>File order</option>
-				<option value={SORT_TASK_NAME_VALUE}>Task name</option>
-				<option value={SORT_MANUAL_VALUE}>Manual</option>
-				{#if availableSortKeys.length > 0}
-					<optgroup label="Properties">
-						{#each availableSortKeys as sortKey (sortKey.key)}
-							<option value={propertyOptionValue(sortKey.key)}>{sortKey.label}</option>
-						{/each}
-					</optgroup>
-				{/if}
-			</select>
-			{#if isDirectionalSort}
-				<button
-					type="button"
-					class="view-editor-icon-button"
-					on:click={onToggleSortDirection}
-					aria-label="Toggle sort direction"
-					title={sortDirection === "asc" ? "Ascending" : "Descending"}
-				>
-					<Icon
-						name={sortDirection === "asc"
-							? "arrow-up-narrow-wide"
-							: "arrow-down-wide-narrow"}
-						size={16}
-					/>
-				</button>
-			{/if}
+		<div class="view-editor-controls view-editor-controls-stack">
+			<SortOrderEditor
+				orders={sortOrders}
+				{availableSortKeys}
+				onChange={onUpdateSortOrders}
+			/>
 		</div>
 	</div>
 

@@ -339,18 +339,18 @@ Integration:
 
 **Deliverable:** Bounded manual drag-and-drop works accurately with clear drag-time visual feedback on desktop (Fixed, Fill, List) and mobile touch drag.
 
-**Implemented by:** _pending_
+**Implemented by:** [09b7a23](https://github.com/ErikaRS/task-list-kanban/commit/09b7a23)
 
 ---
 
-### Phase 3: Shared Multi-Sort Editor UI (Board View Popover & Global Saved Views)
+### Phase 3: Shared Multi-Sort Editor UI (Board View Popover & Global Saved Views) ✅ COMPLETE
 **Goal:** Users can build, reorder, flip directions on, and remove multi-sort chains from both the board View popover and the Global Saved Views form via one shared component.
 
-1. [ ] Update `view_editor_options.ts` with criterion ↔ option-value helpers for `SortOrderEditor`.
-2. [ ] Create `src/ui/components/SortOrderEditor.svelte` supporting `orders`, `availableSortKeys`, `allowEmpty`, per-row direction toggles, up/down reorder buttons, remove buttons, duplicate prevention, `File order` terminal behavior, preserved unknown property keys, and `+ Add sort`.
-3. [ ] Wire `SortOrderEditor.svelte` into `view_editor.svelte` and `main.svelte` (including popover repositioning when sort row count changes and writing canonical `sortOrders` while clearing legacy sort keys).
-4. [ ] Mount the same `SortOrderEditor.svelte` inside `GlobalSettingsTab.renderGlobalSavedViews` (`global_settings_tab.ts`) with `allowEmpty: true` and `availableSortKeys: []` (no task properties exposed), ensuring proper `$destroy()` cleanup in `renderPage()` and `hidePage()`.
-5. [ ] Add component and settings tests in `view_editor.tests.ts` and `global_settings.tests.ts` covering adding/reordering/removing criteria, direction toggles, duplicate prevention, `File order` truncation, unknown property preservation, `Leave unchanged` in Global Saved Views, and saving/applying multi-sort saved views.
+1. ✅ Update `view_editor_options.ts` with criterion ↔ option-value helpers for `SortOrderEditor`.
+2. ✅ Create `src/ui/components/SortOrderEditor.svelte` supporting `orders`, `availableSortKeys`, `allowEmpty`, per-row direction toggles, up/down reorder buttons, remove buttons, duplicate prevention, `File order` terminal behavior, preserved unknown property keys, and `+ Add sort`.
+3. ✅ Wire `SortOrderEditor.svelte` into `view_editor.svelte` and `main.svelte` (including popover repositioning when sort row count changes and writing canonical `sortOrders` while clearing legacy sort keys).
+4. ✅ Mount the same `SortOrderEditor.svelte` inside `GlobalSettingsTab.renderGlobalSavedViews` (`global_settings_tab.ts`) with `allowEmpty: true` and `availableSortKeys: []` (no task properties exposed), ensuring proper `$destroy()` cleanup in `renderPage()` and `hidePage()`.
+5. ✅ Add component and settings tests in `view_editor.tests.ts` and `global_settings.tests.ts` covering adding/reordering/removing criteria, direction toggles, duplicate prevention, `File order` truncation, unknown property preservation, `Leave unchanged` in Global Saved Views, and saving/applying multi-sort saved views.
 
 **Deliverable:** Unified multi-sort UI working in both the board View popover (desktop & mobile) and Global Saved Views in Plugin Settings.
 

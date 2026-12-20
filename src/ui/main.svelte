@@ -48,9 +48,10 @@
 	import { getSchemaImpl } from "../parsing/properties/index";
 	import { PropertySchemaOption } from "../parsing/properties/property_schema";
 	import {
-		ColumnOrderMode,
 		hasManualSort,
+		normalizeSortOrders,
 		resolveSortOrders,
+		type SortOrderCriterion,
 	} from "../parsing/properties/comparators";
 	import { onMount, onDestroy, tick } from "svelte";
 	import { Platform, TFile, type App } from "obsidian";
@@ -83,8 +84,6 @@
 	import {
 		propertyKeyFromOptionValue,
 		propertyOptionValue,
-		sortSelectValueFor,
-		sortSelectionFromValue,
 	} from "./views/view_editor_options";
 	import type { BoardIndexEntry } from "./boards/board_index";
 	import DashboardPanel from "./dashboard/dashboard_panel.svelte";
@@ -480,7 +479,7 @@
 		viewEditorExpanded;
 		isTagPrefixGrouping;
 		savedViewListExpanded;
-		sortSelectValue;
+		resolvedSortOrders;
 		groupSelectValue;
 		if (viewEditorExpanded) {
 			void tick().then(updateViewEditorPopoverPosition);
@@ -888,13 +887,7 @@
 	$: availableGroupKeys = availableSortKeys;
 
 	$: resolvedSortOrders = resolveSortOrders($settingsStore);
-	$: primarySortOrder = resolvedSortOrders[0]!;
-	$: orderMode = primarySortOrder.mode;
-	$: isTaskNameSort = orderMode === ColumnOrderMode.TaskName;
-	$: isPropertySort = orderMode === ColumnOrderMode.Property;
-	$: isDirectionalSort = isTaskNameSort || isPropertySort;
 	$: isManualOrder = hasManualSort(resolvedSortOrders);
-	$: sortSelectValue = sortSelectValueFor(orderMode, primarySortOrder.property);
 	$: groupSelectValue = $settingsStore.groupSource?.kind === "property"
 		? propertyOptionValue($settingsStore.groupSource.key)
 		: $settingsStore.groupSource?.kind ?? "none";
@@ -907,12 +900,15 @@
 		? $settingsStore.groupSource.includeTags ?? []
 		: [];
 
-	function onSortChange(value: string) {
-		const selection = sortSelectionFromValue(value);
-		$settingsStore.columnOrderMode = selection.mode;
-		if (selection.property !== undefined) {
-			$settingsStore.sortProperty = selection.property;
-		}
+	function onUpdateSortOrders(orders: SortOrderCriterion[]) {
+		const normalized = normalizeSortOrders(orders);
+		settingsStore.update((settings) => {
+			const next: SettingValues = { ...settings, sortOrders: normalized };
+			delete next.columnOrderMode;
+			delete next.sortProperty;
+			delete next.sortDirection;
+			return next;
+		});
 		requestSave();
 	}
 
@@ -985,12 +981,6 @@
 			window.clearTimeout(pruneTimer);
 		}
 	});
-
-	function toggleSortDirection() {
-		$settingsStore.sortDirection =
-			($settingsStore.sortDirection ?? "asc") === "asc" ? "desc" : "asc";
-		requestSave();
-	}
 
 	function toggleGroupDirection() {
 		$settingsStore.groupDirection =
@@ -1136,12 +1126,9 @@
 						>
 							{#if isMobileBoardLayout}<div class="mobile-panel-heading"><strong>View settings</strong><button type="button" on:click={() => viewEditorExpanded = false}>Done</button></div>{/if}
 							<ViewEditor
-								{sortSelectValue}
+								sortOrders={resolvedSortOrders}
 								{availableSortKeys}
-								{isDirectionalSort}
-								sortDirection={$settingsStore.sortDirection ?? "asc"}
-								onSortChange={onSortChange}
-								onToggleSortDirection={toggleSortDirection}
+								{onUpdateSortOrders}
 								{groupSelectValue}
 								{availableGroupKeys}
 								{isDirectionalGroup}

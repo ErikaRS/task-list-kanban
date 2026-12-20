@@ -207,6 +207,34 @@ describe("global settings parsing", () => {
 		expect(buildSavedViewProperties({ ...form, columnSizing: "fill" })).toEqual({ columnSizing: "fill" });
 	});
 
+	it("saves multi-sort orders in a global view only when non-empty", () => {
+		const base = {
+			query: "",
+			groupKind: "",
+			groupDirection: "asc" as const,
+			tagPrefix: "",
+			flowDirection: "",
+		};
+		expect(buildSavedViewProperties({ ...base, sortOrders: [] })).toEqual({});
+		const properties = buildSavedViewProperties({
+			...base,
+			sortOrders: [
+				{ mode: ColumnOrderMode.Manual, direction: "asc" },
+				{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+			],
+		});
+		expect(properties).toEqual({
+			sort: {
+				orders: [
+					{ mode: ColumnOrderMode.Manual, direction: "asc" },
+					{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+				],
+			},
+		});
+		const view = { id: "multi-sort", name: "Pinned then Z-A", ...properties };
+		expect(parseGlobalSettings({ globalViews: [view] }).globalViews).toEqual([view]);
+	});
+
 	it("keeps only Tier 1 board defaults", () => {
 		const columns = migrateColumnDefinitions(["Inbox", "Doing"]);
 		const parsed = parseGlobalSettings({
