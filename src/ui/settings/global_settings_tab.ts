@@ -1,3 +1,4 @@
+import { mount, unmount } from "svelte";
 import {
 	App,
 	type DropdownComponent,
@@ -9,7 +10,8 @@ import {
 	type SettingDefinitionItem,
 } from "obsidian";
 import { ConfirmModal } from "./confirm_modal";
-import { ColumnOrderMode, type SortDirection } from "../../parsing/properties/comparators";
+import type { SortDirection, SortOrderCriterion } from "../../parsing/properties/comparators";
+import SortOrderEditor from "../components/SortOrderEditor.svelte";
 import {
 	COLUMN_SIZINGS,
 	FlowDirection,
@@ -34,6 +36,7 @@ import { buildSavedViewProperties } from "./global_view_draft";
 
 export class GlobalSettingsTab extends PluginSettingTab {
 	private destroyBoardDefaultsEditor: (() => void) | null = null;
+	private destroyGlobalViewSortEditor: (() => void) | null = null;
 	private refreshPage: (() => void) | null = null;
 
 	constructor(
@@ -59,6 +62,8 @@ export class GlobalSettingsTab extends PluginSettingTab {
 	renderPage(containerEl: HTMLElement, refresh: () => void): void {
 		this.destroyBoardDefaultsEditor?.();
 		this.destroyBoardDefaultsEditor = null;
+		this.destroyGlobalViewSortEditor?.();
+		this.destroyGlobalViewSortEditor = null;
 		this.refreshPage = refresh;
 		containerEl.empty();
 		containerEl.addClass("task-list-kanban-global-settings");
@@ -123,6 +128,8 @@ export class GlobalSettingsTab extends PluginSettingTab {
 	hidePage(): void {
 		this.destroyBoardDefaultsEditor?.();
 		this.destroyBoardDefaultsEditor = null;
+		this.destroyGlobalViewSortEditor?.();
+		this.destroyGlobalViewSortEditor = null;
 		this.refreshPage = null;
 	}
 
@@ -302,8 +309,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 
 		let draftName = "";
 		let draftQuery = "";
-		let draftSortMode = "";
-		let draftSortDirection: SortDirection = "asc";
+		let draftSortOrders: SortOrderCriterion[] = [];
 		let draftGroupKind = "";
 		let draftGroupDirection: SortDirection = "asc";
 		let draftTagPrefix = "";
@@ -336,26 +342,24 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					});
 			});
 
-		new Setting(containerEl)
+		const sortSetting = new Setting(containerEl)
 			.setName("Sort")
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption("", "Leave unchanged")
-					.addOption(ColumnOrderMode.FileOrder, "File order")
-					.addOption(ColumnOrderMode.TaskName, "Task name")
-					.addOption(ColumnOrderMode.Manual, "Manual")
-					.onChange((value) => {
-						draftSortMode = value;
-					});
-			})
-			.addDropdown((dropdown) => {
-				dropdown
-					.addOption("asc", "Ascending")
-					.addOption("desc", "Descending")
-					.onChange((value) => {
-						draftSortDirection = value as SortDirection;
-					});
-			});
+			.setDesc("Optional sort order to apply with this view.");
+		const sortEditorHost = sortSetting.controlEl.createDiv({ cls: "global-saved-view-sort-editor" });
+		const sortEditor = mount(SortOrderEditor, {
+			target: sortEditorHost,
+			props: {
+				orders: draftSortOrders,
+				availableSortKeys: [],
+				allowEmpty: true,
+				onChange: (next: SortOrderCriterion[]) => {
+					draftSortOrders = next;
+				},
+			},
+		});
+		this.destroyGlobalViewSortEditor = () => {
+			void unmount(sortEditor);
+		};
 
 		new Setting(containerEl)
 			.setName("Group")
@@ -475,8 +479,7 @@ export class GlobalSettingsTab extends PluginSettingTab {
 					.onClick(async () => {
 						const properties = buildSavedViewProperties({
 							query: draftQuery,
-							sortMode: draftSortMode,
-							sortDirection: draftSortDirection,
+							sortOrders: draftSortOrders,
 							groupKind: draftGroupKind,
 							groupDirection: draftGroupDirection,
 							tagPrefix: draftTagPrefix,

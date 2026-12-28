@@ -544,4 +544,95 @@ describe("deriveBoardMatrix", () => {
 		expect(hideSwimlanesWithOnlyCollapsedContent(matrix).secondaryAxis).toHaveLength(1);
 	});
 
+	it("applies multi-level sortOrders with bounded manual pins and post-manual tail ordering", () => {
+		const makeMultiTask = (
+			id: string,
+			rowIndex: number,
+			blockLink: string | undefined,
+			props: Record<string, string | number | Date>,
+		): Task => {
+			const properties = new Map();
+			for (const [key, value] of Object.entries(props)) {
+				properties.set(key, { key, rawValue: String(value), value });
+			}
+			return {
+				id,
+				column: "col-1",
+				done: false,
+				path: "tasks.md",
+				rowIndex,
+				blockLink,
+				content: id,
+				properties,
+			} as unknown as Task;
+		};
+
+		const columns: ColumnDefinition[] = [
+			{ id: "col-1" as any, label: "Col 1", matchMode: "name", matchTags: [] },
+		];
+		const tasks = [
+			// Status "/" — High & Medium, with c pinned in "/"
+			makeMultiTask("a", 1, "la", { [UNIVERSAL_STATUS_PROPERTY_KEY]: "/", priority: 3 }),
+			makeMultiTask("b", 2, "lb", { [UNIVERSAL_STATUS_PROPERTY_KEY]: "/", priority: 4 }),
+			makeMultiTask("c", 3, "lc", { [UNIVERSAL_STATUS_PROPERTY_KEY]: "/", priority: 2 }),
+			// Status " " — with e pinned in " "
+			makeMultiTask("d", 4, "ld", { [UNIVERSAL_STATUS_PROPERTY_KEY]: " ", priority: 4 }),
+			makeMultiTask("e", 5, "le", { [UNIVERSAL_STATUS_PROPERTY_KEY]: " ", priority: 1 }),
+			makeMultiTask("f", 6, undefined, { [UNIVERSAL_STATUS_PROPERTY_KEY]: " ", priority: 3 }),
+		];
+
+		// Status ↑ → Manual → Priority ↓
+		const settings: SettingValues = {
+			...defaultSettings,
+			statusMarkerOrder: "/ ",
+			sortOrders: [
+				{ mode: ColumnOrderMode.Property, property: UNIVERSAL_STATUS_PROPERTY_KEY, direction: "asc" },
+				{ mode: ColumnOrderMode.Manual, direction: "asc" },
+				{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" },
+			],
+			manualOrder: {
+				[DEFAULT_GROUP_BUCKET_ID]: {
+					"col-1": ["tasks.md::lc", "tasks.md::le"],
+				},
+			},
+		};
+
+		const matrix = deriveBoardMatrix(tasks, columns, settings);
+		const cell = matrix.cells["col-1"]![DEFAULT_GROUP_BUCKET_ID]!;
+
+		// Within "/": c is pinned first, then unpinned b (4) > a (3).
+		// Within " ": e is pinned first, then unpinned d (4) > f (3).
+		expect(cell.tasks.map((t) => t.id)).toEqual(["c", "b", "a", "e", "d", "f"]);
+		expect(cell.isBoundedManualSort).toBe(true);
+		expect(cell.manualBounds).toEqual([["c", "b", "a"], ["e", "d", "f"]]);
+	});
+
+	it("orders unpinned tasks by post-Manual criteria when Manual is first (unbounded)", () => {
+		const columns: ColumnDefinition[] = [
+			{ id: "col-1" as any, label: "Col 1", matchMode: "name", matchTags: [] },
+		];
+		const tasks = [
+			taskWithProperty({ id: "late", path: "f.md", rowIndex: 1, blockLink: "l1" }, { key: "due", value: new Date("2026-03-10") }),
+			taskWithProperty({ id: "early", path: "f.md", rowIndex: 2, blockLink: "l2" }, { key: "due", value: new Date("2026-03-01") }),
+			taskWithProperty({ id: "pinned-no-due", path: "f.md", rowIndex: 3, blockLink: "l3" }),
+		];
+		const settings: SettingValues = {
+			...defaultSettings,
+			sortOrders: [
+				{ mode: ColumnOrderMode.Manual, direction: "asc" },
+				{ mode: ColumnOrderMode.Property, property: "due", direction: "asc" },
+			],
+			manualOrder: {
+				[DEFAULT_GROUP_BUCKET_ID]: {
+					"col-1": ["f.md::l3"],
+				},
+			},
+		};
+
+		const cell = deriveBoardMatrix(tasks, columns, settings).cells["col-1"]![DEFAULT_GROUP_BUCKET_ID]!;
+		expect(cell.tasks.map((t) => t.id)).toEqual(["pinned-no-due", "early", "late"]);
+		expect(cell.isBoundedManualSort).toBe(false);
+		expect(cell.manualBounds).toEqual([["pinned-no-due", "early", "late"]]);
+	});
+
 });

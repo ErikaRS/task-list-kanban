@@ -1,4 +1,9 @@
-import type { ColumnOrderMode, SortDirection } from "../../parsing/properties/comparators";
+import {
+	normalizeSortOrders,
+	type ColumnOrderMode,
+	type SortDirection,
+	type SortOrderCriterion,
+} from "../../parsing/properties/comparators";
 import type { GroupSource } from "../tasks/task_grouping";
 import { isFlowDirection, type ColumnSizing, type SavedViewProperties } from "./settings_store";
 
@@ -9,8 +14,9 @@ import { isFlowDirection, type ColumnSizing, type SavedViewProperties } from "./
  */
 export function buildSavedViewProperties(input: {
 	query: string;
-	sortMode: string;
-	sortDirection: SortDirection;
+	sortOrders?: readonly SortOrderCriterion[];
+	sortMode?: string;
+	sortDirection?: SortDirection;
 	groupKind: string;
 	groupDirection: SortDirection;
 	tagPrefix: string;
@@ -25,11 +31,19 @@ export function buildSavedViewProperties(input: {
 	if (query !== "") {
 		properties.query = query;
 	}
-	if (input.sortMode !== "") {
+	if (input.sortOrders && input.sortOrders.length > 0) {
 		properties.sort = {
-			mode: input.sortMode as ColumnOrderMode,
-			property: null,
-			direction: input.sortDirection,
+			orders: normalizeSortOrders(input.sortOrders),
+		};
+	} else if (input.sortMode && input.sortMode !== "") {
+		properties.sort = {
+			orders: normalizeSortOrders([
+				{
+					mode: input.sortMode as ColumnOrderMode,
+					property: null,
+					direction: input.sortDirection ?? "asc",
+				},
+			]),
 		};
 	}
 	const groupSource = groupSourceFromDraft(input.groupKind, input.tagPrefix);

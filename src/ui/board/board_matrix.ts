@@ -9,10 +9,11 @@ import {
 	type GroupBucket,
 } from "../tasks/task_grouping";
 import {
-	ColumnOrderMode,
-	compareByProperty,
-	compareLocaleStrings,
-	type SortDirection,
+	compareByFile,
+	compareTasksByCriteria,
+	resolveSortOrders,
+	splitSortOrdersAtManual,
+	type PropertyCompareOptions,
 } from "../../parsing/properties/comparators";
 import { computeDisplayOrder } from "../tasks/manual_order";
 import { getToday } from "../filters/date_filter";
@@ -43,6 +44,14 @@ export interface BoardCell {
 	/** Presentation-only effective fold used by inner List sections. */
 	collapsed?: boolean;
 	defaultCollapsed?: boolean;
+	/**
+	 * Present when `Manual` is in the active sort chain: task IDs grouped
+	 * into contiguous reorder bounds (one group per tie-class of criteria
+	 * preceding `Manual`).
+	 */
+	manualBounds?: ReadonlyArray<readonly string[]>;
+	/** True when `Manual` is preceded by at least one sort criterion. */
+	isBoundedManualSort?: boolean;
 }
 
 export interface BoardMatrix {
@@ -56,6 +65,7 @@ export function deriveBoardMatrix(
 	columns: ColumnDefinition[],
 	settings: Pick<
 		SettingValues,
+		| "sortOrders"
 		| "columnOrderMode"
 		| "sortProperty"
 		| "sortDirection"
@@ -94,31 +104,26 @@ export function deriveBoardMatrix(
 		tasksByPrimary[bucket]!.push(task);
 	}
 
-	// Apply primary-bucket ordering. Property sort falls back to file order as a
-	// stable tiebreak. Manual mode starts from file order here, then applies pins
-	// after secondary grouping so each grouped cell owns its own prefix.
-	const orderMode = settings.columnOrderMode ?? ColumnOrderMode.FileOrder;
-	const sortProperty = settings.sortProperty ?? null;
-	const sortDirection: SortDirection = settings.sortDirection ?? "asc";
-	const useProperty = orderMode === ColumnOrderMode.Property && !!sortProperty;
-	const useManual = orderMode === ColumnOrderMode.Manual;
+	// Apply primary-bucket ordering across the resolved multi-sort chain.
+	// Criteria preceding `Manual` define contiguous reorder bounds per cell;
+	// criteria following `Manual` (plus implicit file order) order unpinned
+	// tasks within each bound. Manual pins are applied after secondary grouping
+	// so each grouped cell owns its own pins.
+	const sortOrders = resolveSortOrders(settings);
+	const { hasManual: useManual, preceding, following } = splitSortOrdersAtManual(sortOrders);
+	const compareOptions: PropertyCompareOptions = {
+		statusMarkerOrder: settings.statusMarkerOrder ?? "",
+		doneStatusMarkers: settings.doneStatusMarkers ?? "",
+		propertySchema: settings.propertySchema,
+	};
+	const nonManualCriteria = following.length > 0 ? [...preceding, ...following] : preceding;
 	const manualOrder = settings.manualOrder ?? {};
 
 	for (const bucketTasks of Object.values(tasksByPrimary)) {
-		if (orderMode === ColumnOrderMode.TaskName) {
-			sortTasksByTaskName(bucketTasks, sortDirection);
-		} else if (useProperty && sortProperty) {
-			sortTasksByProperty(
-				bucketTasks,
-				sortProperty,
-				sortDirection,
-				settings.statusMarkerOrder ?? "",
-				settings.doneStatusMarkers ?? "",
-				settings.propertySchema,
-			);
-		} else {
-			sortTasksByFile(bucketTasks);
-		}
+		bucketTasks.sort((a, b) => {
+			const result = compareTasksByCriteria(a, b, nonManualCriteria, compareOptions);
+			return result !== 0 ? result : compareByFile(a, b);
+		});
 	}
 
 	const collapsedColumns = new Set(settings.collapsedColumns ?? []);
@@ -227,15 +232,26 @@ export function deriveBoardMatrix(
 			const cellManualOrder = groupManualOrder && Object.prototype.hasOwnProperty.call(groupManualOrder, pId)
 				? groupManualOrder[pId]
 				: undefined;
-			const orderedCellTasks = useManual
-				? computeDisplayOrder(cellTasks, cellManualOrder)
-				: cellTasks;
+			let orderedCellTasks = cellTasks;
+			let manualBounds: string[][] | undefined;
+			if (useManual) {
+				const runs = partitionSortBounds(cellTasks, preceding, compareOptions);
+				const orderedRuns = runs.map((run) => computeDisplayOrder(run, cellManualOrder));
+				orderedCellTasks = orderedRuns.flat();
+				manualBounds = orderedRuns.map((run) => run.map((task) => task.id));
+			}
 
 			primaryCells[sId] = {
 				primaryId: pId,
 				secondaryId: sId,
 				tasks: orderedCellTasks,
 				isEmpty: orderedCellTasks.length === 0,
+				...(useManual
+					? {
+						manualBounds,
+						isBoundedManualSort: preceding.length > 0,
+					}
+					: {}),
 			};
 		}
 	}
@@ -295,40 +311,26 @@ export function hideSwimlanesWithOnlyCollapsedContent(matrix: BoardMatrix): Boar
 		: { ...matrix, secondaryAxis };
 }
 
-function sortTasksByFile(tasks: Task[]) {
-	tasks.sort(compareByFile);
-}
+function partitionSortBounds(
+	sortedTasks: Task[],
+	preceding: ReturnType<typeof splitSortOrdersAtManual>["preceding"],
+	options: PropertyCompareOptions,
+): Task[][] {
+	if (sortedTasks.length === 0) return [];
+	if (preceding.length === 0) return [sortedTasks];
 
-function compareByFile(a: Task, b: Task): number {
-	if (a.path === b.path) {
-		return a.rowIndex - b.rowIndex;
-	}
-	return compareLocaleStrings(a.path, b.path);
-}
-
-function sortTasksByProperty(
-	tasks: Task[],
-	key: string,
-	direction: SortDirection,
-	statusMarkerOrder: string,
-	doneStatusMarkers: string,
-	propertySchema: SettingValues["propertySchema"],
-) {
-	tasks.sort((a, b) => {
-		const result = compareByProperty(a, b, key, direction, { statusMarkerOrder, doneStatusMarkers, propertySchema });
-		return result !== 0 ? result : compareByFile(a, b);
-	});
-}
-
-// Numeric-aware so "Task 2" sorts before "Task 10".
-const taskNameCollator = new Intl.Collator(undefined, { numeric: true });
-
-function sortTasksByTaskName(tasks: Task[], direction: SortDirection) {
-	tasks.sort((a, b) => {
-		const result = taskNameCollator.compare(a.content.trim(), b.content.trim());
-		if (result !== 0) {
-			return direction === "desc" ? -result : result;
+	const runs: Task[][] = [];
+	let currentRun: Task[] = [sortedTasks[0]!];
+	for (let i = 1; i < sortedTasks.length; i++) {
+		const prev = sortedTasks[i - 1]!;
+		const curr = sortedTasks[i]!;
+		if (compareTasksByCriteria(prev, curr, preceding, options) === 0) {
+			currentRun.push(curr);
+		} else {
+			runs.push(currentRun);
+			currentRun = [curr];
 		}
-		return compareByFile(a, b);
-	});
+	}
+	runs.push(currentRun);
+	return runs;
 }

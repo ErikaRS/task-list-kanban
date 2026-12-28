@@ -11,6 +11,21 @@ export enum ColumnOrderMode {
 
 export type SortDirection = "asc" | "desc";
 
+export interface SortOrderCriterion {
+	mode: ColumnOrderMode;
+	/** Property key when `mode === ColumnOrderMode.Property`; omitted otherwise. */
+	property?: string | null;
+	/** Sort direction for directional modes (`TaskName`, `Property`); `"asc"` otherwise. */
+	direction: SortDirection;
+}
+
+export interface LegacySortFields {
+	sortOrders?: readonly SortOrderCriterion[] | undefined;
+	columnOrderMode?: ColumnOrderMode | undefined;
+	sortProperty?: string | null | undefined;
+	sortDirection?: SortDirection | undefined;
+}
+
 export interface PropertyCompareOptions {
 	statusMarkerOrder?: string;
 	doneStatusMarkers?: string;
@@ -18,9 +33,187 @@ export interface PropertyCompareOptions {
 }
 
 const defaultCollator = new Intl.Collator();
+// Numeric-aware so "Task 2" sorts before "Task 10".
+const taskNameCollator = new Intl.Collator(undefined, { numeric: true });
 
 export function compareLocaleStrings(a: string, b: string): number {
 	return defaultCollator.compare(a, b);
+}
+
+export function compareByFile(
+	a: Pick<Task, "path" | "rowIndex">,
+	b: Pick<Task, "path" | "rowIndex">,
+): number {
+	if (a.path === b.path) {
+		return a.rowIndex - b.rowIndex;
+	}
+	return compareLocaleStrings(a.path, b.path);
+}
+
+export function compareByTaskName(
+	a: Pick<Task, "content">,
+	b: Pick<Task, "content">,
+	direction: SortDirection,
+): number {
+	const result = taskNameCollator.compare(a.content.trim(), b.content.trim());
+	return direction === "desc" ? -result : result;
+}
+
+export function isDirectionalSortMode(mode: ColumnOrderMode): boolean {
+	return mode === ColumnOrderMode.TaskName || mode === ColumnOrderMode.Property;
+}
+
+/**
+ * Canonical deduplication key for a sort criterion, or `null` if invalid
+ * (for example, a Property criterion with an empty key).
+ */
+export function sortCriterionKey(criterion: Pick<SortOrderCriterion, "mode" | "property">): string | null {
+	switch (criterion.mode) {
+		case ColumnOrderMode.FileOrder:
+			return "file";
+		case ColumnOrderMode.TaskName:
+			return "task-name";
+		case ColumnOrderMode.Manual:
+			return "manual";
+		case ColumnOrderMode.Property: {
+			const trimmed = criterion.property?.trim();
+			return trimmed ? `prop:${trimmed}` : null;
+		}
+		default:
+			return null;
+	}
+}
+
+export const DEFAULT_SORT_ORDERS: readonly SortOrderCriterion[] = [
+	{ mode: ColumnOrderMode.FileOrder, direction: "asc" },
+];
+
+/**
+ * Normalizes a multi-sort chain:
+ * - drops invalid criteria (e.g. Property without a key),
+ * - normalizes direction (`"asc"` for non-directional modes) and omits `property` on non-property modes,
+ * - deduplicates by criterion key (keeping the first occurrence),
+ * - treats `FileOrder` as terminal (nothing after it can ever tie-break) and drops a redundant
+ *   trailing `FileOrder` when earlier criteria already exist,
+ * - falls back to `[FileOrder]` when empty.
+ */
+export function normalizeSortOrders(
+	criteria: readonly SortOrderCriterion[] | undefined,
+): SortOrderCriterion[] {
+	if (!criteria || criteria.length === 0) {
+		return [{ mode: ColumnOrderMode.FileOrder, direction: "asc" }];
+	}
+
+	const result: SortOrderCriterion[] = [];
+	const seen = new Set<string>();
+
+	for (const item of criteria) {
+		const key = sortCriterionKey(item);
+		if (!key || seen.has(key)) continue;
+
+		if (item.mode === ColumnOrderMode.FileOrder) {
+			if (result.length === 0) {
+				return [{ mode: ColumnOrderMode.FileOrder, direction: "asc" }];
+			}
+			// File order is already the implicit final tiebreaker; stop here.
+			break;
+		}
+
+		seen.add(key);
+		if (item.mode === ColumnOrderMode.Property) {
+			result.push({
+				mode: ColumnOrderMode.Property,
+				property: item.property!.trim(),
+				direction: item.direction === "desc" ? "desc" : "asc",
+			});
+		} else if (item.mode === ColumnOrderMode.TaskName) {
+			result.push({
+				mode: ColumnOrderMode.TaskName,
+				direction: item.direction === "desc" ? "desc" : "asc",
+			});
+		} else {
+			result.push({
+				mode: ColumnOrderMode.Manual,
+				direction: "asc",
+			});
+		}
+	}
+
+	return result.length > 0
+		? result
+		: [{ mode: ColumnOrderMode.FileOrder, direction: "asc" }];
+}
+
+/**
+ * Resolves the active sort chain from settings, preferring `sortOrders` and
+ * falling back to legacy single-sort fields (`columnOrderMode`, `sortProperty`,
+ * `sortDirection`).
+ */
+export function resolveSortOrders(settings: LegacySortFields): SortOrderCriterion[] {
+	if (settings.sortOrders && settings.sortOrders.length > 0) {
+		return normalizeSortOrders(settings.sortOrders);
+	}
+	const mode = settings.columnOrderMode ?? ColumnOrderMode.FileOrder;
+	const direction: SortDirection = settings.sortDirection === "desc" ? "desc" : "asc";
+	if (mode === ColumnOrderMode.Property) {
+		return normalizeSortOrders([{ mode, property: settings.sortProperty ?? null, direction }]);
+	}
+	return normalizeSortOrders([{ mode, direction }]);
+}
+
+export function hasManualSort(orders: readonly SortOrderCriterion[]): boolean {
+	return orders.some((order) => order.mode === ColumnOrderMode.Manual);
+}
+
+export function splitSortOrdersAtManual(orders: readonly SortOrderCriterion[]): {
+	hasManual: boolean;
+	preceding: SortOrderCriterion[];
+	following: SortOrderCriterion[];
+} {
+	const manualIndex = orders.findIndex((order) => order.mode === ColumnOrderMode.Manual);
+	if (manualIndex === -1) {
+		return { hasManual: false, preceding: [...orders], following: [] };
+	}
+	return {
+		hasManual: true,
+		preceding: orders.slice(0, manualIndex),
+		following: orders.slice(manualIndex + 1),
+	};
+}
+
+/**
+ * Compares two tasks lexicographically across an ordered list of non-manual
+ * sort criteria. Returns `0` when all criteria tie.
+ */
+export function compareTasksByCriteria(
+	a: Task,
+	b: Task,
+	criteria: readonly SortOrderCriterion[],
+	options: PropertyCompareOptions = {},
+): number {
+	for (const criterion of criteria) {
+		let result = 0;
+		switch (criterion.mode) {
+			case ColumnOrderMode.FileOrder:
+				result = compareByFile(a, b);
+				break;
+			case ColumnOrderMode.TaskName:
+				result = compareByTaskName(a, b, criterion.direction);
+				break;
+			case ColumnOrderMode.Property:
+				if (criterion.property) {
+					result = compareByProperty(a, b, criterion.property, criterion.direction, options);
+				}
+				break;
+			case ColumnOrderMode.Manual:
+				result = 0;
+				break;
+		}
+		if (result !== 0) {
+			return result;
+		}
+	}
+	return 0;
 }
 
 /**

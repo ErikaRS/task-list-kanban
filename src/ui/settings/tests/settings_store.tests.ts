@@ -96,6 +96,10 @@ describe("Sparse overrides parsing (SPEC 0030)", () => {
 		const full = JSON.parse(toSettingsString(defaultSettings));
 		const overrides = parseSettingsOverrides(JSON.stringify(full));
 		delete full.savedFilters;
+		delete full.columnOrderMode;
+		delete full.sortProperty;
+		delete full.sortDirection;
+		full.sortOrders = [{ mode: ColumnOrderMode.FileOrder, direction: "asc" }];
 		expect(JSON.parse(toSettingsString(overrides))).toEqual(full);
 	});
 
@@ -490,13 +494,70 @@ describe("Invalid field resilience", () => {
 		expect(parseSettings({ columns: ["MyColumn"], groupDirection: "sideways" }).groupDirection).toBe("asc");
 	});
 
-	it("parses task-name column ordering", () => {
+	it("migrates legacy single-sort fields into sortOrders", () => {
 		const parsed = parseSettings({
 			columns: ["MyColumn"],
 			columnOrderMode: "task-name",
+			sortDirection: "desc",
 		});
 
-		expect(parsed.columnOrderMode).toBe(ColumnOrderMode.TaskName);
+		expect(parsed.sortOrders).toEqual([
+			{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+		]);
+	});
+
+	it("round-trips multi-sort sortOrders, salvages valid entries, and migrates legacy saved-view sorts", () => {
+		const overrides = parseSettingsOverrides(
+			JSON.stringify({
+				columnWidth: 420,
+				sortOrders: [
+					{ mode: "property", property: "status", direction: "asc" },
+					{ mode: "invalid-mode", direction: "asc" },
+					{ mode: "property", property: "priority", direction: "desc" },
+					{ mode: "manual", direction: "desc" },
+				],
+				savedViews: [
+					{
+						id: "legacy",
+						name: "Legacy sort",
+						sort: { mode: "property", property: "due", direction: "desc" },
+					},
+					{
+						id: "multi",
+						name: "Multi sort",
+						sort: {
+							orders: [
+								{ mode: "manual", direction: "asc" },
+								{ mode: "task-name", direction: "desc" },
+							],
+						},
+					},
+				],
+			}),
+		);
+		expect(overrides.columnWidth).toBe(420);
+		expect(overrides.sortOrders).toEqual([
+			{ mode: ColumnOrderMode.Property, property: "status", direction: "asc" },
+			{ mode: ColumnOrderMode.Property, property: "priority", direction: "desc" },
+			{ mode: ColumnOrderMode.Manual, direction: "asc" },
+		]);
+		expect(overrides.savedViews).toEqual([
+			{
+				id: "legacy",
+				name: "Legacy sort",
+				sort: { orders: [{ mode: ColumnOrderMode.Property, property: "due", direction: "desc" }] },
+			},
+			{
+				id: "multi",
+				name: "Multi sort",
+				sort: {
+					orders: [
+						{ mode: ColumnOrderMode.Manual, direction: "asc" },
+						{ mode: ColumnOrderMode.TaskName, direction: "desc" },
+					],
+				},
+			},
+		]);
 	});
 
 	it("parses status marker order", () => {

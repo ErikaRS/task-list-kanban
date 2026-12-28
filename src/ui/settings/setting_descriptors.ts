@@ -99,6 +99,7 @@ export const SETTING_DESCRIPTORS = {
 	collapsedCells: BOARD_LOCAL,
 	expandedSections: BOARD_LOCAL,
 	groupSource: BOARD_LOCAL,
+	sortOrders: BOARD_LOCAL,
 	columnOrderMode: BOARD_LOCAL,
 	sortProperty: BOARD_LOCAL,
 	sortDirection: BOARD_LOCAL,
