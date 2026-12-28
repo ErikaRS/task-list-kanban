@@ -228,6 +228,10 @@ Regression coverage includes exact/flat headings and invalid restrictions, live/
 
 **Implemented by:** [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5).
 
+## Manual Test Fixture
+
+Open [Kanban-Headers.md](../test-vault/obsidian-plugin-dev/header-destinations/Kanban-Headers.md) in the feature worktree's test vault. The fixture includes Inbox/Work source notes, whole-file and exact-section columns, repeated/case/level variants, an intentionally missing heading and file, and saved Header/File grouping views. [Manual Checks.md](../test-vault/obsidian-plugin-dev/header-destinations/Manual%20Checks.md) contains the expected baseline, repeatable checks, and read-only embeds. The checklist is excluded from the board's source scope. Owner manual acceptance remains pending.
+
 ## Owner Manual Acceptance
 
 The owner performs manual testing; agents do not operate Obsidian. Checks remain unchecked until explicitly verified.
