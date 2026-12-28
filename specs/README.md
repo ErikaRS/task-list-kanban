@@ -1,12 +1,12 @@
 # Specification index
 
-Reviewed: 2026-12-20
+Reviewed: 2026-12-24
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-- [0076 — Multiple Sort Orders](SPEC_0076__IN_PROGRESS__MULTIPLE_SORT_ORDERS.md) — Ordered multi-level tie-breaking sort chains (`sortOrders`), `Manual` supported anywhere in the chain (at most once) with drag-time bound highlighting/dimming and bound-restricted reorder drops, backward-compatible settings and saved views, and one shared `SortOrderEditor.svelte` component reused by both the board View popover and Global Saved Views (without exposing task properties globally). Refs [#185](https://github.com/ErikaRS/task-list-kanban/issues/185).
+None.
 
 ## Completed and historical specs
 
@@ -90,6 +90,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 - [0074 — Relative-Date Columns](complete/SPEC_0074__COMPLETE__RELATIVE_DATE_COLUMNS.md) — Schema-agnostic relative-date column match mode (`matchMode: "date"`) for `due`, `scheduled`, and `start` supporting exact offsets and bounded/open-ended ranges, start-of-range drop/creation writes (with upper-bound backdating for open-past ranges), same-axis `date × date` drop rules, and local-midnight rollover across live boards, embeds, and dashboard counts. Owner confirmed manual acceptance on 2026-12-17; implemented in [#268](https://github.com/ErikaRS/task-list-kanban/pull/268). Refs [#267](https://github.com/ErikaRS/task-list-kanban/issues/267).
 
 - [0075 — Fold All Nested Items](complete/SPEC_0075__COMPLETE__FOLD_ALL_NESTED_ITEMS.md) — Independent one-time **Fold all** and **Unfold all** single-chevron controls beside the task count. Owner accepted the final controls and authorized landing on 2026-12-17; implemented in [29aa54e](https://github.com/ErikaRS/task-list-kanban/commit/29aa54ed54fae7c1381397a1ec5b36113c65b626). Refs [#248](https://github.com/ErikaRS/task-list-kanban/issues/248).
+- [0076 — Multiple Sort Orders](complete/SPEC_0076__COMPLETE__MULTIPLE_SORT_ORDERS.md) — Ordered multi-level tie-breaking sort chains (`sortOrders`), `Manual` supported anywhere in the chain (at most once) with drag-time bound highlighting/dimming and bound-restricted reorder drops, backward-compatible settings and saved views, and one shared `SortOrderEditor.svelte` component reused by both the board View popover and Global Saved Views (without exposing task properties globally). Owner confirmed manual testing and authorized landing on 2026-12-24; implemented in [b0e7805](https://github.com/ErikaRS/task-list-kanban/commit/b0e7805)..[4333c80](https://github.com/ErikaRS/task-list-kanban/commit/4333c80). Refs [#185](https://github.com/ErikaRS/task-list-kanban/issues/185).
 
 ## Numbering and maintenance
 

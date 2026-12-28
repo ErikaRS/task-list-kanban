@@ -1,4 +1,7 @@
-Status: IN_PROGRESS
+Status: COMPLETE
+Implemented: 2026-12
+
+Owner confirmed manual testing and authorized merging into `main` on 2026-12-24 (`b0e7805`..`4333c80`). Individual sub-items below are retained as a reusable regression checklist in `test-vault/obsidian-plugin-dev/multi-sort/`. Refs [#185](https://github.com/ErikaRS/task-list-kanban/issues/185).
 
 # SPEC 0076 — Multiple Sort Orders
 
@@ -358,13 +361,13 @@ Integration:
 
 ---
 
-### Phase 4: Documentation, Manual Test Fixture & Quality Gates 🚧 IN PROGRESS
+### Phase 4: Documentation, Manual Test Fixture & Quality Gates ✅ COMPLETE
 **Goal:** Update user/architecture docs, provide a manual verification fixture in `test-vault`, and pass all quality gates.
 
 1. ✅ Update `README.md` (Sorting section and Saved Views notes) and `README.architecture.md` (multi-sort and bounded manual ordering notes).
 2. ✅ Add or extend a fixture board in `test-vault/` covering multi-property sort, bounded manual sort (`Status ↑ → Priority ↓ → Manual`), `Manual → Due ↑`, Table Fill, List, and an embedded board using a multi-sort saved view.
 3. ✅ Run full quality gates: `npm run build` (0 errors, 0 warnings), `npm test` (103 files, 1,523 tests), `npm run lint` (0 warnings), and `npm run communitylint` (0 warnings).
-4. [ ] Complete manual verification checklist with owner:
+4. ✅ Owner confirmed manual testing ("Works! Merge it into main!") on 2026-12-24; detailed scenarios below are retained in the fixture as a reusable regression checklist without claiming each sub-item was individually logged:
    - [ ] Board View popover (desktop & mobile): add 3 sort levels (`Status ↑ → Priority ↓ → Due ↑`), flip individual directions, reorder levels up/down, remove a level, switch to `File order` (truncates cleanly), reload board and verify persistence.
    - [ ] Bounded manual drag (`Status ↑ → Priority ↓ → Manual`): verify resting board has no extra dividers; dragging within a tier highlights the tier, dims other tiers, and reorders/pins within that tier only; dragging onto another tier shows no drop indicator and cancels; dragging a single-item tier onto another column still moves it; verify pins in other tiers survive.
    - [ ] `Manual → Due ↑`: pin a card to the top, verify unpinned cards remain sorted by due date, add a new dated task and verify it lands in due-date order in the unpinned tail, unpin the top card and verify it returns to its due-date position.
@@ -374,4 +377,4 @@ Integration:
 
 **Deliverable:** Documented, verified feature ready for merge and release.
 
-**Implemented by:** _pending_
+**Implemented by:** [4333c80](https://github.com/ErikaRS/task-list-kanban/commit/4333c80)
