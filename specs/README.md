@@ -1,12 +1,12 @@
 # Specification index
 
-Reviewed: 2026-12-24
+Reviewed: 2026-12-30
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-- [0077 — File Columns with Header Destinations and Header Grouping](SPEC_0077__IN_PROGRESS__FILE_COLUMN_HEADER_DESTINATIONS.md) — Implemented in [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5); build, 1,534 tests, and both lint checks passed. Owner manual acceptance pending. Refs [#78](https://github.com/ErikaRS/task-list-kanban/issues/78).
+No active specs.
 
 ## Completed and historical specs
 
@@ -91,6 +91,7 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 - [0075 — Fold All Nested Items](complete/SPEC_0075__COMPLETE__FOLD_ALL_NESTED_ITEMS.md) — Independent one-time **Fold all** and **Unfold all** single-chevron controls beside the task count. Owner accepted the final controls and authorized landing on 2026-12-17; implemented in [29aa54e](https://github.com/ErikaRS/task-list-kanban/commit/29aa54ed54fae7c1381397a1ec5b36113c65b626). Refs [#248](https://github.com/ErikaRS/task-list-kanban/issues/248).
 - [0076 — Multiple Sort Orders](complete/SPEC_0076__COMPLETE__MULTIPLE_SORT_ORDERS.md) — Ordered multi-level tie-breaking sort chains (`sortOrders`), `Manual` supported anywhere in the chain (at most once) with drag-time bound highlighting/dimming and bound-restricted reorder drops, backward-compatible settings and saved views, and one shared `SortOrderEditor.svelte` component reused by both the board View popover and Global Saved Views (without exposing task properties globally). Owner confirmed manual testing and authorized landing on 2026-12-24; implemented in [b0e7805](https://github.com/ErikaRS/task-list-kanban/commit/b0e7805)..[4333c80](https://github.com/ErikaRS/task-list-kanban/commit/4333c80). Refs [#185](https://github.com/ErikaRS/task-list-kanban/issues/185).
+- [0077 — File Columns with Header Destinations and Header Grouping](complete/SPEC_0077__COMPLETE__FILE_COLUMN_HEADER_DESTINATIONS.md) — File columns can target an exact heading, and Header groups distinguish sections by file. Owner approved the feature and authorized merging into main on 2026-12-30. Implemented in [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5). Refs [#78](https://github.com/ErikaRS/task-list-kanban/issues/78).
 
 ## Numbering and maintenance
 

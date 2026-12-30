@@ -1,4 +1,4 @@
-Status: IN_PROGRESS
+Status: COMPLETE
 Implemented: 2026-12
 Created: 2026-12-20
 Revised: 2026-12-20 — Owner agreed to File columns with optional exact header destinations and file-qualified Header grouping.
@@ -187,7 +187,7 @@ For bulk actions, preflight all known compatibility errors before writes, coales
 
 ## Implementation Plan
 
-Both implementation phases are complete in [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5). This spec remains IN_PROGRESS because the owner's manual acceptance checklist below has not been run or waived.
+Both implementation phases are complete in [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5). The owner approved the feature and authorized merging into main on 2026-12-30.
 
 Automated validation on 2026-12-20, using Node.js 22.23.5:
 
@@ -222,7 +222,7 @@ Regression coverage includes exact/flat headings and invalid restrictions, live/
 2. [x] Extend combined drop/creation planning with compatible file/section refinement and conflict refusal. Wire expanded cells, collapsed headers, Table/List/mobile, and creation.
 3. [x] Add pure grouping/drop-plan cases for identical headers in different files, duplicates within one file, preamble identity, same-lane authority, explicit cross-lane conflicts, nested restrictions, and target file/section locking. Add component checks only for wiring or lifecycle not covered below them.
 4. [x] Update README/architecture and #78 implementation references to describe File plus optional Header, exact flat boundaries, duplicate/rename behavior, overlap ordering, grouping, and its distinction from New tasks → Heading.
-5. [x] Run focused checks, npm run build, and npm test. Keep the spec active until owner manual acceptance is confirmed or explicitly waived.
+5. [x] Run focused checks, npm run build, and npm test. Record owner approval before merging into main.
 
 **Deliverable:** Group by Header provides concrete file + section destinations with consistent column/group behavior in every layout.
 
@@ -230,11 +230,11 @@ Regression coverage includes exact/flat headings and invalid restrictions, live/
 
 ## Manual Test Fixture
 
-Open [Kanban-Headers.md](../test-vault/obsidian-plugin-dev/header-destinations/Kanban-Headers.md) in the feature worktree's test vault. The fixture includes Inbox/Work source notes, whole-file and exact-section columns, repeated/case/level variants, an intentionally missing heading and file, and saved Header/File grouping views. [Manual Checks.md](../test-vault/obsidian-plugin-dev/header-destinations/Manual%20Checks.md) contains the expected baseline, repeatable checks, and read-only embeds. The checklist is excluded from the board's source scope. Owner manual acceptance remains pending.
+Open [Kanban-Headers.md](../../test-vault/obsidian-plugin-dev/header-destinations/Kanban-Headers.md) in the repository's test vault. The fixture includes Inbox/Work source notes, whole-file and exact-section columns, repeated/case/level variants, an intentionally missing heading and file, and saved Header/File grouping views. [Manual Checks.md](../../test-vault/obsidian-plugin-dev/header-destinations/Manual%20Checks.md) contains the expected baseline, repeatable checks, and read-only embeds. The checklist is excluded from the board's source scope.
 
 ## Owner Manual Acceptance
 
-The owner performs manual testing; agents do not operate Obsidian. Checks remain unchecked until explicitly verified.
+The owner approved the feature on 2026-12-30. The individual scenarios below are retained for regression testing.
 
 1. [ ] Configure File Work.md with Header ## Foo and File Work.md with Header # Bar; verify exact levels/text/spaces, flat subheader boundaries, explicit columns only, and file/header subtitles.
 2. [ ] Add a whole-file Work.md column alongside section columns; verify both board-order precedence and moves from a section into the broader column. Leave Header blank on an existing column and confirm unchanged behavior.
@@ -250,4 +250,4 @@ The owner performs manual testing; agents do not operate Obsidian. Checks remain
 
 The destination model and missing-file/missing-heading, duplicate, rename, overlap, and group identity rules are settled above. Retained implementation defaults are: exact AST heading identity including Setext equivalents; no automatic deletion of empty source headings; first destination occurrence for new cards; per-file No header groups for preamble cards; and refusal of nested-mode subtask detachment. Implementation may adjust helper/module names without changing those behaviors.
 
-Automatic column creation, heading renames/reordering, ancestor/path modes, tag normalization, reference-plugin import/export compatibility, and per-column remembered files are outside this spec. Implementation is complete; owner manual acceptance is pending.
+Automatic column creation, heading renames/reordering, ancestor/path modes, tag normalization, reference-plugin import/export compatibility, and per-column remembered files are outside this spec.

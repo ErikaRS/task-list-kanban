@@ -2,7 +2,7 @@
 
 Refs [#78](https://github.com/ErikaRS/task-list-kanban/issues/78), SPEC 0077.
 
-Open [[Kanban-Headers]] in this worktree's test vault with its branch build.
+Open [[Kanban-Headers]] in the repository's test vault.
 The board reads only this folder and excludes this checklist. All checks below
 are for the owner; none have been marked as manually verified.
 
@@ -68,7 +68,7 @@ layout: list
 ## Reset
 
 These steps intentionally modify Inbox, Work, and sometimes the board settings.
-For a fresh baseline, restore only this fixture folder from this branch's
+For a fresh baseline, restore only this fixture folder from the repository's
 committed files after preserving any changes you want to keep. The missing
 file and Review header should be absent again. Keep the whole-file Work column
 after its section columns when editing the fixture.
