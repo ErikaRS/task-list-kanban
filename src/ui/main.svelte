@@ -914,7 +914,9 @@
 
 	function onGroupChange(value: string) {
 		const groupProperty = propertyKeyFromOptionValue(value);
-		if (value === "file") {
+		if (value === "heading") {
+			$settingsStore.groupSource = { kind: "heading" };
+		} else if (value === "file") {
 			$settingsStore.groupSource = { kind: "file" };
 		} else if (value === "folder") {
 			$settingsStore.groupSource = { kind: "folder" };

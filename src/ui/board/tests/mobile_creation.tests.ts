@@ -61,3 +61,14 @@ it("captures text lane literals independently of later list edits", async () => 
 	await saveMobileCreation(captured, "Draft", {});
 	expect(createTask.mock.calls[0]?.[6]).toEqual(["[[Project A]]"]);
 });
+
+
+it("keeps a captured file-qualified heading destination when grouping changes before save", async () => {
+	const { source, createTask } = fixture();
+	const heading = { level: 2 as const, text: "In Progress" };
+	source.headingDestination = { filePath: "Project A.md", heading };
+	const captured = captureMobileCreation(source);
+	heading.text = "Changed later";
+	await saveMobileCreation(captured, "New task", {});
+	expect(createTask.mock.calls[0]?.[7]).toEqual({ filePath: "Project A.md", heading: { level: 2, text: "In Progress" } });
+});

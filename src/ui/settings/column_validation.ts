@@ -1,3 +1,4 @@
+import { isHeadingTarget } from "../../parsing/headings";
 import { validateTextLiteral } from "../../parsing/text_literals/text_literals";
 import { kebab } from "src/parsing/kebab/kebab";
 import { isValidTag } from "src/parsing/tags/tags";
@@ -138,6 +139,10 @@ export function getColumnValidationError(
 		}
 
 		if (usesFileMatching(column)) {
+			if (column.matchHeading !== undefined && !isHeadingTarget(column.matchHeading)) {
+				errors.push(`Column "${label}" has an invalid header. Enter a heading such as ## Doing.`);
+				continue;
+			}
 			const rawPath = column.matchFile?.trim() ?? "";
 			if (!rawPath) {
 				errors.push(`Column "${label}" must define a file path.`);

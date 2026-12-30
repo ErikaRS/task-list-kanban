@@ -5,7 +5,7 @@
   - [ ] Print
   - [ ] Choose printer
 - [ ] Case differs and should stay Unassigned @Office ^9rso4m
-- [ ] Email bob@office.com ^gignos
+- [ ] Email bob@office.com 🔺 ^gignos
 - [ ] Avoid suffix @homework ^j86jps
   - Some notes
 - [ ] Avoid hyphen suffix @home-office ^wom2gj

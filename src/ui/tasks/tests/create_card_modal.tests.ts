@@ -300,3 +300,20 @@ it("writes the start-of-range relative date when adding a card to a date column 
 	noneSetup.modal.updateSubmitState();
 	expect(noneSetup.modal.submitButtonEl.disabled).toBe(true);
 });
+
+
+it("Add card creates a missing exact section in the column's fixed file instead of using the board insertion heading", async () => {
+	const path = "Work.md";
+	const column = { id: "section" as never, label: "Doing", matchMode: "file" as const, matchFile: path, matchTags: [], matchHeading: { level: 3 as const, text: "In Progress" } };
+	const { vault, contents, addFile } = await setup({ settings: { columns: [column], newTaskHeading: "Tasks" } });
+	addFile(path, "# Existing\n");
+	await openCreateCardModal({ vault, internalPlugins: { getPluginById: () => undefined } } as unknown as App,
+		[{ path: BOARD_PATH, name: "Board", folder: "boards" }], { version: 1, boardDefaults: {} });
+	const modal = state.modal!;
+	modal.textAreaEl = { value: "Section card" } as HTMLTextAreaElement;
+	await modal.submit();
+	expect(contents.get(path)).toContain("### In Progress");
+	expect(contents.get(path)).toContain("- [ ] Section card");
+	expect(contents.get(path)).not.toContain("## Tasks");
+	expect(modal.close).toHaveBeenCalledOnce();
+});

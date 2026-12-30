@@ -1,12 +1,12 @@
 # Specification index
 
-Reviewed: 2026-12-24
+Reviewed: 2026-12-30
 
 Active specs stay here until their required implementation is complete and acceptance checks are verified or explicitly waived by the owner. A shipped feature can remain `IN_PROGRESS` when manual acceptance checks are still open. `Implemented` dates record when code landed, not when every acceptance check passed.
 
 ## Active work and remaining validation
 
-None.
+No active specs.
 
 ## Completed and historical specs
 
@@ -91,10 +91,11 @@ Completed specs are in [`complete/`](complete/); SPEC 0031 is retained there as 
 
 - [0075 — Fold All Nested Items](complete/SPEC_0075__COMPLETE__FOLD_ALL_NESTED_ITEMS.md) — Independent one-time **Fold all** and **Unfold all** single-chevron controls beside the task count. Owner accepted the final controls and authorized landing on 2026-12-17; implemented in [29aa54e](https://github.com/ErikaRS/task-list-kanban/commit/29aa54ed54fae7c1381397a1ec5b36113c65b626). Refs [#248](https://github.com/ErikaRS/task-list-kanban/issues/248).
 - [0076 — Multiple Sort Orders](complete/SPEC_0076__COMPLETE__MULTIPLE_SORT_ORDERS.md) — Ordered multi-level tie-breaking sort chains (`sortOrders`), `Manual` supported anywhere in the chain (at most once) with drag-time bound highlighting/dimming and bound-restricted reorder drops, backward-compatible settings and saved views, and one shared `SortOrderEditor.svelte` component reused by both the board View popover and Global Saved Views (without exposing task properties globally). Owner confirmed manual testing and authorized landing on 2026-12-24; implemented in [b0e7805](https://github.com/ErikaRS/task-list-kanban/commit/b0e7805)..[4333c80](https://github.com/ErikaRS/task-list-kanban/commit/4333c80). Refs [#185](https://github.com/ErikaRS/task-list-kanban/issues/185).
+- [0077 — File Columns with Header Destinations and Header Grouping](complete/SPEC_0077__COMPLETE__FILE_COLUMN_HEADER_DESTINATIONS.md) — File columns can target an exact heading, and Header groups distinguish sections by file. Owner approved the feature and authorized merging into main on 2026-12-30. Implemented in [be83161](https://github.com/ErikaRS/task-list-kanban/commit/be8316172a1e70c4588485b793951819172eb0f5). Refs [#78](https://github.com/ErikaRS/task-list-kanban/issues/78).
 
 ## Numbering and maintenance
 
-- Numbers are global across draft, active, and completed specs. The next unused number is **0077**. Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
+- Numbers are global across draft, active, and completed specs. The next unused number is **0078**. Movable Subtask Cards on #247's branch was also numbered 0068 and 0069; it is superseded by 0069 (Task Tree Model) and 0070, and neither number refers to it. **0058** was deleted (it tracked a stale-build report) and is not reused.
 - Advance Card was originally also numbered 0043. It is now **0051**; **0043** remains Open Filtered Source Files. Historical commits retain the old filename.
 - Keep implementation links current and label waived checks explicitly without claiming they passed. Move a spec into `complete/` and change its status after required checks are verified or explicitly waived by the owner.
 - Follow [the planning guide](../README.planning.md) for new specs.

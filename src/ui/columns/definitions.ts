@@ -1,4 +1,5 @@
 import { createTextLiteralMatcher, type TextLiteralMatch } from "../../parsing/text_literals/text_literals";
+import { sameHeading, isHeadingTarget, formatHeading, type HeadingTarget } from "../../parsing/headings";
 import type { Brand } from "src/brand";
 import { kebab } from "src/parsing/kebab/kebab";
 import { formatPriorityColumnLabel } from "src/parsing/properties/display";
@@ -54,6 +55,8 @@ export interface ColumnDefinition {
 	matchPriority?: string;
 	matchPropertySchema?: PriorityColumnSchema;
 	matchFile?: string;
+	/** null retains malformed restrictions without broadening the file match. */
+	matchHeading?: HeadingTarget | null;
 	matchDateProperty?: DateColumnProperty;
 	matchDateRule?: ColumnDateRule;
 }
@@ -343,7 +346,7 @@ export function columnRuleSignature(column: ColumnDefinition): string {
 		return `date:${prop}:${rule?.minDays ?? ""}..${rule?.maxDays ?? ""}`;
 	}
 	return usesFileMatching(column)
-		? `file:${getColumnFile(column) ?? ""}`
+		? `file:${getColumnFile(column) ?? ""}${column.matchHeading === undefined ? "" : `:${JSON.stringify(column.matchHeading ? [column.matchHeading.level, column.matchHeading.text] : null)}`}`
 		: usesTextMatching(column)
 		? `text:${getColumnText(column) ?? ""}`
 		: usesStatusMatching(column)
@@ -359,6 +362,7 @@ export interface ColumnMatchContext {
 	tags: ReadonlySet<string>;
 	content?: string;
 	filePath?: string;
+	heading?: HeadingTarget | null;
 	status?: string;
 	priority?: string;
 	prioritySchema?: PriorityColumnSchema;
@@ -433,6 +437,7 @@ export function matchesColumnDefinition(column: ColumnDefinition, context: Set<s
 		tags: taskTags,
 		content,
 		filePath,
+		heading,
 		status,
 		priority,
 		prioritySchema,
@@ -451,7 +456,8 @@ export function matchesColumnDefinition(column: ColumnDefinition, context: Set<s
 
 	if (usesFileMatching(column)) {
 		const matchFile = getColumnFile(column);
-		return !!matchFile && filePath === matchFile;
+		return !!matchFile && filePath === matchFile && (column.matchHeading === undefined
+			|| (isHeadingTarget(column.matchHeading) && sameHeading(column.matchHeading, heading)));
 	}
 
 	if (usesTextMatching(column)) {
@@ -555,7 +561,8 @@ export function getColumnHeaderSubtitle(column: ColumnDefinition): ColumnHeaderS
 	if (usesFileMatching(column)) {
 		const file = getColumnFile(column);
 		return file
-			? { kind: "file", value: file, label: file.split("/").pop() ?? file }
+			? { kind: "file", value: column.matchHeading ? `${file} → ${formatHeading(column.matchHeading)}` : file,
+				label: `${file.split("/").pop() ?? file}${column.matchHeading ? ` → ${formatHeading(column.matchHeading)}` : ""}` }
 			: undefined;
 	}
 	if (usesTextMatching(column)) {
@@ -659,6 +666,7 @@ export function migrateColumnDefinitions(
 				matchPriority,
 				matchPropertySchema,
 				matchFile,
+				...(matchMode === "file" && column.matchHeading !== undefined ? { matchHeading: isHeadingTarget(column.matchHeading) ? column.matchHeading : null } : {}),
 				matchDateProperty,
 				matchDateRule,
 			},

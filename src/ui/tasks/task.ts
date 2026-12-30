@@ -147,7 +147,7 @@ export class Task {
 		this.propertySchemaOption = context.propertySchema.id;
 		// Done-ness, properties, and column are readings of the line under
 		// this board's settings (SPEC 0069).
-		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags, path: fileHandle.path };
+		const facts = { rawLine: rawContent, status: this._displayStatus, content, tags: effectiveTags, path: fileHandle.path, heading: node?.heading ?? source?.sectionHeading };
 		const reading = precomputed?.reading ?? readTaskLine(rawContent, this._displayStatus, context);
 		// A card that sits under another task is placed by its own signals,
 		// where an open status or its parent's file is none (SPEC 0070, 0073);
@@ -404,6 +404,8 @@ export class Task {
 	get editableSource(): MarkdownSource | undefined {
 		return this.source ? editableMarkdownSource(this.source) : undefined;
 	}
+
+	get heading() { return this.node?.heading ?? this.source?.sectionHeading; }
 
 	getSourceNodeEditContent(node: TreeItem): string {
 		if (node.kind === "task" && node.source) {

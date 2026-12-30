@@ -1,3 +1,5 @@
+import { formatHeading } from "../../parsing/headings";
+import { parseMarkdownSource } from "../tasks/markdown_source";
 import { AbstractInputSuggest, App, getAllTags, TAbstractFile, TFile, TFolder } from "obsidian";
 
 abstract class BaseInputSuggest<T> extends AbstractInputSuggest<T> {
@@ -91,5 +93,17 @@ export class TagSuggest extends BaseInputSuggest<string> {
 		return [...tags]
 			.map((t) => t.replace(/^#/, ""))
 			.filter((tag) => tag.toLowerCase().includes(lowerQuery));
+	}
+}
+
+export class HeadingSuggest extends BaseInputSuggest<string> {
+	constructor(app: App, input: HTMLInputElement, private readonly getPath: () => string) { super(app, input); }
+	protected getText(value: string): string { return value; }
+	async getSuggestions(query: string): Promise<string[]> {
+		const file = this.app.vault.getAbstractFileByPath(this.getPath());
+		if (!(file instanceof TFile)) return [];
+		const contents = await this.app.vault.cachedRead(file);
+		return [...new Set(parseMarkdownSource(contents).flatMap(source => source.heading && !/[\r\n]/.test(source.heading.text)
+			? [formatHeading(source.heading)] : []))].filter(value => value.toLowerCase().includes(query.toLowerCase()));
 	}
 }

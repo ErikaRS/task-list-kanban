@@ -1,3 +1,4 @@
+import { headingDestinationKey, formatHeading } from "../../parsing/headings";
 import { createTextLiteralMatcher } from "../../parsing/text_literals/text_literals";
 import type { Task } from "./task";
 import {
@@ -16,6 +17,7 @@ export type GroupSource =
 	| { kind: "text"; literals: string[] }
 	| { kind: "none" }
 	| { kind: "file" }
+	| { kind: "heading" }
 	| { kind: "folder" }
 	| { kind: "tag-prefix"; prefix?: string; includeTags?: string[] }
 	| { kind: "property"; key: string; collapsePastDates?: boolean };
@@ -24,6 +26,7 @@ export type GroupSource =
 export function groupBucketBelongsToSource(id: string, source: GroupSource): boolean {
 	switch (source.kind) {
 		case "none": return id === DEFAULT_GROUP_BUCKET_ID;
+		case "heading": return id.startsWith("heading:");
 		case "file": return id.startsWith("file:") || id === DEFAULT_GROUP_BUCKET_ID;
 		case "folder": return id.startsWith("folder:");
 		case "tag-prefix": return id.startsWith(`tag-prefix:${normalizeTagPrefix(source.prefix)}:`);
@@ -49,6 +52,16 @@ export function deriveGroupBuckets(
 	groupDirection: SortDirection = "asc",
 	today: Date = getToday(),
 ): GroupBucket[] {
+	if (source.kind === "heading") {
+		const entries = new Map<string, Task>();
+		for (const task of tasks) entries.set(headingDestinationKey(task.path, task.heading ?? null), task);
+		const sorted = [...entries].sort(([keyA, a], [keyB, b]) => compareLocaleStrings(a.path, b.path)
+			|| (a.heading?.level ?? 0) - (b.heading?.level ?? 0)
+			|| compareLocaleStrings(a.heading?.text ?? "", b.heading?.text ?? "")
+			|| (keyA < keyB ? -1 : keyA > keyB ? 1 : 0));
+		return applyGroupDirection(sorted.map(([key, task]) => ({ id: `heading:${key}`, value: key,
+			label: `${task.path} → ${task.heading ? formatHeading(task.heading) : "No header"}`, source, isDefault: false })), groupDirection);
+	}
 	if (source.kind === "text") {
 		const buckets: GroupBucket[] = source.literals.map((literal) => ({
 			id: `text:${literal.trim()}`,
@@ -339,6 +352,9 @@ export function createGroupAssigner(
 	today: Date = getToday(),
 ): (task: Task) => string | undefined {
 	const defaultBucketId = buckets.find((bucket) => bucket.isDefault)?.id;
+	if (source.kind === "heading") {
+		return task => `heading:${headingDestinationKey(task.path, task.heading ?? null)}`;
+	}
 	if (source.kind === "text") {
 		const matchers = source.literals.map((literal) => ({
 			id: `text:${literal.trim()}`,

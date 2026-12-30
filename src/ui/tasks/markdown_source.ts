@@ -1,8 +1,11 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Nodes } from "mdast";
+import type { HeadingTarget } from "../../parsing/headings";
 
 /** Exact source for a Markdown block or list item. Offsets exclude its trailing EOL. */
 export interface MarkdownSource {
+	heading?: HeadingTarget;
+	sectionHeading?: HeadingTarget;
 	start: number;
 	end: number;
 	rowIndex: number;
@@ -48,8 +51,21 @@ export function parseMarkdownSource(text: string): MarkdownSource[] {
 	}
 	findDefinitions(tree);
 	const referenceDefinitions = definitions.join("\n\n");
-	function collect(node: Nodes, containerPrefix = ""): MarkdownSource[] {
-		if (node.type === "root" || node.type === "list") return node.children.flatMap(child => collect(child, containerPrefix));
+	function collect(node: Nodes, containerPrefix = "", sectionHeading?: HeadingTarget): MarkdownSource[] {
+		if (node.type === "root") {
+			let heading: HeadingTarget | undefined;
+			return node.children.flatMap(child => {
+				if (child.type === "heading") {
+					const first = child.children[0]?.position?.start.offset;
+					const last = child.children[child.children.length - 1]?.position?.end.offset;
+					heading = { level: child.depth, text: first === undefined || last === undefined ? "" : text.slice(first, last).trim() };
+				}
+				const blocks = collect(child, "", heading);
+				if (child.type === "heading" && blocks[0]) blocks[0].heading = heading;
+				return blocks;
+			});
+		}
+		if (node.type === "list") return node.children.flatMap(child => collect(child, containerPrefix, sectionHeading));
 		if (node.type === "definition") return [];
 		const position = node.position;
 		if (!position || position.end.offset === undefined) return [];
@@ -63,7 +79,7 @@ export function parseMarkdownSource(text: string): MarkdownSource[] {
 		const first = node.type === "listItem" ? node.children[0] : undefined;
 		const continuationPrefix = list ? indentation + " ".repeat(indentationColumns(list[0]) - indentationColumns(indentation)) : indentation;
 		return [{
-			start, end, rowIndex, endRowIndex: position.end.line,
+			start, end, rowIndex, endRowIndex: position.end.line, sectionHeading,
 			raw: text.slice(start, end), indentation,
 			listPrefix: list?.[0] ?? "",
 			referenceDefinitions,
@@ -71,7 +87,7 @@ export function parseMarkdownSource(text: string): MarkdownSource[] {
 			paragraphEndRow: first?.position?.start.line === position.start.line ? first.position.end.line : rowIndex + 1,
 			// Never descend into code, HTML, quotes or other non-list task containers.
 			children: node.type === "listItem"
-				? node.children.flatMap((child, index) => index === 0 && child.position?.start.line === position.start.line ? [] : collect(child, continuationPrefix))
+				? node.children.flatMap((child, index) => index === 0 && child.position?.start.line === position.start.line ? [] : collect(child, continuationPrefix, sectionHeading))
 				: [],
 		}];
 	}

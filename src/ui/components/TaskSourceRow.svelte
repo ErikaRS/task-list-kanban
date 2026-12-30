@@ -1,6 +1,7 @@
 <!-- Without `taskActions` the row is read-only (embedded boards, SPEC 0057):
      a static marker, and no editor, drag, or delete. -->
 <script lang="ts">
+	import { headingDestinationKey } from "../../parsing/headings";
 	import { getContext, onDestroy } from "svelte";
 	import { Component, MarkdownRenderer, Notice, Platform, type App } from "obsidian";
 	import {
@@ -237,6 +238,7 @@
 			taskId: task.id,
 			draggedRowIndex: rowIndex,
 			draggedIndentation: node.indentation,
+			headingDestinationKey: headingDestinationKey(task.path, task.heading ?? null),
 			canDropOnColumn: (column) => task.acceptsSubtaskRowDrop(rowIndex, column),
 		});
 	}

@@ -8,8 +8,11 @@ export interface SourceRangeEdit {
 }
 
 /** Validate all spans before changing any bytes. Vault.process makes the read/write atomic in Obsidian. */
-export async function replaceSourceRanges(vault: Vault, file: TFile, edits: SourceRangeEdit[], prepare?: PrepareFileContentsForWrite): Promise<void> {
+export async function replaceSourceRanges(vault: Vault, file: TFile, edits: SourceRangeEdit[], prepare?: PrepareFileContentsForWrite, options: { preserveLineEndings?: boolean; expectedContents?: string } = {}): Promise<void> {
 	const apply = (contents: string) => {
+		if (options.expectedContents !== undefined && contents !== options.expectedContents) {
+			throw new Error("Source file changed. Refresh before retrying this operation.");
+		}
 		const ordered = [...edits].sort((a, b) => b.start - a.start);
 		let boundary = contents.length;
 		for (const edit of ordered) {
@@ -21,7 +24,7 @@ export async function replaceSourceRanges(vault: Vault, file: TFile, edits: Sour
 		const eol = contents.match(/\r\n|\n|\r/)?.[0] ?? "\n";
 		let next = contents;
 		for (const edit of ordered) {
-			const replacement = edit.replacement === edit.expected ? edit.expected : edit.replacement.replace(/\r\n|\n|\r/g, eol);
+			const replacement = edit.replacement === edit.expected || options.preserveLineEndings ? edit.replacement : edit.replacement.replace(/\r\n|\n|\r/g, eol);
 			next = next.slice(0, edit.start) + replacement + next.slice(edit.end);
 		}
 		return next === contents ? contents : prepare ? prepare(file, next) : next;

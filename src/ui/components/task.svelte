@@ -55,6 +55,8 @@
 	export let onToggleSelection: () => void = () => {};
 	export let selectedTaskIds: string[] = [];
 	export let taskSecondaryIds: Record<string, string> = {};
+	export let taskHeadingDestinations: Record<string, string> = {};
+	export let nestedTaskIds: string[] = [];
 	export let accentColor: string | undefined = undefined;
 	// Manual ordering (SPEC 0020 Phase 4).
 	export let isPinned: boolean = false;
@@ -240,6 +242,8 @@
 			taskSecondaryIds,
 			// A multi-card drag skips refused cards when it writes instead.
 			refusedColumns: taskIds.length === 1 ? task.refusedDropColumns : undefined,
+			hasNestedTasks: task.parentColumn !== undefined || taskIds.some(id => nestedTaskIds.includes(id)),
+			taskHeadingDestinations,
 		});
 		return taskIds;
 	}

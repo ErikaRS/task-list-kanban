@@ -1,3 +1,4 @@
+import { headingDestinationKey } from "../../../parsing/headings";
 import { describe, expect, it, vi } from "vitest";
 import { deriveCollapsedGroupDropPlan, deriveDropPlan, executeDropPlan } from "../drop_plan";
 import type { DraggingData } from "../../dnd/store";
@@ -731,4 +732,37 @@ describe("file columns and same-axis conflict rules (SPEC 0073)", () => {
 			}),
 		).toEqual({ kind: "set-property", key: "due", value: dec27, changeColumn: true });
 	});
+});
+
+
+describe("file-qualified Header drops", () => {
+	const heading = { level: 2 as const, text: "Doing" };
+	const section: ColumnDefinition = { id: COLUMN as ColumnTag, label: "Doing", matchMode: "file", matchFile: "Work.md", matchHeading: heading, matchTags: [] };
+	const meta = { source: { kind: "heading" as const }, value: headingDestinationKey("Work.md", heading) };
+	it("uses a concrete section destination for compatible drops and refuses file/header conflicts", () => {
+		const base = { bucketMeta: meta, fileGroupTargetFilePath: "Work.md", columnDefinitions: [section] };
+		expect(derive(base)).toMatchObject({ kind: "move-to-heading", destination: { filePath: "Work.md", heading } });
+		expect(derive({ ...base, bucketMeta: { ...meta, value: headingDestinationKey("Other.md", heading) } })).toBeNull();
+		expect(derive({ ...base, bucketMeta: { ...meta, value: headingDestinationKey("Work.md", null) } })).toBeNull();
+		expect(derive({ ...base, drag: dragging({ hasNestedTasks: true }) })).toBeNull();
+		expect(derive({ ...base, fileGroupTargetFilePath: null })).toBeNull();
+	});
+	it("lets whole-file columns accept the group's section and preserves column authority for same-lane moves", () => {
+		const base = { bucketMeta: meta, fileGroupTargetFilePath: "Work.md", columnDefinitions: [{ ...section, matchHeading: undefined }] };
+		expect(derive(base)?.kind).toBe("move-to-heading");
+		expect(derive({ ...base, secondaryId: "lane-a", column: OTHER_COLUMN })).toEqual({ kind: "column-only", changeColumn: true });
+	});
+	it("keeps section constraints on collapsed group headers", () => {
+		expect(deriveCollapsedGroupDropPlan({ dragging: dragging(), secondaryId: "lane-b", bucketMeta: { ...meta, value: headingDestinationKey("Work.md", null) },
+			fileGroupTargetFilePath: "Work.md", canWriteProperties: true, columnDefinitions: [section] })).toBeNull();
+	});
+});
+
+
+it("moves a multi-selection to the Header group even when the dragged card already belongs there", () => {
+	const heading = { level: 2 as const, text: "Doing" };
+	const value = headingDestinationKey("Work.md", heading);
+	const plan = derive({ drag: dragging({ draggedTaskIds: ["task-1", "task-2"], taskHeadingDestinations: { "task-1": value, "task-2": headingDestinationKey("Work.md", null) } }),
+		secondaryId: "lane-a", bucketMeta: { source: { kind: "heading" }, value }, fileGroupTargetFilePath: "Work.md" });
+	expect(plan).toMatchObject({ kind: "move-to-heading", destination: { filePath: "Work.md", heading } });
 });

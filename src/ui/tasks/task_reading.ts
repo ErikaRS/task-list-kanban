@@ -2,6 +2,7 @@
 // holds only what every reader agrees on; everything that needs a board
 // setting to read (visibility, done, properties, column) is derived here,
 // as pure functions of a line's facts and the settings.
+import type { HeadingTarget } from "../../parsing/headings";
 import { getTagsFromContent } from "../../parsing/tags/tags";
 import { computeEffectiveTags, EMPTY_NOTE_TAGS } from "../../parsing/tags/note_tags";
 import { getSchemaImpl } from "../../parsing/properties";
@@ -33,6 +34,7 @@ export type TaskLineFacts = {
 	readonly tags: ReadonlySet<string>;
 	/** Vault-relative path of the file containing this task line. */
 	readonly path?: string;
+	readonly heading?: HeadingTarget;
 };
 
 /**
@@ -170,6 +172,7 @@ export function placeTaskLine(
 		tags: facts.tags,
 		content: facts.content,
 		filePath: filePlaces ? facts.path : undefined,
+		heading: facts.heading,
 		status: statusPlaces ? facts.status : undefined,
 		priority: getTaskPriorityMatchValue(propertySchema, reading.properties),
 		prioritySchema: propertySchema === PropertySchemaOption.TasksPlugin

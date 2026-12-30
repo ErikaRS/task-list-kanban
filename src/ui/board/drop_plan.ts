@@ -1,4 +1,5 @@
-import { TFile } from "obsidian";
+import { sameHeading, isHeadingTarget, parseHeadingDestination, type HeadingDestination } from "../../parsing/headings";
+import { TFile, Notice } from "obsidian";
 import type { DraggingData } from "../dnd/store";
 import type { GroupBucket } from "../tasks/task_grouping";
 import { isWritableSwimlanePropertyKey } from "../tasks/swimlane_property";
@@ -42,6 +43,7 @@ export function resolveColumnTargetFile(
 	if (column === "done" || column === "uncategorised") return null;
 	const definition = columnDefinitions.find((candidate) => candidate.id === column);
 	if (!definition || !usesFileMatching(definition)) return null;
+	if (definition.matchHeading !== undefined && !isHeadingTarget(definition.matchHeading)) return { matchFile: definition.matchFile ?? "", file: null, reason: "missing" };
 	const matchFile = getColumnFile(definition);
 	if (!matchFile) return { matchFile: "", file: null, reason: "missing" };
 	if (isPathInScope && !isPathInScope(matchFile)) {
@@ -75,6 +77,7 @@ function normalizeLanePriorityValue(
  * pure lane move touches nothing but the swimlane metadata.
  */
 export type DropPlan =
+	| { kind: "move-to-heading"; destination: HeadingDestination; changeColumn: boolean }
 	| { kind: "set-text"; literal: string | null; literals: string[]; changeColumn: boolean }
 	| { kind: "column-only"; changeColumn: true }
 	| { kind: "move-to-file"; targetFilePath: string; changeColumn: boolean }
@@ -162,6 +165,7 @@ export function deriveDropPlan({
 		&& column === "uncategorised"
 		&& fromColumnDef
 		&& usesFileMatching(fromColumnDef)
+		&& fromColumnDef.matchHeading === undefined
 		&& !(
 			source?.kind === "file"
 			&& crossLane
@@ -174,6 +178,17 @@ export function deriveDropPlan({
 
 	if (source && source.kind !== "none") {
 		switch (source.kind) {
+			case "heading": {
+				if (!crossLane && changeColumn) return { kind: "column-only", changeColumn: true };
+				const includesOtherSections = dragging.draggedTaskIds.some(id => dragging.taskHeadingDestinations?.[id] !== undefined && dragging.taskHeadingDestinations[id] !== bucketMeta?.value);
+				if (!crossLane && !includesOtherSections) return null;
+				const destination = parseHeadingDestination(bucketMeta?.value);
+				if (!destination || !fileGroupTargetFilePath) return null;
+				if (targetIsFileColumn && (destination.filePath !== resolvedColumnFilePath
+					|| (targetColumnDef.matchHeading !== undefined && !sameHeading(targetColumnDef.matchHeading, destination.heading)))) return null;
+				if (dragging.hasNestedTasks) return null;
+				return { kind: "move-to-heading", destination, changeColumn };
+			}
 			case "file": {
 				if (targetIsFileColumn) {
 					if (crossLane) {
@@ -197,7 +212,7 @@ export function deriveDropPlan({
 				if (crossLane) {
 					if (
 						column === "uncategorised"
-						&& columnDefinitions.some((candidate) => usesFileMatching(candidate) && getColumnFile(candidate) === fileGroupTargetFilePath)
+						&& columnDefinitions.some((candidate) => usesFileMatching(candidate) && candidate.matchHeading === undefined && getColumnFile(candidate) === fileGroupTargetFilePath)
 					) {
 						return null;
 					}
@@ -207,7 +222,7 @@ export function deriveDropPlan({
 							targetIndex > 0
 							&& columnDefinitions
 								.slice(0, targetIndex)
-								.some((candidate) => usesFileMatching(candidate) && getColumnFile(candidate) === fileGroupTargetFilePath)
+								.some((candidate) => usesFileMatching(candidate) && candidate.matchHeading === undefined && getColumnFile(candidate) === fileGroupTargetFilePath)
 						) {
 							return null;
 						}
@@ -400,6 +415,12 @@ export async function executeDropPlan({
 	excludedTags: string[];
 }): Promise<void> {
 	switch (plan.kind) {
+		case "move-to-heading":
+			await taskActions.moveTasksToHeading(taskIds, plan.destination, column).catch((error: unknown) => {
+				new Notice(`Could not move task: ${error instanceof Error ? error.message : String(error)}`);
+				throw error;
+			});
+			return;
 		case "move-to-file": {
 			if (!targetFile) return;
 			const idsBySourceGroup = groupIdsBySecondaryId(taskIds, taskSecondaryIds);

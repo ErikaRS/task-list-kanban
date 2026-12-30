@@ -1,3 +1,6 @@
+import { sameHeading, isHeadingTarget, type HeadingTarget, type HeadingDestination } from "../../parsing/headings";
+import { insertIntoHeading } from "./heading_sections";
+import { resolvesToColumn } from "./heading_placement";
 import { addTextLiteral, findTextLiteralMatches, replaceTextLiteral } from "../../parsing/text_literals/text_literals";
 import { EMPTY_NOTE_TAGS, getNoteTagsFromContents } from "../../parsing/tags/note_tags";
 import { insertNewTask, type TaskInsertionSettings } from "./task_insertion";
@@ -139,6 +142,7 @@ export type TaskActions = {
 	duplicateTask: (id: string) => Promise<void>;
 	/** Duplicates tasks in one batched pass per file, coalescing nested blocks. */
 	duplicateTasks: (ids: string[]) => Promise<void>;
+	moveTasksToHeading: (ids: string[], destination: HeadingDestination, column: ColumnTag | DefaultColumns) => Promise<void>;
 	moveTasksToFile: (
 		ids: string[],
 		destinationFile: TFile,
@@ -187,6 +191,7 @@ export type TaskActions = {
 		propertyValues?: Partial<EditablePropertyValues>,
 		groupProperty?: GroupProperty | null,
 		additionalText?: string[],
+		headingDestination?: HeadingDestination,
 	) => Promise<void>;
 	getTargetDestination: () => TaskDestination | null;
 	/** Whether a vault-relative path is included by this board's current scope. */
@@ -419,12 +424,15 @@ export function createTaskActions({
 	type FileColumnDestination =
 		| { kind: "not-file" }
 		| { kind: "unavailable"; reason: string }
-		| { kind: "file"; file: TFile };
+		| { kind: "file"; file: TFile; heading?: HeadingTarget };
 
 	function resolveFileColumnDestination(column: ColumnTag | DefaultColumns): FileColumnDestination {
 		if (column === "done" || column === "uncategorised") return { kind: "not-file" };
 		const definition = getColumnDefinitions().find((candidate) => candidate.id === column);
 		if (!definition || !usesFileMatching(definition)) return { kind: "not-file" };
+		if (definition.matchHeading !== undefined && !isHeadingTarget(definition.matchHeading)) {
+			return { kind: "unavailable", reason: "Repair this column's invalid Header destination in board settings." };
+		}
 		const matchFile = getColumnFile(definition);
 		if (!matchFile) {
 			return { kind: "unavailable", reason: `Column "${definition.label}" does not have a valid file path.` };
@@ -436,10 +444,10 @@ export function createTaskActions({
 		if (!(abstractFile instanceof TFile)) {
 			return { kind: "unavailable", reason: `File "${matchFile}" was not found.` };
 		}
-		return { kind: "file", file: abstractFile };
+		return { kind: "file", file: abstractFile, heading: definition.matchHeading ?? undefined };
 	}
 
-	async function moveEntriesToFile(
+	async function moveEntriesToFileLegacy(
 		requested: Array<{ task: Task; metadata: Metadata }>,
 		destinationFile: TFile,
 		transformHeader: (task: Task, row: string, destinationNoteTags: ReadonlySet<string>) => string,
@@ -482,6 +490,87 @@ export function createTaskActions({
 		}
 	}
 
+	async function moveEntriesToFile(
+		requested: Array<{ task: Task; metadata: Metadata }>, destinationFile: TFile,
+		transformHeader: (task: Task, row: string, noteTags: ReadonlySet<string>) => string,
+		heading?: HeadingTarget | null, targetColumn?: ColumnTag | DefaultColumns,
+	) {
+		if (!requested.length) return;
+		const columns = getColumnDefinitions();
+		const needsSections = heading !== undefined || columns.some(c => usesFileMatching(c) && c.matchHeading !== undefined
+			&& (getColumnFile(c) === destinationFile.path || requested.some(e => e.task.path === getColumnFile(c))));
+		if (!needsSections) {
+			await moveEntriesToFileLegacy(requested, destinationFile, transformHeader);
+			return;
+		}
+		if (!isPathInScope(destinationFile.path) || vault.getAbstractFileByPath(destinationFile.path) !== destinationFile) {
+			throw new Error("The destination file is missing or outside this board's scope.");
+		}
+		const contentsByFile = new Map<TFile, string>();
+		for (const file of new Set([destinationFile, ...requested.map(e => e.metadata.fileHandle)])) contentsByFile.set(file, await vault.read(file));
+		const sourcesByFile = new Map([...contentsByFile].map(([file, contents]) => [file, flattenMarkdownSource(parseMarkdownSource(contents))]));
+		const entries = requested.map(entry => {
+			const contents = contentsByFile.get(entry.metadata.fileHandle)!;
+			const source = sourcesByFile.get(entry.metadata.fileHandle)!.find(node => node.rowIndex === entry.metadata.rowIndex && node.listPrefix);
+			if (!source || sourceLines(source.raw)[0] !== entry.task.originalLine
+				|| (entry.task.source && sourceLines(source.raw).join("\n") !== sourceLines(entry.task.source.raw).join("\n"))
+				|| (entry.task.node && !sameHeading(source.sectionHeading, entry.task.heading))) {
+				throw new Error("Task or header changed in the source file. Refresh before moving it.");
+			}
+			return { ...entry, source, contents };
+		});
+		const roots = entries.filter(e => !entries.some(other => other !== e && other.metadata.fileHandle === e.metadata.fileHandle
+			&& other.source.start < e.source.start && other.source.end >= e.source.end));
+		const destinationContents = contentsByFile.get(destinationFile)!;
+		const noteTags = getInheritNoteTags() ? getNoteTagsFromContents(destinationContents) : EMPTY_NOTE_TAGS;
+		const changes = new Map<TFile, Array<{ start: number; end: number; replacement: string }>>();
+		const addChange = (file: TFile, start: number, end: number, replacement: string) => {
+			const edits = changes.get(file) ?? []; edits.push({ start, end, replacement }); changes.set(file, edits);
+		};
+		const incoming: Array<{ block: string; heading: HeadingTarget | null }> = [];
+		for (const root of roots.sort((a, b) => a.task.path.localeCompare(b.task.path) || a.source.start - b.source.start)) {
+			let block = root.source.raw;
+			const selected = entries.filter(e => e.metadata.fileHandle === root.metadata.fileHandle && e.source.start >= root.source.start && e.source.end <= root.source.end);
+			for (const entry of selected.sort((a, b) => b.source.start - a.source.start)) {
+				const offset = entry.source.start - root.source.start;
+				block = block.slice(0, offset) + transformHeader(entry.task, entry.task.originalLine, noteTags)
+					+ block.slice(offset + entry.task.originalLine.length);
+			}
+			const sameFile = root.metadata.fileHandle === destinationFile;
+			const row = sourceLines(block)[0]!;
+			const resolves = (h: HeadingTarget | null | undefined) => !targetColumn || resolvesToColumn(row, destinationFile.path, h,
+				targetColumn, columns, getPropertySchemaOption(), noteTags, root.task.doneStatusMarker, getTodayFromCurrentDate());
+			const targetHeading = heading === undefined ? (sameFile && resolves(root.source.sectionHeading) ? root.source.sectionHeading ?? null : null) : heading;
+			if (!resolves(targetHeading)) throw new Error("An earlier column matches this destination. Put specific section columns before whole-file columns or adjust the rules.");
+			const retainsSection = sameFile && sameHeading(root.source.sectionHeading, targetHeading);
+			if (root.task.parentColumn !== undefined && !retainsSection) throw new Error("Move the parent card instead: this section move would detach a nested task.");
+			if (retainsSection) {
+				if (block !== root.source.raw) addChange(destinationFile, root.source.start, root.source.end, block);
+			} else {
+				const followingEol = root.contents.slice(root.source.end).match(/^(?:\r\n|\n|\r)/)?.[0] ?? "";
+				addChange(root.metadata.fileHandle, root.source.start, root.source.end + followingEol.length, "");
+				incoming.push({ block: sourceLines(block).map(row => removeContainerPrefix(row, root.source.indentation)).join("\n"), heading: targetHeading });
+			}
+		}
+		const applyChanges = (file: TFile) => {
+			let result = contentsByFile.get(file)!;
+			for (const edit of (changes.get(file) ?? []).sort((a,b) => b.start - a.start)) result = result.slice(0, edit.start) + edit.replacement + result.slice(edit.end);
+			return result;
+		};
+		let nextDestination = applyChanges(destinationFile);
+		for (const entry of incoming) nextDestination = insertIntoHeading(nextDestination, entry.block, entry.heading);
+		await replaceSourceRanges(vault, destinationFile, [{ start: 0, end: destinationContents.length, expected: destinationContents, replacement: nextDestination }], prepareFileContentsForWrite, { preserveLineEndings: true, expectedContents: destinationContents });
+		for (const [file, contents] of contentsByFile) {
+			if (file === destinationFile || !changes.has(file)) continue;
+			await replaceSourceRanges(vault, file, [{ start: 0, end: contents.length, expected: contents, replacement: applyChanges(file) }], prepareFileContentsForWrite, { preserveLineEndings: true, expectedContents: contents })
+				.catch(() => { throw new Error("Source could not be removed after the move. The destination copy was kept; refresh before retrying."); });
+		}
+	}
+
+	function columnsForSection(task: Task): boolean {
+		return getColumnDefinitions().some(c => c.id === task.column && c.matchMode === "file" && c.matchHeading !== undefined);
+	}
+
 	async function editOrMoveForTargetColumn(
 		ids: string[],
 		targetColumn: ColumnTag | DefaultColumns | undefined,
@@ -509,7 +598,15 @@ export function createTaskActions({
 			return;
 		}
 		if (fileDest.kind === "not-file") {
-			await editTasks(ids, (task, row) => combine(task, row, task.noteTags));
+			const entries = [...new Set(ids)].map(getTaskWithMetadata).filter((e): e is { task: Task; metadata: Metadata } => !!e);
+			const escaped = entries.filter(({ task }) => targetColumn !== "done" && task.parentColumn === undefined
+				&& columnsForSection(task) && !resolvesToColumn(combine(task, task.originalLine, task.noteTags), task.path, task.heading,
+					targetColumn, getColumnDefinitions(), getPropertySchemaOption(), task.noteTags, task.doneStatusMarker, getTodayFromCurrentDate()));
+			const structuralFiles = new Set(escaped.map(e => e.metadata.fileHandle));
+			for (const file of structuralFiles) {
+				await moveEntriesToFile(entries.filter(e => e.metadata.fileHandle === file), file, combine, undefined, targetColumn);
+			}
+			await editTasks(entries.filter(e => !structuralFiles.has(e.metadata.fileHandle)).map(e => e.task.id), (task, row) => combine(task, row, task.noteTags));
 			return;
 		}
 
@@ -524,6 +621,11 @@ export function createTaskActions({
 		const allowedEntries = entries.filter(({ task }) =>
 			task.parentColumn === undefined || movedCardDrop(task.parentColumn, targetColumn, columns, canWriteProperties) !== "refuse",
 		);
+		if (fileDest.heading !== undefined || columns.some(c => c.matchMode === "file" && c.matchHeading !== undefined
+			&& (getColumnFile(c) === fileDest.file.path || allowedEntries.some(e => e.task.path === getColumnFile(c))))) {
+			await moveEntriesToFile(allowedEntries, fileDest.file, combine, fileDest.heading, targetColumn);
+			return;
+		}
 		const sameFileIds: string[] = [];
 		const otherFileEntries: Array<{ task: Task; metadata: Metadata }> = [];
 		for (const entry of allowedEntries) {
@@ -552,7 +654,12 @@ export function createTaskActions({
 	 * left, and is left alone on a column that can't place it.
 	 */
 	async function editTaskColumns(ids: string[], column: ColumnTag | DefaultColumns) {
-		await editOrMoveForTargetColumn(ids, column, (_task, row) => row);
+		try {
+			await editOrMoveForTargetColumn(ids, column, (_task, row) => row);
+		} catch (error) {
+			new Notice(`Could not move task: ${error instanceof Error ? error.message : String(error)}`);
+			throw error;
+		}
 	}
 
 	function changeTaskStatus(task: Task, row: string, status: string): string {
@@ -1001,7 +1108,23 @@ export function createTaskActions({
 
 		duplicateTasks,
 
+		async moveTasksToHeading(ids, destination, column) {
+			const file = vault.getAbstractFileByPath(destination.filePath);
+			if (!(file instanceof TFile) || !isPathInScope(file.path)) throw new Error("Destination file is missing or outside board scope.");
+			const definition = getColumnDefinitions().find(c => c.id === column);
+			if (definition && usesFileMatching(definition) && (getColumnFile(definition) !== file.path
+				|| (definition.matchHeading !== undefined && !sameHeading(definition.matchHeading, destination.heading)))) throw new Error("The column and header group have conflicting destinations.");
+			const entries = [...new Set(ids)].map(getTaskWithMetadata).filter((e): e is { task: Task; metadata: Metadata } => !!e);
+			await moveEntriesToFile(entries, file, (task, row, noteTags) => applyColumnChangeToRow(task, row, column, noteTags), destination.heading, column);
+		},
+
 		async moveTasksToFile(ids, destinationFile, destinationColumn) {
+			const definition = getColumnDefinitions().find(c => c.id === destinationColumn);
+			if (definition && usesFileMatching(definition)) {
+				if (getColumnFile(definition) !== destinationFile.path) throw new Error("The column and file group have conflicting destinations.");
+				await editTaskColumns(ids, destinationColumn);
+				return;
+			}
 			const columns = getColumnDefinitions();
 			const requested = [...new Set(ids)]
 				.map(getTaskWithMetadata)
@@ -1010,6 +1133,7 @@ export function createTaskActions({
 				.filter(({ task }) => task.parentColumn === undefined || movedCardDrop(task.parentColumn, destinationColumn, columns) !== "refuse");
 			await moveEntriesToFile(requested, destinationFile, (task, row, destinationNoteTags) =>
 				applyColumnChangeToRow(task, row, destinationColumn, destinationNoteTags),
+				undefined, destinationColumn,
 			);
 		},
 
